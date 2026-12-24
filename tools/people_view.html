@@ -12,6 +12,7 @@
 //     lodfirst=1  build the crowd the way the game does: from the LOD models alone, then attach the full ones (AnimCrowd.attachFull); the fits must come out the same
 //     forcelod=1  build every person from the LOD models (what a moving person in the game is) instead of the full ones (what a standing, static one is)
 //     tint=1      paint the skin red, so a hole in a garment shows as red (default on; tint=0 keeps the real textures)
+//     cast        a folder with the made people to add to the cast (people.js MADE_SETS: each a .glb, a _lod.glb and a _meta.json; default ../models; 0 for none)
 //     bg          background colour, hex
 // Exposes window.__spawn(id, state, frac, yaw): one person at the origin, in a mode ('stand' | 'walk' | 'sit' | ...) frozen `frac` (0..1) of the way through its clip,
 // and window.__ids, __crowd, __THREE, __scene, __cam, __renderer. window.__ready turns true when loaded (window.__err holds the reason if it failed).
@@ -19,8 +20,9 @@
 // and put back at the origin; gait=clip in the URL turns the procedural gait layer off, so the same call poses the clip walk.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SU from 'three/addons/utils/SkeletonUtils.js';
-import { AnimCrowd } from '../js/sim/people.js';
+import { AnimCrowd, addCast, MADE_SETS } from '../js/sim/people.js';
 import { setLuggage } from '../js/sim/bags.js';
 const q = new URLSearchParams(location.search);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
@@ -28,13 +30,17 @@ r.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#' + (q.get('bg') || '3a4048'));
 const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.02, 100); cam.position.set(0, 1.0, 3.2); cam.lookAt(0, 0.95, 0);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x666677, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(3, 6, 5); scene.add(sun);
-const L = new GLTFLoader(), load = (u) => new Promise((ok, no) => L.load(u, ok, undefined, no));
+const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), load = (u) => new Promise((ok, no) => L.load(u, ok, undefined, no));
 (async () => {
   try {
     const gltf = await load(q.get('glb') || '../models/people.glb'), lod = q.get('lod') === '0' ? null : await load(q.get('lod') || '../models/people_lod.glb');
     if (q.get('luggage') !== '0') { try { setLuggage(await load('../models/luggage.glb')); } catch (e) { console.warn('no luggage.glb'); } }
     const pm = await (await fetch('../models/people_meta.json')).json(); gltf.meta = {}; for (const p of pm.people) gltf.meta[p.id] = p;
+    const cast = q.get('cast') || '../models';
+    if (cast !== '0') for (const set of MADE_SETS) { const f = cast + '/' + set, r = await fetch(f + '_meta.json'); if (r.ok) { for (const p of (await r.json()).people) gltf.meta[p.id] = p; addCast(gltf, await load(f + '.glb')); if (lod) addCast(lod, await load(f + '_lod.glb')); } }
     if (lod) lod.meta = gltf.meta;
+    // the skins' own triangles, before the fits drop those under the clothes (tools/people_gaps.mjs draws them, shrunk, as a backstop that shows through a hole)
+    for (const g of [gltf, lod]) if (g) g.scene.traverse((m) => { if (m.isSkinnedMesh && m.geometry.index && /^skin_/.test(m.material.name || '')) m.geometry.userData.origIndex = m.geometry.index.clone(); });
     const crowd = q.get('lodfirst') === '1' && lod ? new AnimCrowd(THREE, SU, null, 60, 'high', lod) : new AnimCrowd(THREE, SU, gltf, 60, 'high', lod);
     if (q.get('lodfirst') === '1' && lod) crowd.attachFull(gltf);   // the game's order: built from people_lod.glb alone, then people.glb attached
     crowd.group = new THREE.Group(); scene.add(crowd.group);
@@ -68,7 +74,7 @@ const L = new GLTFLoader(), load = (u) => new Promise((ok, no) => L.load(u, ok, 
     window.__clip = (id, cat, frac, yaw, which) => {
       crowd.clear(); const ch = crowd.chars.find((c) => c.id === id); if (!ch) return null;
       crowd.rng = seeded(id + ':clip');
-      const p = crowd.add({ char: ch, x: 0, z: 0, y: 0, yaw: yaw || 0, mode: cat === 'sitphone' || cat === 'sit' ? 'sit' : 'stand', static: q.get('forcelod') !== '1', speed: 1.2, wait: 0 }, crowd.group);
+      const p = crowd.add({ char: ch, x: 0, z: 0, y: 0, yaw: yaw || 0, mode: /^sit/.test(cat) ? 'sit' : 'stand', static: q.get('forcelod') !== '1', speed: 1.2, wait: 0 }, crowd.group);
       if (!p.obj) return null;
       const list = ch.pools[cat] || []; if (!list.length) return { err: 'no clips in ' + cat };
       crowd._play(p, list[(which || 0) % list.length], 0, 1);

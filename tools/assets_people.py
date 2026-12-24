@@ -1002,12 +1002,16 @@ def clip_defs():
         p = ph * TAU
         d = stand_base(p)
         d.update({
-            'hips': [('y', 0.045 * s_(p)), ('z', 0.025 * s_(p + 1.0))],
-            'spine': [('y', -0.035 * s_(p)), ('x', 0.010 * s_(2 * p))],
+            'hips': [('y', 0.04 + 0.02 * s_(p)), ('z', 0.025 * s_(p + 1.0))],
+            'spine': [('y', -0.03 - 0.016 * s_(p)), ('x', 0.010 * s_(2 * p))],
             'chest': [('x', 0.016 * s_(2 * p + 0.5)), ('y', -0.012 * s_(p))],
             'head': [('z', 0.28 * s_(p + 0.4) * (0.5 + 0.5 * s_(2 * p))), ('x', 0.04 * s_(2 * p))],
-            'thigh_l': [('x', 0.03 * s_(p)), ('y', 0.02 + 0.03 * max(0, s_(p)))], 'thigh_r': [('x', -0.03 * s_(p)), ('y', -0.02 - 0.03 * max(0, -s_(p)))],
-            'shin_l': [('x', -0.03 - 0.03 * max(0, -s_(p)))], 'shin_r': [('x', -0.03 - 0.03 * max(0, s_(p)))],
+            # (contrapposto - review r180: 'stiff locked-knee poses'. The weight sits on the left leg; the right is the free leg, its knee eased ~18 degrees, the
+            # thigh brought forward to keep the foot under the hip and the foot pitched back to stay flat. The pelvis rolls down ~2 degrees on the free side (y here is the roll: the rig faces +y, the person's right at +x),
+            # the spine rolls back to keep the shoulders level, and both thighs take the roll back off so the stance leg stays upright and the feet sit closer than the rest pose's)
+            'thigh_l': [('x', 0.03 * s_(p)), ('y', -0.07 + 0.02 * max(0, s_(p)))], 'thigh_r': [('x', 0.16 - 0.03 * s_(p)), ('y', -0.02 - 0.02 * max(0, -s_(p)))],
+            'shin_l': [('x', -0.04 - 0.03 * max(0, -s_(p)))], 'shin_r': [('x', -0.32 - 0.04 * max(0, s_(p)))],
+            'foot_r': [('x', 0.15 + 0.02 * max(0, s_(p)))],
             'upperarm_l': [('x', 0.04 * s_(p + 0.4)), ('y', -0.05)], 'upperarm_r': [('x', -0.04 * s_(p + 0.4)), ('y', 0.05)],
             'forearm_l': [('x', 0.12 + 0.02 * s_(p))], 'forearm_r': [('x', 0.12 - 0.02 * s_(p))], 'clavicle_l': [('z', 0.02 * s_(2 * p))], 'clavicle_r': [('z', -0.02 * s_(2 * p))],
         })
@@ -1018,7 +1022,7 @@ def clip_defs():
         d = idle_a(ph)
         # weight forward/back + right hand adjusts hair / strap in the middle of the loop
         k = max(0.0, s_(p - 0.6)) ** 2
-        d['hips'] = [('x', 0.02 * s_(p))]
+        d['hips'] = [('y', 0.04 + 0.02 * s_(p)), ('x', 0.02 * s_(p))]   # (keeps idle_a's pelvis roll: its thighs are set to take it back off)
         d['upperarm_r'] = [('x', 0.55 * k), ('y', 0.05 - 0.55 * k)]
         d['forearm_r'] = [('x', 0.12 + 1.9 * k)]
         d['head'] = [('z', -0.20 * k), ('x', -0.05 * k)]
@@ -1051,7 +1055,7 @@ def clip_defs():
     C['walk_step'] = (28, lambda ph: walk_gen(0.30, 0.9, 0.25, ph, lift=0.55))        # high-knee steps for boarding / alighting (root moved by the game)
     def phone_stand(ph):
         p = ph * TAU; d = idle_a(ph)
-        d['spine'] = [('x', -0.07), ('y', -0.02 * s_(p))]
+        d['spine'] = [('x', -0.07), ('y', -0.03 - 0.02 * s_(p))]
         d['head'] = [('x', -0.45 + 0.03 * s_(2 * p)), ('z', 0.03 * s_(p))]
         d['upperarm_r'] = [('x', 0.80), ('y', 0.10)]; d['forearm_r'] = [('x', 1.85 + 0.03 * s_(2 * p))]
         d['upperarm_l'] = [('x', 0.80), ('y', -0.12)]; d['forearm_l'] = [('x', 1.70 + 0.03 * s_(2 * p + 1))]
@@ -1064,7 +1068,7 @@ def clip_defs():
         d['head'] = [('z', 0.05 * s_(p)), ('y', 0.14)]
         d['upperarm_r'] = [('x', 0.55), ('y', 0.30)]; d['forearm_r'] = [('x', 2.25 + 0.02 * s_(2 * p))]; d['hand_r'] = [('y', 0.25)]
         d['fingers_r'] = [('x', 0.6)]
-        d['spine'] = [('y', 0.03 * s_(p)), ('x', 0.01)]
+        d['spine'] = [('y', -0.03 + 0.03 * s_(p)), ('x', 0.01)]
         return d
     C['phone_call'] = (96, phone_call)
     def talk(ph):
@@ -1086,7 +1090,7 @@ def clip_defs():
     def point(ph):
         p = ph * TAU; d = idle_a(ph)
         d['upperarm_r'] = [('x', 1.50 + 0.03 * s_(2 * p)), ('y', 0.08)]; d['forearm_r'] = [('x', 0.05)]; d['fingers_r'] = [('x', 0.0)]
-        d['spine'] = [('z', -0.12)]; d['head'] = [('z', 0.2)]
+        d['spine'] = [('z', -0.12), ('y', -0.03)]; d['head'] = [('z', 0.2)]
         return d
     C['point'] = (48, point)
     # seated clips (rotation only; the game lowers the root by seatRootDropM from people_meta.json)
@@ -1129,7 +1133,9 @@ def clip_defs():
         p = ph * TAU; d = idle_a(ph)
         sway = 0.04 * s_(p) + 0.02 * s_(2.3 * p)
         d['hips'] = [('y', sway), ('x', 0.015 * s_(1.7 * p))]; d['spine'] = [('y', -sway * 0.6)]
-        d['thigh_l'] = [('x', 0.10 + 0.03 * s_(p)), ('y', 0.07)]; d['thigh_r'] = [('x', 0.06 - 0.03 * s_(p)), ('y', -0.07)]; d['shin_l'] = [('x', -0.12)]; d['shin_r'] = [('x', -0.10)]
+        d['thigh_l'] = [('x', 0.10 + 0.03 * s_(p)), ('y', 0.035)]; d['thigh_r'] = [('x', 0.06 - 0.03 * s_(p)), ('y', -0.035)]; d['shin_l'] = [('x', -0.12)]; d['shin_r'] = [('x', -0.10)]; d['foot_r'] = [('x', 0.04)]
+        # (braced, feet 0.035 rad out each, from 0.07: on top of the rest pose's stance it spread a kilt into a cone - 'the kilt flares out stiffly like a rigid cone', blind review r184.
+        #  The foot is levelled here: idle_a pitches it for its own bent knee)
         d['upperarm_r'] = [('x', 1.20), ('y', 0.0)]; d['forearm_r'] = [('x', 1.16)]; d['hand_r'] = [('x', 0.1)]; d['fingers_r'] = [('x', 1.3)]
         d['head'] = [('z', 0.15 * s_(0.7 * p)), ('x', -0.02)]
         return d
@@ -1138,7 +1144,7 @@ def clip_defs():
         p = ph * TAU; d = idle_a(ph)
         sway = 0.04 * s_(p) + 0.02 * s_(2.3 * p)
         d['hips'] = [('y', sway)]; d['spine'] = [('y', -sway * 0.6)]
-        d['thigh_l'] = [('x', 0.08), ('y', 0.06)]; d['thigh_r'] = [('x', 0.05), ('y', -0.06)]
+        d['thigh_l'] = [('x', 0.08), ('y', 0.035)]; d['thigh_r'] = [('x', 0.05), ('y', -0.035)]; d['shin_l'] = [('x', -0.06)]; d['shin_r'] = [('x', -0.06)]; d['foot_r'] = [('x', 0.01)]   # (both knees soft and the feet level: not idle_a's free leg)
         d['upperarm_l'] = [('x', 0.55), ('y', 0.55)]; d['forearm_l'] = [('x', 0.65)]; d['fingers_l'] = [('x', 1.3)]
         return d
     C['stand_hold_rail'] = (96, stand_rail)
@@ -1147,13 +1153,14 @@ def clip_defs():
         p = ph * TAU; d = idle_a(ph)
         b = max(0.0, s_(p)) ** 1.5
         d['thigh_l'] = [('x', 0.55 * b)]; d['thigh_r'] = [('x', 0.55 * b)]; d['shin_l'] = [('x', -1.0 * b)]; d['shin_r'] = [('x', -1.0 * b)]
-        d['upperarm_l'] = [('x', -0.5 * b + 0.2), ('y', -0.5 * b)]; d['upperarm_r'] = [('x', -0.5 * b + 0.2), ('y', 0.5 * b)]; d['spine'] = [('x', 0.10 * b)]
+        d['upperarm_l'] = [('x', -0.5 * b + 0.2), ('y', -0.5 * b)]; d['upperarm_r'] = [('x', -0.5 * b + 0.2), ('y', 0.5 * b)]; d['spine'] = [('x', 0.10 * b), ('y', -0.03)]; d['foot_r'] = [('x', 0.0)]
         d['head'] = [('x', -0.08 * b), ('z', 0.2 * s_(p))]
         return d
     C['kid_bounce'] = (24, bounce)
     def fidget(ph):
         p = ph * TAU; d = idle_a(ph)
         d['hips'] = [('y', 0.07 * s_(p)), ('z', 0.04 * s_(2 * p))]; d['thigh_l'] = [('x', 0.12 * max(0, s_(2 * p))), ('y', 0.03)]; d['shin_l'] = [('x', -0.25 * max(0, s_(2 * p)))]
+        d['thigh_r'] = [('y', -0.03)]; d['shin_r'] = [('x', -0.04)]; d['foot_r'] = [('x', 0.0)]   # (the right leg the stance leg here: not idle_a's free leg, which bent both knees at once)
         d['upperarm_l'] = [('x', 0.35 * s_(p) + 0.2), ('y', -0.1)]; d['upperarm_r'] = [('x', 0.35 * s_(p + 2) + 0.2), ('y', 0.1)]
         d['forearm_l'] = [('x', 0.5 + 0.3 * s_(2 * p))]; d['forearm_r'] = [('x', 0.5 + 0.3 * s_(2 * p + 1))]; d['head'] = [('z', 0.4 * s_(p + 0.2)), ('x', 0.05 * s_(3 * p))]
         return d

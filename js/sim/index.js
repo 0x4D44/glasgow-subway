@@ -6,26 +6,44 @@ import { stockFrom, notchToCmd } from './dynamics.js';
 import { buildSchedule, DIFFICULTY } from './rules.js';
 import { KMH, clamp, wrapL, fmtDist, fmtTime, mulberry32 } from './util.js';
 import { loadTrainTemplate, TrainView, ledTailLamps } from './trainview.js';
-import { loadTunnelTemplate, TunnelView } from './tunnelview.js';
+import { loadTunnelTemplate, TunnelView, setCarGlow } from './tunnelview.js';
 import { buildStation, placeStation, stationHalfLength, PY } from './stationview.js';
 import { Walker } from './walker.js';
-import { Crowd, AnimCrowd } from './people.js';
+import { Crowd, AnimCrowd, FORM, AXIS, WRAP, addCast, releasePictures, MADE_SETS } from './people.js';
 import { SimAudio, reach, panOf } from './audio.js';
 import { Tms } from './tms.js';
 import { Hud, HELP_HTML } from './hud.js';
 import { buildStreet } from './street.js';
-import { loadAdvertAtlas, applyAdverts, trackWallAdverts } from './adverts.js';
+import { loadAdvertAtlas, applyAdverts, trackWallAdverts, framePosters } from './adverts.js';
 import { fitTrainAdverts } from './carcards.js';
 import { setLuggage, luggageNames } from './bags.js';
-import { layoutFor, loadGLB, disposeTemplate, lookHints, fixHallSigns, frontFaceSigns, stripIslandFurniture, measureHallWalls, HALL_FULL } from './hall.js';
+import { stripFittings } from './hall.js';
+import { lampGloss } from './lamps.js';
+import { layoutFor, loadGLB, disposeTemplate, lookHints, fixHallSigns, frontFaceSigns, stripIslandFurniture, stripBenchBacks, rebuildBenches, lightenFence, measureHallWalls, HALL_FULL, applyHallLightmap, HALL_BAKE, TRAIN_BAKE, TRAIN_SKIP, TRAIN_SPILL, trainLevel } from './hall.js';
 import { cutStairHoles } from './stairs.js';
 import { Rats } from './rats.js';
 import { Fleet, measureCycle, advanceToLap } from './fleet.js';
 import { peopleVariants } from './kit.js';
+const NO_MADE = typeof location !== 'undefined' && /[?&]made=0(&|$)/.test(location.search || '');   // made=0: the cast of people.glb alone (before / after pictures)
 
 // Explore-mode shuttle timing (shared by both circles; the platform indicator boards and the HUD count down to the same clock)
 const ARRIVE_S = 31;    // seconds from a train appearing 220 m out to standing in the platform (measured: 30.7-31.3 s at every station)
+const SIM_EXPOSURE = 1.0, TUNNEL_EYE = 2.3;   // TUNNEL_EYE: how far the driver's eyes open between stations
+const TUNNEL_AMB = 0.3;   // the flat fill light away from the halls. It was 2.6, which lit the running tunnels, the cab and the saloon all to the same flat grey; a tunnel is dark but for the train's own light
+const FORM_K = 0.5;   // how far the hall's light on people leans to one side (people.js FORM): 0.5 lights one flank three times the other
+const SIDE_GLASS = { metal: 0.95, rough: 0.05, env: 2.6, opacity: 0.85, tone: 0.45 };   // the saloon's side windows between stations (_glassReflections)
+const RIDER_GLASS = { env: 4, opacity: 0.75, tone: 0.6 };   // the rider's car's windows between stations (riding only)
+const CAB_SHEEN = 0.8;   // how strongly the driver's controls reflect the cab (_cabGloss)
+const PLATFORM_PANE = 0.45;   // the panes' own grey at a platform, seen by a rider, as a share of what it was: they laid a flat veil over the lit hall, and the people on the platform were pale and hardly touched the floor (blind reviews of r268, both). Glass onto a bright place shows little of itself; it is a mirror only in the dark
+const OUT_GLASS = { env: 1, opacity: 0.17 };   // the same panes seen from outside the train: clear, with the hall's lamps in them. (As the rider's mirror they hid half of whoever sat behind them under a white saloon: "passengers behind glass are ghosts" - blind reviews r137, both)
+const GLASS_TUNNEL_LIFT = 0.45;   // extra window-glass reflection between stations, scaled out towards a platform
+const RIDER_FILL = 0.4;   // the saloon environment's share of a rider's light between stations (_hallProbe)
+const SALOON_POWER = 9, SALOON_REACH = 7;   // (9, was 5: the lining outside the windows - graphics review r5)
+const CAR_GLOW_K = 0.8;   // the lit windows' light on the tunnel lining
+const SPILL = 0.3;   // the spill lamp's share of HEAD_POWER (see headSpill)
+const HEAD_POWER = 38;   // headlights (60 blew the first rings out to near white), inverse-square (decay 2): bright on the rails and rings a few metres ahead, falling away into the dark. (Was 160 at decay 1.1: an evenly lit tube out to 40 m)
 const CLEAR_TAIL = 130;  // a departed train keeps running until its tail is this far (m) past the station centre and only then is recycled. The fog (FogExp2 0.026) decides the figure: at 70 m the tail was ~50 m from someone at the platform end, where 18 % of it still shows, and it was seen to vanish; at 130 m it is over 100 m away (under 0.1 %)
+const OUTSIDE_X = 1.0;   // m from the car's centre line: a boarder further out than this when their walk ends is still outside the car (the side wall is at 1.085)
 const HOV_REACH = 0.35; // m: a boarder handed over further than this from the place they were given is made where they stand and steps there (eased across, the feet floated - review 62)
 
 export function simAvailable() {
@@ -62,14 +80,27 @@ class Sim {
   async init() {
     const THREE = this.THREE, r = this.renderer;
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-    this.GLTFLoader = GLTFLoader;
-    this.saved = { clear: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha(), tm: r.toneMapping, exp: r.toneMappingExposure };
-    // people: the simplified people_lod.glb (~13 MB) now, the full-detail people.glb (~26 MB) streamed in once the station is drawn (_streamFullPeople)
-    const [trainTpl, tunTpl, kitTpl, kioskTpl, peopleLodTpl, vaultTpl, sigWallTpl, boardsTpl] = await Promise.all([
+    const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');   // the people files are packed (tools/people_pack.mjs)
+    this.GLTFLoader = class extends GLTFLoader { constructor(m) { super(m); this.setMeshoptDecoder(MeshoptDecoder); } };
+    this.saved = { clear: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha(), tm: r.toneMapping, exp: r.toneMappingExposure, sh: r.shadowMap.enabled, shT: r.shadowMap.type };
+    // own tone mapping (the host may run ACES at its time-of-day exposure): Khronos Neutral keeps base colours up to ~0.8, rolls off the highlights
+    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = SIM_EXPOSURE;
+    /* every texture the GLB loader makes (track, lining, train, street) took three's default of no anisotropy: the sleepers and rails seen down the bore
+       aliased into moire (blind review r121). Raised before any model loads, capped at what the GPU allows */
+    THREE.Texture.DEFAULT_ANISOTROPY = Math.min(8, (r.capabilities && r.capabilities.getMaxAnisotropy) ? r.capabilities.getMaxAnisotropy() : 1);
+    // people: the simplified people_lod.glb (11 MB) and those of the made people (MADE_SETS, 6 MB together) now, the full-detail files streamed in once the station is drawn (_streamFullPeople)
+    const [trainTpl, tunTpl, kitTpl, kioskTpl, peopleLodTpl, vaultTpl, sigWallTpl, boardsTpl, ...madeLods] = await Promise.all([
       loadTrainTemplate(THREE, GLTFLoader, this.url('models/train.glb')),
       loadTunnelTemplate(THREE, GLTFLoader, this.url('models/tunnel_segment.glb')),
       this._opt('models/station_kit.glb'), this._opt('models/entrance_kiosk.glb'), this._optG('models/people_lod.glb'),  this._opt('models/tunnel_station_vault.glb'), this._opt('models/signal_wall.glb'), this._opt('models/signal_boards.glb'),
+      ...MADE_SETS.map((f) => (NO_MADE ? null : this._optG('models/' + f + '_lod.glb'))),
     ]);
+    // the train's own lamps, baked (tools/assets_train.py): on the template, so both circles' trains share the lit materials
+    TRAIN_SPILL.value = new THREE.Vector3();
+    try { const tj = await this._json('models/train_lm.json'); if (tj && trainTpl && trainTpl.scene) await applyHallLightmap(THREE, trainTpl.scene, tj, (f) => this.url('models/' + f), { level: trainLevel, skip: TRAIN_SKIP, spill: TRAIN_SPILL, probe: { zMax: 1e9, up: [0.6, 0.8], down: 2.2, side: [1.0, 2.2] } }); } catch (e) { console.warn('[sim] train lightmap', e && e.message); }
+    try { if (trainTpl && trainTpl.scene) this._glassReflections(trainTpl.scene); } catch (e) { console.warn('[sim] glass reflections', e && e.message); }
+    try { if (trainTpl && trainTpl.scene) this._liveryGloss(trainTpl.scene); } catch (e) { console.warn('[sim] livery gloss', e && e.message); }
+    try { if (trainTpl && trainTpl.scene) stripFittings(THREE, trainTpl.scene); } catch (e) { console.warn('[sim] strip fittings', e && e.message); }
     setLuggage(await this._optG('models/luggage.glb'));   // (before any crowd is made: the bags people carry, bags.js)
     this.hallIndex = await this._json('models/stations_index.json');
     const looksJ = await this._json('data/station_looks.json');
@@ -78,12 +109,19 @@ class Sim {
     this.halls = new Map(); this.hallLoading = new Map(); this.hallFailed = new Set(); this.entrances = new Map();
     this.kit = kitTpl; this.vaultTpl = vaultTpl; this.kioskTpl = kioskTpl; try { frontFaceSigns(kioskTpl); } catch (e) {} this.peopleVariants = null;
     this.peopleLod = peopleLodTpl; this.peopleGltf = peopleLodTpl ? null : await this._optG('models/people.glb');   // (no LOD file: the full one, before the first frame, as before)
-    { const pm = await this._json('models/people_meta.json'); this.peopleMeta = null; if (pm && pm.people) { this.peopleMeta = {}; for (const q of pm.people) this.peopleMeta[q.id] = q; } for (const t of [this.peopleLod, this.peopleGltf]) if (t) t.meta = this.peopleMeta; } this.sigWallTpl = sigWallTpl; this.boardsTpl = boardsTpl;
+    { const pm = await this._json('models/people_meta.json'); this.peopleMeta = null; if (pm && pm.people) { this.peopleMeta = {}; for (const q of pm.people) this.peopleMeta[q.id] = q; } for (const t of [this.peopleLod, this.peopleGltf]) if (t) t.meta = this.peopleMeta; }
+    // the made people (tools/people_clachan.mjs) join the cast: same skeleton, same clips
+    this.madeSets = [];
+    if (this.peopleLod && this.peopleMeta) for (let i = 0; i < MADE_SETS.length; i++) {
+      const mm = madeLods[i] ? await this._json('models/' + MADE_SETS[i] + '_meta.json') : null; if (!mm || !mm.people) continue;
+      for (const q of mm.people) this.peopleMeta[q.id] = q; releasePictures(madeLods[i]); if (addCast(this.peopleLod, madeLods[i])) this.madeSets.push(MADE_SETS[i]);
+    }
+     this.sigWallTpl = sigWallTpl; this.boardsTpl = boardsTpl;
     try { const SU = await import('three/addons/utils/SkeletonUtils.js'); this.SU = SU; } catch (e) { console.warn('[sim] SkeletonUtils unavailable', e && e.message); this.SU = null; }
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x050506);
     this.scene.fog = new THREE.FogExp2(0x0a0a0c, 0.026);
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 600);
-    this.ambient = new THREE.AmbientLight(0x8a7a66, 2.6); this.scene.add(this.ambient);
+    this.ambient = new THREE.AmbientLight(0x8a7a66, TUNNEL_AMB); this.scene.add(this.ambient);
     this.quality = this._detectQuality();
     this.savedPR = r.getPixelRatio();
     try { r.setPixelRatio(this.quality === 'low' ? Math.min(devicePixelRatio || 1, 1) : Math.min(devicePixelRatio || 1, 2)); } catch (e) {}
@@ -97,13 +135,17 @@ class Sim {
     this.trainView.computeHeadroom(PY); if (this.walkable) this.trainView.setWalkable(this.walkable);
     this.trainLen = this.trainView.length; this.stock.lengthM = this.trainLen; this.doorZ = this.trainView.doorZ.length ? this.trainView.doorZ : [-8.15, -3.65, 3.65, 8.15];
     this.tms = new Tms(THREE); this.tms.attach(this.trainView); this.trainView.buildCab(this.tms.tex, this.tms.tex2); this.trainView.setDest(this.line === 'outer' ? 'OUTER CIRCLE' : 'INNER CIRCLE');
-    this.headlight = new THREE.SpotLight(0xfff2d0, 160, 90, 0.7, 0.6, 1.1); this.scene.add(this.headlight, this.headlight.target);
+    this.headlight = new THREE.SpotLight(0xf6f2e8, HEAD_POWER, 90, 0.95, 0.8, 2); this.scene.add(this.headlight, this.headlight.target);
     // the shaft: what gets out of the bore mouth into a station ahead. Lights are not shadowed, so the wide beam above is cut off at the portal instead (see _headlight)
-    this.headShaft = new THREE.SpotLight(0xfff2d0, 0, 90, 0.1, 0.35, 1.1); this.scene.add(this.headShaft, this.headShaft.target);
+    this.headShaft = new THREE.SpotLight(0xf6f2e8, 0, 90, 0.1, 0.35, 2); this.scene.add(this.headShaft, this.headShaft.target);
+    /* the spill: a weak, wide, short lamp beside the beam. The beam is aimed down the track, so on a curve the bore wall beside the cab sat outside it and the far
+       windscreen bay looked into a black void (blind reviews r184: 'right side window a black void') */
+    this.headSpill = new THREE.SpotLight(0xf6f2e8, 0, 9, 1.35, 0.9, 2); this.scene.add(this.headSpill, this.headSpill.target);
     this.cabLight = new THREE.PointLight(0xdfe8ff, 1, 5, 1.5); this.scene.add(this.cabLight);
     // the saloon's own two lamps ride with the player's train. They are NOT in the pool below: sharing it, an arriving train took two of the nearest station lamps' places and the
     // station's lighting changed while it stood there
-    this.saloonLights = [-5, 5].map(() => { const l = new THREE.PointLight(0xfff4e0, 0, 8, 1.4); this.scene.add(l); return l; });
+    // one per car, under the roof: the riders' light (baked surfaces ignore it, the bake has their lamps), and the window light thrown on the tunnel wall beside the train
+    this.saloonLights = this.trainView.cars.map(() => { const l = new THREE.PointLight(0xfff4e0, 0, SALOON_REACH, 1.6); this.scene.add(l); return l; });
     this.poolLights = []; for (let i = 0; i < (this.quality === 'low' ? 3 : 5); i++) { const l = new THREE.PointLight(0xffe3b0, 0, 28, 1.4); this.scene.add(l); this.poolLights.push(l); }
     { const lowQ = this.quality === 'low', ok = this._peopleOk();
       this.crowd = ok ? new AnimCrowd(THREE, this.SU, this.peopleGltf, lowQ ? 14 : 36, this.quality, this.peopleLod) : new Crowd(THREE, lowQ ? 28 : 110, null); if (ok) this.crowd.unique = true;
@@ -124,6 +166,9 @@ class Sim {
       dispose: () => this.dispose(), pause: (b) => { this.paused = !!b; }, getState: () => this.getState(),
     };
     this._exposeHooks();
+    /* ambient occlusion (GTAO) on the high tier: nine blind review rounds in a row (r33 - r41) put "no contact darkening where wall meets floor, under benches and people" first.
+       Skipped on 'low', and with ?ao=0; a failure to load leaves the plain render path */
+    if (this.quality === 'high' && !/[?&]ao=0\b/.test(location.search)) this._initAO().catch((e) => { console.warn('[sim] ambient occlusion off', e && e.message); this._ao = null; });   /* not awaited: the sim starts on the plain path and switches when the passes have loaded */
     this._resize(); addEventListener('resize', this._onResize = () => this._resize());
     this.lastNow = performance.now();
     this.renderer.setAnimationLoop((t) => this.frame(t));
@@ -151,10 +196,16 @@ class Sim {
     await new Promise((res) => { this._onStationFrame = res; setTimeout(res, 12000); });
     this._onStationFrame = null;
     await Promise.race([Promise.allSettled([...this.hallLoading.values()]), new Promise((r) => setTimeout(r, 8000))]);
+    const attach = (g, what) => { for (const c of [this.crowd, ...Object.values(this.views || {}).map((tv) => tv && tv.saloon)]) if (c && c.attachFull) { try { c.attachFull(g); } catch (e) { console.warn('[sim] ' + what + ' attach', e); } } };
+    // the made people first: the smaller files, and they are drawn first (people.js _madePool); each file takes the people of the one before with it
+    let made = null;
+    for (const f of this.madeSets || []) {
+      const m = this.disposed ? null : await this._optG('models/' + f + '.glb'); if (!m || this.disposed) continue;
+      m.meta = this.peopleMeta; releasePictures(m); addCast(m, made); made = m; attach(m, f + '.glb');
+    }
     const g = this.disposed ? null : await this._optG('models/people.glb'); if (!g || this.disposed) return false;
-    g.meta = this.peopleMeta; this.peopleGltf = g;
-    const crowds = [this.crowd, ...Object.values(this.views || {}).map((tv) => tv && tv.saloon)].filter((c) => c && c.attachFull);
-    for (const c of crowds) { try { c.attachFull(g); } catch (e) { console.warn('[sim] people.glb attach', e); } }
+    g.meta = this.peopleMeta; addCast(g, made); this.peopleGltf = g;   // (one cast from here on: a crowd made later, for the other circle's train, is built from this file)
+    attach(g, 'people.glb');
     return true;
   }
 
@@ -166,15 +217,16 @@ class Sim {
   _populateSaloon(tv = this.trainView, maxCars = 99) {   // (a few cars per call: seating a whole train is a ~0.2-0.4 s stall the first time)
     const sc = tv.saloon, W = this.walkable; if (!sc || !sc.hasAnim) { tv.saloonDone = true; return; }
     if (!tv.saloonJob) { const inner = tv.line === 'inner', k = (tv.trip || 0) * 977; sc.rng = mulberry32((inner ? 1234 : 99) + k); tv.saloonJob = { rng: mulberry32((inner ? 11 : 5) + k), car: 0 }; tv.saloonObstacles = []; tv.seatMap = []; if (tv.load == null) tv.load = this._loadOf(tv); }   // a different cast on each circle
+    sc.madeFirst = tv === this.trainView && (this.sel.mode === 'ride' || this.sel.mode === 'drive') ? 0.5 : 0.1;   // (the twelve made people go where the player is: on board, or left for the platform)
     const job = tv.saloonJob, rng = job.rng, PYf = PY, seatX = 0.74, obstacles = tv.saloonObstacles;
     const ceilAt = (x) => PYf + Math.min(tv.headroomAt(Math.abs(x)), tv.headroomMeasured ? tv.headroomMeasured(Math.abs(x)) : 9);
     for (let n = 0; n < maxCars && job.car < tv.cars.length; n++) {
       const ci = job.car++, car = tv.cars[ci], info = tv.carInfo[ci], wc = W && W.cars && W.cars[ci], doors = tv.doorZ.map((z) => z - info.zc).filter((z) => Math.abs(z) < info.len / 2 + 1);
       const ranges = (wc && wc.benchZRanges ? wc.benchZRanges : [[info.zc - info.len / 2 + 1.6, info.zc + info.len / 2 - 1.6]]).map(([a, b]) => [a - info.zc, b - info.zc]);
-      const seatY = tv.seatTopY ? tv.seatTopY(ci, seatX) : PYf + 0.43, slots = [], load = tv.load, low = this.quality === 'low';
+      const seatY = tv.seatTopY ? tv.seatTopY(ci, seatX) : PYf + 0.43, cushionY = tv.cushionTopY ? tv.cushionTopY(ci, seatX) : seatY, slots = [], load = tv.load, low = this.quality === 'low';
       for (const [a, b] of ranges) for (let z = a + 0.35; z <= b - 0.3; z += 0.55) for (const sx of [-1, 1]) {
         if (doors.some((d) => Math.abs(z - d) < 0.9)) continue;
-        const st = { x: sx * seatX, y: PYf, z, yaw: sx * Math.PI / 2, seatY, mode: 'sit', ceilAt, ci, p: null }; st.seatRef = st; slots.push(st); tv.seatMap.push(st);   // every seat of the car: who is on it is kept, so that boarders can find a free one
+        const st = { x: sx * seatX, y: PYf, z, yaw: sx * Math.PI / 2, seatY, mode: 'sit', ceilAt, ci, p: null }; sc.cushionUp = cushionY - seatY; st.seatRef = st; slots.push(st); tv.seatMap.push(st);   // every seat of the car: who is on it is kept, so that boarders can find a free one
       }
       // every car gets an even share of the crowd (the head cars must not use the budget up before the tail car is reached), seated at random along the car
       const nStand = low ? 1 : load > 0.9 ? 3 + Math.round((load - 0.9) * 14) : load > 0.4 ? 2 : 1, gapS = load > 0.9 ? 0.62 : 0.9, standing = [], share = Math.round(sc.max * (ci + 1) / tv.cars.length) - Math.round(sc.max * ci / tv.cars.length);
@@ -360,6 +412,7 @@ class Sim {
       const c = this._crowdToCar(car, p.x, p.z, p.yaw), unpend = () => { const i = pend.indexOf(q.char); if (i >= 0) pend.splice(i, 1); }, free = (why) => { unpend(); if (seat && seat.p === q) seat.p = null; T.lost++; if (T.why.length < 12) T.why.push(`${p.char.id} ${why} x=${c.x.toFixed(2)} z=${c.z.toFixed(2)} reached=${reached} legs=${p.path ? p.path.length : '-'} stuck=${(p.stuckT || 0).toFixed(1)}`); };
       if (!p.rail) { unpend(); if (seat && seat.p === q) seat.p = null; return 'keep'; }   // (and no longer counts toward the car's mix: review 18 had five pass the check and two arrive)   // still on the platform: no way through, they stay there
       if (!spot) return free('no place');   // never got past the doorway (or there was nowhere for them): gone, as before
+      if (Math.abs(c.x) > OUTSIDE_X) { unpend(); if (seat && seat.p === q) seat.p = null; return 'keep'; }   /* (timed out still outside the car, on the platform side of the doorway: they stay on the platform. Handed over, the body was slid 0.7 - 1.3 m into the car, feet 0.4 m up and the boots trailing over the platform - review 79, St Enoch) */
       if (seat && spot.feet && Math.hypot(c.x - spot.x, c.z - spot.z) > 0.5) {   // held up short of their seat: a free seat by where they are, or they stand there (a child, who may not stand alone, still goes to theirs)
         let best = null, bd = 0.3; for (const s2 of tv.seatMap) { if (s2.ci !== ci || (s2.p && s2.p !== q) || footOn(s2) || !sc._canSit(q.char, s2)) continue; const f = sc.seatFeet(q.char, s2); if (!f) continue; const d = Math.hypot(c.x - f.x, c.z - f.z); if (d < bd) { bd = d; best = { s2, f }; } }
         if (best) { if (seat.p === q) seat.p = null; seat = best.s2; seat.p = q; spot = { x: Math.sign(seat.x) * Math.max(0.14, Math.abs(best.f.x)), z: best.f.z, feet: true }; }
@@ -390,8 +443,8 @@ class Sim {
       const sc = tv && tv.saloon; if (!sc) return;
       const sv = k === 0 ? (this.mode === 'ride' || this.mode === 'explore') : true;   // the player's own riders only matter when walking; the other circle's train is seen from every underground mode
       if (sv && !tv.saloonDone && !built) { built = true; this._populateSaloon(tv, k === 0 && !tv.saloonSlow ? 99 : 1); }   // the player's train at once, the other one a car a frame (also while it is out of sight: it must arrive with its passengers aboard)
-      const on = sv && tv.root.visible; sc.setEnabled(on);
-      if (on) { sc.maxHi = this.quality === 'low' ? (k === 0 ? 3 : 2) : (k === 0 ? (this.mode === 'ride' ? 24 : 16) : 16); sc.update(dt, this.time, null, this.camera.position); }   // (2026-11-15, people review 2: 8 of 17 people within 6 m of a platform beside a train were still on the far model, 14/9/7 -> 24/16/12. nearest riders get the full-detail model: fewer when the platform crowd is the focus. 14 when riding: a full train puts that many within a few metres, and the simplified models do not stand being looked at that close)
+      const on = sv && tv.root.visible; sc.setEnabled(on); sc.beyondGlass = this.ctxKind !== 'train';
+      if (on) { sc.maxHi = this.quality === 'low' ? (k === 0 ? 3 : 2) : (k === 0 ? (this.mode === 'ride' ? 24 : 28) : 28); sc.update(dt, this.time, null, this.camera.position); }   // (28, was 20, from the platform: an arriving train's riders were on the far model at 8-10 m - review 82 item 5) (2026-11-15, people review 2: 8 of 17 people within 6 m of a platform beside a train were still on the far model, 14/9/7 -> 24/16/12. nearest riders get the full-detail model: fewer when the platform crowd is the focus. 14 when riding: a full train puts that many within a few metres, and the simplified models do not stand being looked at that close)
     });
   }
   /** a boarder handed over still in the door vestibule (out past the aisle, up to 0.8 m from the centre line) is made there, where they stand, if they fit under the roof:
@@ -830,11 +883,135 @@ class Sim {
     const w = this.walker, st = this.street;
     w.headroomFn = null; w.setWorld([], []); w.heightFn = (x, z) => (Math.hypot(x - st.center.x, z - st.center.z) < st.radius ? st.ground(x, z) : null); w.eye = 1.55; w.radius = 0.3;
     w.place(st.spawn.x, st.spawn.z, st.spawn.yaw); w.y = st.spawn.y;
-    this.look.pitch = 0;
+    this.look.yaw = st.spawn.yaw; this.look.pitch = 0;   /* (look.yaw was left as it was below ground, so you came up facing away from the entrance - graphics review r0) */
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = this.THREE.PCFSoftShadowMap;   /* (the street sun's shadows; nothing below ground casts) */
+    try { this._streetCrowd(st, stn); } catch (e) { console.error('street crowd failed', e); }
     this.hud.toast(`Street level: ${stn.name}. Walk back to the stairwell to descend.`, 'info', 5);
     this.hud.setFade(false); this.fadeLock = false;
   }
-  _leaveStreetScene() { if (this.street) { this.street.dispose(); this.street = null; } }
+  /** what the driver's controls reflect: the inside of the cab, a lamp overhead, grey walls and the dark windscreen. Under point lights alone a plastic or metal part shows one spot of light and is black everywhere
+   *  else, and the lever, its quadrant and the handset had no form ("crushed to black", "flat grey screw heads" - blind reviews r137). Not the desk top or the walls: a gloss on them smears the legends */
+  _cabGloss(kit) {
+    const THREE = this.THREE, r = this.renderer; if (this._cabSheen || !r || typeof r.compile !== 'function') return; this._cabSheen = new Set();
+    const hs = new THREE.Scene(), box = (w, h, d, x, y, z, v, side) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ side: side || THREE.FrontSide, toneMapped: false })); q.material.color.setRGB(v, v * 0.95, v * 0.87); q.position.set(x, y, z); hs.add(q); };
+    box(2.2, 1.9, 2.0, 0, 0.2, 0.2, 0.16, THREE.BackSide); box(1.9, 0.75, 0.05, 0, 0.45, -0.75, 0.03); box(2.1, 0.05, 1.9, 0, -0.7, 0.2, 0.03); box(0.9, 0.05, 0.28, -0.1, 1.1, 0.35, 7); box(0.05, 0.5, 0.7, -1.05, 0.4, 0.3, 0.5);
+    const pm = new THREE.PMREMGenerator(r), env = pm.fromScene(hs, 0.02).texture; pm.dispose(); hs.traverse((q) => { if (q.isMesh) { q.geometry.dispose(); q.material.dispose(); } });
+    kit.traverse((m) => { if (m.isMesh) for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && mt.isMeshStandardMaterial && !mt.map && !mt.envMap && !mt.transparent) { mt.envMap = env; mt.needsUpdate = true; this._cabSheen.add(mt); } });
+  }
+  /** The side glazing reflects the lit saloon (graphics review r0: in a tunnel the windows were flat black, where a real
+   *  car's show its own lights and seats). One cube capture from the middle of a saloon, at load, on the shared glass. */
+  _glassReflections(root) {
+    const THREE = this.THREE, r = this.renderer; if (!r || typeof r.compile !== 'function') return;
+    const sal = root.getObjectByName('car_1_saloon') || root.getObjectByName('car_0_saloon'); if (!sal) return;
+    root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(sal), c = box.getCenter(new THREE.Vector3()); c.y = box.min.y + 1.55;
+    const sc = new THREE.Scene(); sc.background = new THREE.Color(0x050608); sc.add(new THREE.AmbientLight(0xffffff, 1.6));
+    const par = root.parent; sc.add(root); root.updateMatrixWorld(true);
+    const rt = new THREE.WebGLCubeRenderTarget(128), cam = new THREE.CubeCamera(0.05, 60, rt); cam.position.copy(c); sc.add(cam); cam.update(r, sc);
+    if (par) par.add(root); else sc.remove(root);
+    const pm = new THREE.PMREMGenerator(r); let env = pm.fromCubemap(rt.texture).texture; rt.dispose();
+    /* the capture comes back near black (the saloon's baked shading is not lit in that pass), so even at 8x the windows stayed "a flat dark
+       void with no reflections" (blind reviews r106, r108): a painted saloon instead - pale vault, two strip lights, white panels, blue seats,
+       orange poles, dark floor - laid out round the window's view of the car */
+    if (typeof document !== 'undefined') { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
+      g.fillStyle = '#cfcfca'; g.fillRect(0, 0, 512, 80); g.fillStyle = '#fffef6'; g.fillRect(0, 30, 512, 6); g.fillRect(0, 52, 512, 6);
+      g.fillStyle = '#e6e6e0'; g.fillRect(0, 80, 512, 72);   /* (the horizon, where the side windows look, held the far windows painted black and the seats: even as a full mirror the glass stayed dark - r152 probe. The lit wall across the car now spans it) */
+      g.fillStyle = '#8c9096'; for (let x = 0; x < 512; x += 128) g.fillRect(x + 14, 96, 100, 30); g.fillStyle = '#f4f3ec'; for (let x = 0; x < 512; x += 128) g.fillRect(x + 14, 99, 100, 3);
+      g.fillStyle = '#3d3f45'; g.fillRect(0, 152, 512, 34); g.fillStyle = 'rgba(200,190,150,0.12)';   /* (the seats' navy, #2b3654: on the curved glass it came out as "blotchy blue smeared reflection patches with no clear source" - blind reviews r231, both) */
+      for (let i = 0; i < 300; i++) g.fillRect((i * 97) % 512, 152 + (i * 37) % 34, 3, 2);
+      g.fillStyle = '#3a3a3c'; g.fillRect(0, 186, 512, 70);   /* (no orange poles: on the curved glass they smeared into a broad orange blot, and the same glass seen from the platform showed it too - 'blurry orange smears on the lower panes', blind reviews r184, both) */
+      const et = new THREE.CanvasTexture(cv); et.mapping = THREE.EquirectangularReflectionMapping; et.colorSpace = THREE.SRGBColorSpace; env = pm.fromEquirectangular(et).texture; et.dispose(); }
+    /* and what the panes show from the platform: a dim hall with its two rows of strip lamps and a pale wall, bright enough to glint through clear glass */
+    { const hs = new THREE.Scene(), box = (w, h, d, x, y, z, v, side) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ side: side || THREE.FrontSide, toneMapped: false })); q.material.color.setScalar(v); q.position.set(x, y, z); hs.add(q); };
+      box(30, 7, 60, 0, 0, 0, 0.1, THREE.BackSide); for (const x of [-14.6, 14.6]) box(0.4, 2.2, 58, x, -0.4, 0, 0.34); for (const x of [-4, 4]) for (let z = -27; z <= 27; z += 6) box(0.35, 0.1, 3.4, x, 3.3, z, 9);
+      this._outEnv = pm.fromScene(hs, 0.01).texture; hs.traverse((q) => { if (q.isMesh) { q.geometry.dispose(); q.material.dispose(); } }); }
+    pm.dispose(); this._riderEnv = env;
+    /* the saloon's side windows are glass_window, not glass_tint (that is the cab door's pane): every mirror above never reached them, and in the tunnel
+       they stayed "pure black-blue voids ... no reflection of the interior" (blind reviews r219, both). They take the painted saloon too, as a mirror
+       only between stations while riding (_sideGlassLift); at a platform and from outside the train they stay the tinted pane they were */
+    root.traverse((m) => { if (!m.isMesh) return; for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && /^glass_window/.test(mt.name || '') && !mt.userData.side0) {
+      mt.userData.side0 = { c: mt.color.clone(), o: mt.opacity, m: mt.metalness, r: mt.roughness }; mt.envMap = env; mt.envMapIntensity = 0; (this._sideGlass = this._sideGlass || new Set()).add(mt); } });
+    root.traverse((m) => { if (!m.isMesh) return; for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && /^glass_tint/.test(mt.name || '')) { mt.envMap = env; mt.envMapIntensity = 1.0; mt.roughness = 0.06; mt.metalness = 1; mt.color.setScalar(0.45); (this._riderGlass = this._riderGlass || new Set()).add(mt);   /* (a dielectric reflects 4 % face-on: at 4.2x, even 30x, the tunnel windows stayed black - blind reviews r150, r151. A darkened mirror instead) */   /* (2.6 at 0.1: the tunnel windows still "flat black voids" - blind reviews r150) */   /* (1.6 at 0.15: in the tunnel the windows still read as "opaque grey slabs, no reflection" - blind reviews r125 - r127) */   /* (1.5 at 0.22: "flat dark void with no reflections" - blind reviews r106, r108) */ mt.opacity = Math.min(mt.opacity, 0.5);   /* (0.68: in a tunnel the windows were black, the lit lining a foot away hidden - graphics review r5) */   /* (a mirror-sharp one capture from mid-car smeared into streaks on the curved glass - graphics review r2: softened, like worn acrylic) */ mt.needsUpdate = true; } });
+  }
+  /** The bodyside paint takes a soft gloss (graphics review r2: a flat matte white, read as a vector illustration): a small procedural
+   *  station-like room - tiled walls, a pale vault with strip lights, a dark floor - prefiltered once and set on the livery. */
+  _liveryGloss(root) {
+    const THREE = this.THREE, r = this.renderer; if (!r || typeof r.compile !== 'function') return;
+    /* (a room of two flat tones gave the side nothing to reflect: "untextured flat white, no reflection" - blind reviews r45, r46. Now the
+       platform's dark floor, an orange frieze band, a tiled wall broken by posters and the pale vault, so a reflection reads as one) */
+    const sc = new THREE.Scene(), room = new THREE.BoxGeometry(40, 8, 10, 80, 32, 20), cols = [], P = room.attributes.position;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let c;
+      if (y < -2.6) c = [0.1, 0.1, 0.11]; else if (y < -1.9) c = [0.85, 0.33, 0.07]; else if (y < 1.6) { const px = ((x + 100) / 5) % 1, pz = ((z + 100) / 5) % 1;
+        c = (y > -1.2 && y < 0.9 && ((px > 0.3 && px < 0.6) || (pz > 0.3 && pz < 0.6))) ? [0.25 + 0.4 * (px % 0.3), 0.2, 0.35 - 0.3 * (pz % 0.3)] : [0.62, 0.62, 0.6]; }
+      else c = [0.8, 0.79, 0.76];
+      cols.push(c[0], c[1], c[2]); }
+    room.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    sc.add(new THREE.Mesh(room, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    for (let k = -3; k <= 3; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 0.3), new THREE.MeshBasicMaterial({ color: 0xffffff })); s.material.color.setScalar(3); s.position.set(k * 6, 3.9, 0); sc.add(s); }
+    const pm = new THREE.PMREMGenerator(r), env = pm.fromScene(sc, 0.02).texture; pm.dispose();
+    root.traverse((m) => { if (!m.isMesh) return; for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && /^livery_/.test(mt.name || '') && !mt.envMap) { mt.envMap = env; mt.envMapIntensity = 0.55; mt.roughness = Math.min(mt.roughness ?? 1, 0.3); mt.needsUpdate = true; } })
+    // panel joints and service grime (graphics review r4: "the bodyside is a flat white slab with no panel lines"): in the shader, on the
+    // mesh's own coordinates (z along the car), a fine dark joint every 1.85 m and a soft brake-dust darkening up from the solebar
+    const panel = (mt) => { if (!mt || mt.userData.panelled) return; mt.userData.panelled = true; const prev = mt.onBeforeCompile;
+      mt.onBeforeCompile = (sh, r2) => { if (prev) prev.call(mt, sh, r2);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPanelP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPanelP = position;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPanelP;').replace('#include <color_fragment>', `#include <color_fragment>
+          { float u = vPanelP.z / 1.85; float d = abs(fract(u) - 0.5) * 1.85; float w = max(fwidth(vPanelP.z), 0.002);
+            float seam = 1.0 - smoothstep(0.0, 0.006 + w, 0.925 - d);
+            float grime = (1.0 - smoothstep(0.25, 1.3, vPanelP.y)) * 0.3;
+            float streak = (1.0 - smoothstep(0.0, 0.9, vPanelP.y)) * 0.06 * (0.5 + 0.5 * sin(vPanelP.z * 7.3 + sin(vPanelP.z * 1.7) * 3.0));
+            float hz = floor(vPanelP.z * 4.0), col = fract(sin(hz * 91.7 + 3.1) * 43758.5), cz = fract(vPanelP.z * 4.0);
+            float drip = step(0.72, col) * smoothstep(0.0, 0.25, cz) * smoothstep(1.0, 0.75, cz) * smoothstep(1.3, 0.95, vPanelP.y) * smoothstep(0.3, 0.6, vPanelP.y) * 0.07;
+            float wash = 0.035 * sin(vPanelP.z * 0.9 + 1.3 * sin(vPanelP.y * 2.1 + vPanelP.z * 0.4));
+            /* (graphics review r148: "no grime on the body"): dirt gathered in a soft band either side of each joint, blotches of road film, a fine speckle */
+            float halo = (1.0 - smoothstep(0.0, 0.06, 0.925 - d)) * 0.1;
+            vec2 bq = vec2(vPanelP.z * 1.6, vPanelP.y * 2.4), bi = floor(bq), bf = fract(bq); bf = bf * bf * (3.0 - 2.0 * bf);
+            float h00 = fract(sin(dot(bi, vec2(12.9898, 78.233))) * 43758.5), h10 = fract(sin(dot(bi + vec2(1.0, 0.0), vec2(12.9898, 78.233))) * 43758.5);
+            float h01 = fract(sin(dot(bi + vec2(0.0, 1.0), vec2(12.9898, 78.233))) * 43758.5), h11 = fract(sin(dot(bi + vec2(1.0, 1.0), vec2(12.9898, 78.233))) * 43758.5);
+            float blot = mix(mix(h00, h10, bf.x), mix(h01, h11, bf.x), bf.y) * 0.075;
+            float speck = fract(sin(dot(floor(vPanelP.zy * 90.0), vec2(27.1, 61.7))) * 43758.5) * 0.035;
+            grime *= 1.35;
+            diffuseColor.rgb *= 0.74 * vec3(1.0, 0.985, 0.955) * (1.0 - 0.45 * seam) * (1.0 - grime - streak - drip - wash - halo - blot - speck); }`); };   /* (0.93, rain-streak drips from the sills and wash marks: the side clipped to "stark flat white, too clean" - blind reviews r45, r46) */
+      mt.customProgramCacheKey = () => 'panelled5';   /* (0.74: at Partick the side still clipped to flat matte white with no visible reflection - blind review r117) (0.85 and a warm cast: under the platform tubes the side still clipped to "a flat white extrusion" - blind reviews r115) */ mt.needsUpdate = true; };
+    root.traverse((m) => { if (!m.isMesh) return; for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && /^(livery_white|subway_orange)$/.test(mt.name || '')) panel(mt); });
+    for (const [re, rough, k] of [[/^(livery_white|subway_orange)$/, 0.08, 2.6], [/^(skirt_black|glass_black)$/, 0.12, 2.2], [/^(bellows_dark|rubber_black|steel_dark|bogie_frame)$/, 0.5, 1]]) root.traverse((m) => { if (m.isMesh) for (const mt of [].concat(m.material)) if (mt && mt.isMeshStandardMaterial && re.test(mt.name || '')) lampGloss(THREE, mt, rough, k); });   /* (lamps.js: the tubes along the cantrail and the solebar; "flat white panels, no reflection", "black underframe never sold" - blind reviews to r255) */
+  }
+  /** a few people on the forecourt (graphics review r5: "there is nothing alive in the scene"): pairs talking and people on their own,
+   *  standing, on open ground beside the entrance - a spot is kept only where a ray straight down meets the paving, not a building or the kiosk */
+  _streetCrowd(st, stn) {
+    if (!this._peopleOk()) return;
+    const THREE = this.THREE, sc = new AnimCrowd(THREE, this.SU, this.peopleGltf, this.quality === 'low' ? 6 : 24, this.quality, this.peopleLod); sc.unique = true;
+    if (this._saloonMeas) sc.meas = this._saloonMeas;
+    st.scene.add(sc.group); st.crowd = sc;
+    const solid = [], floor = []; st.scene.traverse((m) => { if (m.isMesh && m.name !== 'terrain_verge' && !sc.group.getObjectById(m.id)) (!/^(street_(plaza|underlay)|terrain|roads|green)/.test(m.name) && !/paving|terrain|underlay/.test((m.material && m.material.name) || '') ? solid : floor).push(m); });
+    const rc = new THREE.Raycaster(), o = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
+    const open = (x, z) => { let gy = st.ground(x, z); if (gy == null) return null; const g0 = gy;
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, g = st.ground(x + Math.cos(a) * 0.38, z + Math.sin(a) * 0.38); if (g == null || Math.abs(g - g0) > 0.09) return null; }   /* (nor across a step in it: astride a kerb, one foot was in the stone) */
+      { o.set(x, gy + 6, z); rc.set(o, down); rc.far = 8; const f = rc.intersectObjects(floor, false).find((h) => h.object.visible); if (f) { if (Math.abs(f.point.y - gy) > 1.5) return null; gy = Math.max(gy, f.point.y); } }   /* (on what is seen there: by the shops the paving is drawn over the walking surface, and a woman stood in it to her thighs) */
+      for (const [dx, dz] of [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) { o.set(x + dx, gy + 30, z + dz); rc.set(o, down); rc.far = 40; const h = rc.intersectObjects(solid, false)[0]; if (h && h.point.y > gy + 0.08) return null; }
+      return gy; };
+    const rng = mulberry32([...String(stn.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) + 31), sp = st.spawn, cx = st.center.x, cz = st.center.z;
+    const base = Math.atan2(cx - sp.x, cz - sp.z), used = [];   /* (in the view as you come up: from the top of the stairs out toward the entrance, either side of it) */
+    const free = (x, z, r) => Math.hypot(x - sp.x, z - sp.z) > 2.2 && used.every((u) => Math.hypot(u[0] - x, u[1] - z) > r);
+    let groups = 0;
+    for (let k = 0; k < 400 && groups < (this.quality === 'low' ? 4 : 9) && sc.people.length < Math.min(14, sc.max); k++) {   /* (a wider arc: straight ahead is mostly the stair enclosure, so only 4 of 10 found room and the reviewers called the plaza empty - graphics review r9) */
+      const a = base + (rng() - 0.5) * (k < 160 ? 1.5 : 3.2), d = 3.5 + rng() * 16, x = sp.x + Math.sin(a) * d, z = sp.z + Math.cos(a) * d;
+      if (!free(x, z, 2.4)) continue; const gy = open(x, z); if (gy == null) continue;
+      const pair = rng() < 0.55, yaw = rng() * Math.PI * 2;
+      if (pair) { const x2 = x + Math.sin(yaw) * 1.0, z2 = z + Math.cos(yaw) * 1.0, gy2 = open(x2, z2); if (gy2 == null || !free(x2, z2, 2.4)) continue;
+        sc.add({ x, z, y: gy, yaw, mode: 'stand', static: true }, sc.group); sc.add({ x: x2, z: z2, y: gy2, yaw: yaw + Math.PI, mode: 'stand', static: true }, sc.group); used.push([x, z], [x2, z2]); }
+      else { sc.add({ x, z, y: gy, yaw, mode: 'stand', static: true }, sc.group); used.push([x, z]); }
+      groups++;
+    }
+    /* and along the pavements on every other side: with everyone ahead of you, a look back over the crossing met an empty town ("no pedestrians" - blind reviews r137) */
+    const paved = (x, z) => { for (const [dx, dz] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) if (st.onRoad && st.onRoad(x + dx, z + dz)) return null; return open(x, z); };
+    if (this.quality !== 'low') for (let k = 0; k < 900 && sc.people.length < sc.max; k++) {
+      const a = base + Math.PI + (rng() - 0.5) * 4.4, d = 7 + Math.pow(rng(), 0.8) * 24, x = sp.x + Math.sin(a) * d, z = sp.z + Math.cos(a) * d; if (!free(x, z, 2.6)) continue;
+      const gy = paved(x, z); if (gy == null) continue; const yaw = rng() * Math.PI * 2, two = rng() < 0.4 && sc.people.length < sc.max - 1, x2 = x + Math.sin(yaw) * 0.95, z2 = z + Math.cos(yaw) * 0.95, gy2 = two && free(x2, z2, 2.4) ? paved(x2, z2) : null;
+      sc.add({ x, z, y: gy, yaw, mode: 'stand', static: true }, sc.group); used.push([x, z]); if (gy2 != null) { sc.add({ x: x2, z: z2, y: gy2, yaw: yaw + Math.PI, mode: 'stand', static: true }, sc.group); used.push([x2, z2]); }
+    }
+    sc.group.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  }
+  _leaveStreetScene() { if (this.street) { if (this.street.crowd) this.street.crowd.clear(); this.street.dispose(); this.street = null; } }
   async leaveStreet() {
     if (this.fadeLock) return; this.fadeLock = true; this.hud.setFade(true);
     await new Promise((r) => setTimeout(r, 480));
@@ -971,7 +1148,7 @@ class Sim {
     if (this.halls.has(id)) return Promise.resolve(this.halls.get(id).tpl);
     if (this.hallFailed.has(id) || !this.hallIndex || !this.hallIndex.stations[id]) return Promise.resolve(null);
     if (this.hallLoading.has(id)) return this.hallLoading.get(id);
-    const p = Promise.all([loadGLB(this.THREE, this.GLTFLoader, this.url('models/' + this.hallIndex.stations[id].hall)), this._advertAtlas()]).then(([tpl, ads]) => { try { const hi = this.hallIndex.stations[id]; fixHallSigns(tpl, hi); applyAdverts(tpl, ads.portrait, id); frontFaceSigns(tpl, /^route_map_panel$/); stripIslandFurniture(this.THREE, tpl, hi); tpl.userData.wallX = measureHallWalls(tpl); trackWallAdverts(this.THREE, tpl, hi, ads, id); this.advertAtlases = ads; cutStairHoles(this.THREE, tpl, hi); } catch (e) { console.warn('[sim] hall prepare', e); } this.halls.set(id, { tpl, t: this.time }); this.hallLoading.delete(id); this._evictHalls(id); return tpl; })
+    const p = Promise.all([loadGLB(this.THREE, this.GLTFLoader, this.url('models/' + this.hallIndex.stations[id].hall)), this._advertAtlas()]).then(([tpl, ads]) => { try { const hi = this.hallIndex.stations[id]; fixHallSigns(tpl, { ...hi, name: (this.stations[this.stationIdx.get(id)] || {}).name }); applyAdverts(tpl, ads.portrait, id); frontFaceSigns(tpl, /^route_map_panel$/); stripIslandFurniture(this.THREE, tpl, hi); stripBenchBacks(this.THREE, tpl, hi); try { rebuildBenches(this.THREE, tpl, hi); } catch (e) { console.warn('[sim] benches', e && e.message); } lightenFence(this.THREE, tpl); tpl.userData.wallX = measureHallWalls(tpl); trackWallAdverts(this.THREE, tpl, hi, ads, id); framePosters(this.THREE, tpl); this.advertAtlases = ads; cutStairHoles(this.THREE, tpl, hi); } catch (e) { console.warn('[sim] hall prepare', e); } return applyHallLightmap(this.THREE, tpl, this.hallIndex.stations[id], (f) => this.url('models/' + f)).catch((e) => console.warn('[sim] hall lightmap', id, e && e.message)).then(() => { try { stripFittings(this.THREE, tpl); } catch (e) { console.warn('[sim] strip fittings', e && e.message); } this.halls.set(id, { tpl, t: this.time }); this.hallLoading.delete(id); this._evictHalls(id); return tpl; }); })
       .catch((e) => { console.warn('[sim] hall load failed', id, e && e.message); this.hallFailed.add(id); this.hallLoading.delete(id); return null; });
     this.hallLoading.set(id, p); return p;
   }
@@ -1260,15 +1437,16 @@ class Sim {
    *  mouth subtends from the lamp - carries on into the station. (Before: a 40 degree, 90 m cone 12 m ahead of the cab lit the station through the tunnel wall.) */
   _headlight(track, sN, y, power) {
     const H = this.headlight, S = this.headShaft, L = track.length, P = this._hp || (this._hp = [{}, {}, {}]);
-    track.pose(sN + 0.6, P[0]);
+    const LAMP = -0.45;   // the lamp just ahead of the nose glass (clear of the windscreen pillars, which it blew out to white at -0.8) (sN + 0.6 put it 1.4 m ahead of the nose: the first metres of bore beside the cab sat behind it, unlit)
+    track.pose(sN + LAMP, P[0]);
     // sightline: the furthest point of track whose chord from the lamp stays inside the bore (the arc's sagitta is greatest half way)
     let sight = 9;
     for (let d = 12; d <= 90; d += 3) {
-      track.pose(sN + 0.6 + d, P[1]); track.pose(sN + 0.6 + d / 2, P[2]);
+      track.pose(sN + LAMP + d, P[1]); track.pose(sN + LAMP + d / 2, P[2]);
       if (Math.hypot(P[2].x - (P[0].x + P[1].x) / 2, P[2].y - (P[0].y + P[1].y) / 2, P[2].z - (P[0].z + P[1].z) / 2) > 1.1) break;
       sight = d;
     }
-    track.pose(sN + 0.6 + sight, P[1]);
+    track.pose(sN + LAMP + sight, P[1]);
     const dy = y - P[0].y;
     // distance to the next station hall ahead (0 = the nose is in one)
     let dp = 1e9;
@@ -1279,6 +1457,7 @@ class Sim {
     const through = dp > 0 && dp < reach;
     S.intensity = through ? power : 0; S.distance = reach;
     if (through) S.angle = Math.max(0.03, Math.min(0.7, Math.atan2(1.9, dp)));
+    { const W = this.headSpill; track.pose(sN + LAMP + 3, P[2]); W.position.set(P[0].x, y, P[0].z); W.target.position.set(P[2].x, P[2].y + dy, P[2].z); W.intensity = power * SPILL; }
   }
   _seatSide() {
     const w = this.walker, tv = this.trainView; if (this.ctxKind !== 'train' || !tv || this.doorZ.some((dz) => Math.abs(w.z - dz) < 1.0)) return 0;
@@ -1399,7 +1578,7 @@ class Sim {
     if (this.mode !== 'explore' && this.mode !== 'street' && svc.phase === 'run' && !this.annDone && svc.distToStop < 250) {
       this.annDone = true; this._announce(`Approaching ${svc.station.name}`);
     }
-    if (this.mode === 'street' && this.street) { /* nothing */ }
+    if (this.mode === 'street' && this.street && this.street.crowd) this.street.crowd.update(dt, this.time, null, this.camera.position);
   }
 
   _shuttle(dt) {
@@ -1426,11 +1605,86 @@ class Sim {
   fastForward(sec, step = 0.1) { for (let t = 0; t < sec; t += step) this.tick(step); }
 
   // ------------------------------------------------------------------ rendering
+  async _initAO() {
+    const THREE = this.THREE, r = this.renderer;
+    const { GTAOPass } = await import('three/addons/postprocessing/GTAOPass.js');
+    const sz = r.getSize(new THREE.Vector2()), pr = r.getPixelRatio(), ao = new GTAOPass(this.scene, this.camera, sz.x * pr, sz.y * pr);
+    ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.6, thickness: 1.2, scale: 1.15, samples: 16, distanceFallOff: 1 }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 0.25, normalPhi: 3, radius: 6, rings: 2, samples: 16 }); ao.blendIntensity = 0.85; ao.normalMaterial.side = THREE.DoubleSide;
+    /* the depth/normal pass draws every visible mesh with one override material: the floor's light pools, halos and contact shades (no normals, no depth write) came out as
+       black tile-shaped blocks, and alpha-cut leaf cards as solid squares. Only opaque, depth-writing surfaces cast or take occlusion. Skinned people stay in: left out, their pixels took the occlusion of whatever stood behind them, and the
+       hero's face in shot 10 carried streaks and his chest the train's panel pattern (blind review r215) */
+    /* the street's forecourt and terrain are alpha-cut over the carriageway, so they were left out with the leaf cards: the pass saw the underlay 0.45 m below instead, nothing
+       standing on the square took any contact shade, and the walls' buried feet were drawn on the flags as dashed lines (blind review r255: "vertical line artefacts on the
+       pavement", "feet barely make contact"). They stay in, cut by the same mask: aRoadCut (cutForRoad) is absent from every other mesh, where it reads 0 */
+    const cut = { value: null }, off = [];
+    ao.normalMaterial.onBeforeCompile = (sh) => { sh.uniforms.uRoadCut = cut;
+      sh.vertexShader = 'attribute vec3 aRoadCut;\nvarying vec3 vRoadCut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoadCut = aRoadCut;');
+      sh.fragmentShader = 'uniform sampler2D uRoadCut;\nvarying vec3 vRoadCut;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\nif (vRoadCut.z > 0.5 && texture2D(uRoadCut, vRoadCut.xy).g < 0.5) discard;'); };
+    ao.overrideVisibility = function () { const cache = this._visibilityCache; this.scene.traverse((o) => { cache.set(o, o.visible); if (o.isMesh && o.material && o.material.userData && o.material.userData.aoCut) cut.value = o.material.alphaMap;
+      if (o.isPoints || o.isLine || o.isSprite) { o.visible = false; return; }
+      if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; if (ms.some((m) => !m || m.visible === false || m.colorWrite === false || m.opacity === 0 || m.transparent || m.depthWrite === false || (m.alphaTest > 0 && !m.userData.aoCut) || m.side === THREE.BackSide || m.blending !== THREE.NormalBlending || !o.geometry.attributes.normal)) { if (o.children.length) { off.push(o, o.layers.mask); o.layers.mask = 0; } else o.visible = false; } } }); };   /* (a mesh with parts of its own goes by its layers, not its visibility, which takes the parts with it: the fence's see-through wire took its solid posts out of the pass, and they were given the shade of the wall behind them, in black bands - blind reviews of r268, both) */
+    { const back = ao.restoreVisibility; ao.restoreVisibility = function () { for (let i = 0; i < off.length; i += 2) off[i].layers.mask = off[i + 1]; off.length = 0; back.call(this); }; }
+    /* No EffectComposer: through a linear float target every transparent layer blended in linear light, and the pale veils of the saloon and screen-door
+       glass lifted whatever stood behind them to a grey ghost (graphics review r99). The scene draws straight to the canvas, as without AO, and the occlusion
+       term is multiplied over it; the canvas holds sRGB values, so the term takes the 1/2.2 power to darken as it would in linear light */
+    /* the term is taken over a small tent of pixels, not one: the canvas is smoothed at its edges and this buffer is not, so along the outline of anything dark single pixels kept the brightness of the other
+       side ("dotted white pixels trace the lever", blind reviews r137, both). And a lamp is not in its own shade: the lit strip along the train's roof came out a brown stipple. uFrame is the frame before the term */
+    ao.output = GTAOPass.OUTPUT.Off; ao.blendMaterial.uniforms.uFrame = { value: null }; ao.blendMaterial.uniforms.uHas = { value: 0 }; ao.blendMaterial.uniforms.uPx = { value: new THREE.Vector2() };
+    ao.blendMaterial.fragmentShader = ao.blendMaterial.fragmentShader.replace('void main() {', 'uniform sampler2D uFrame; uniform float uHas; uniform vec2 uPx;\nvoid main() {').replace('gl_FragColor = vec4(mix(vec3(1.), texel.rgb, intensity), texel.a);',
+      `vec3 a = texel.rgb * 4.0 + 2.0 * (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y)).rgb)
+        + texture2D(tDiffuse, vUv + uPx).rgb + texture2D(tDiffuse, vUv - uPx).rgb + texture2D(tDiffuse, vUv + vec2(uPx.x, -uPx.y)).rgb + texture2D(tDiffuse, vUv + vec2(-uPx.x, uPx.y)).rgb;
+      float k = intensity; if (uHas > 0.5) { vec3 c = texture2D(uFrame, vUv).rgb; k *= 1.0 - smoothstep(0.82, 0.88, min(c.r, min(c.g, c.b))); }
+      gl_FragColor = vec4(pow(mix(vec3(1.), a / 16.0, k), vec3(0.4545)), 1.);`);
+    /* the occlusion is worked out from a 5 x 5 pattern of directions, repeated over the screen; a plain 5 x 5 mean over the same surface takes in each of the 25 once and leaves none of the pattern. The stock filter
+       takes 16 places at random out to 6 pixels, which adds a grain of its own: a stipple on every narrow face ("stipple noise crawls along window reveals and roof edges", blind reviews r137, both) */
+    { const f = ao.pdMaterial.fragmentShader, i = f.indexOf('vec2 noiseResolution'), j = f.indexOf('if (totalWeight > 0.)'); if (i > 0 && j > i) ao.pdMaterial.fragmentShader = f.slice(0, i) + `float totalWeight = 1.0; vec3 denoised = texel.rgb;
+      for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { if (x == 0 && y == 0) continue; denoiseSample(center, viewNormal, viewPos, vUv + vec2(float(x), float(y)) / resolution, denoised, totalWeight); }
+      ` + f.slice(j); }
+    ao.blendMaterial.uniforms.intensity.value = ao.blendIntensity; ao.blendMaterial.uniforms.tDiffuse.value = ao.pdRenderTarget.texture;
+    this._ao = { ao };
+    /* bloom (blind reviews r45, r46, both: "fluorescent tubes clip to flat white strips with no bloom falloff"): the finished frame is copied off the canvas, all
+       but what is near clipping dropped, blurred at a quarter of the size and added back faintly. Off the canvas, not through a float target, for the reason above */
+    try { const { FullScreenQuad } = await import('three/addons/postprocessing/Pass.js'), V = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+      const mk = (frag, u, extra) => new THREE.ShaderMaterial(Object.assign({ uniforms: u, vertexShader: V, fragmentShader: frag, depthTest: false, depthWrite: false }, extra || {}));
+      const B = { quad: new FullScreenQuad(null), tex: null, a: new THREE.WebGLRenderTarget(4, 4), b: new THREE.WebGLRenderTarget(4, 4), c: new THREE.WebGLRenderTarget(4, 4), d: new THREE.WebGLRenderTarget(4, 4) };
+      /* keyed on the dimmest channel, so only near-white light blooms: the orange friezes and lit posters bled glow onto the tiles (graphics review r149) */
+      B.bright = mk('uniform sampler2D t; varying vec2 vUv; void main() { vec3 c = texture2D(t, vUv).rgb; float l = min(c.r, min(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.92, 1.0, l), 1.0); }', { t: { value: null } });
+      B.blur = mk(`uniform sampler2D t; uniform vec2 d; varying vec2 vUv; void main() { vec3 s = texture2D(t, vUv).rgb * 0.2270;
+        s += (texture2D(t, vUv + d * 1.3846).rgb + texture2D(t, vUv - d * 1.3846).rgb) * 0.3162; s += (texture2D(t, vUv + d * 3.2308).rgb + texture2D(t, vUv - d * 3.2308).rgb) * 0.0703; gl_FragColor = vec4(s, 1.0); }`, { t: { value: null }, d: { value: new THREE.Vector2() } });
+      B.add = mk('uniform sampler2D t; uniform float k; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(t, vUv).rgb * k, 1.0); }', { t: { value: null }, k: { value: 0.5 } }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, transparent: true });   /* screen, not add: a floor already near white took the glow too and blew out wider (graphics review r149) */
+      this._ao.bloom = B; this._bloomSize(); } catch (e) { console.warn('[sim] bloom off', e && e.message); }
+  }
+  _bloomSize() {
+    const B = this._ao && this._ao.bloom; if (!B) return; const THREE = this.THREE, v = this.renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(1, v.x >> 2), h = Math.max(1, v.y >> 2);
+    if (!B.tex || B.tex.image.width !== v.x || B.tex.image.height !== v.y) { if (B.tex) B.tex.dispose(); B.tex = new THREE.FramebufferTexture(v.x, v.y); }
+    B.a.setSize(w, h); B.b.setSize(w, h); B.w = w; B.h = h; B.c.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); B.d.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
+  }
+  _bloom() {
+    const B = this._ao.bloom, r = this.renderer, q = B.quad, THREE = this.THREE; if (!B.tex) return;   /* (B.tex: the frame, copied by _draw before the occlusion went over it. That leaves what is near white alone, and nothing else blooms) */
+    const at = r.autoClear; r.autoClear = false;
+    B.bright.uniforms.t.value = B.tex; q.material = B.bright; r.setRenderTarget(B.a); q.render(r);
+    for (let i = 0; i < 2; i++) { B.blur.uniforms.t.value = B.a.texture; B.blur.uniforms.d.value.set((1 + i) / B.w, 0); q.material = B.blur; r.setRenderTarget(B.b); q.render(r);
+      B.blur.uniforms.t.value = B.b.texture; B.blur.uniforms.d.value.set(0, (1 + i) / B.h); r.setRenderTarget(B.a); q.render(r); }
+    /* a second, wider level at a sixteenth of the size (graphics review r148: "tubes clip with no bloom"): the quarter-size glow alone hugs the tube too tightly to read
+       as light spilling into the air, so the tight glow is blurred again at a quarter of its size and both are added, the wide one fainter */
+    const wc = B.c.width, hc = B.c.height; B.add.uniforms.t.value = B.a.texture; B.add.uniforms.k.value = 1; q.material = B.add; B.add.blending = THREE.NoBlending; r.setRenderTarget(B.c); q.render(r); B.add.blending = THREE.CustomBlending;
+    for (let i = 0; i < 2; i++) { B.blur.uniforms.t.value = B.c.texture; B.blur.uniforms.d.value.set((1 + i) / wc, 0); q.material = B.blur; r.setRenderTarget(B.d); q.render(r);
+      B.blur.uniforms.t.value = B.d.texture; B.blur.uniforms.d.value.set(0, (1 + i) / hc); r.setRenderTarget(B.c); q.render(r); }
+    q.material = B.add; B.add.uniforms.t.value = B.a.texture; B.add.uniforms.k.value = 0.9; r.setRenderTarget(null); q.render(r);
+    B.add.uniforms.t.value = B.c.texture; B.add.uniforms.k.value = 2.2; q.render(r); r.autoClear = at;
+  }
+  /** One frame, straight to the canvas; with AO on, the occlusion term is then multiplied over it. */
+  _draw(scene) {
+    const A = this._ao; if (!A) { this.renderer.render(scene, this.camera); return; }
+    const r = this.renderer; r.render(scene, this.camera); A.ao.scene = scene; A.ao.camera = this.camera; A.ao.render(r, null, null);
+    { const u = A.ao.blendMaterial.uniforms, B = A.bloom; u.uPx.value.set(1 / A.ao.width, 1 / A.ao.height); u.uHas.value = B && B.tex ? 1 : 0; if (B && B.tex) { r.setRenderTarget(null); r.copyFramebufferToTexture(B.tex); u.uFrame.value = B.tex; } }
+    A.ao.renderPass(r, A.ao.blendMaterial, null); if (A.bloom) this._bloom();
+  }
   _resize() {
     const r = this.renderer, c = this.canvas;
     const w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight;
     if (this.camera) { this.camera.aspect = w / h; this._applyFov(); }
-    r.setSize(w, h, false);
+    r.setSize(w, h, false); if (this._ao) { this._ao.ao.setSize(w * r.getPixelRatio(), h * r.getPixelRatio()); this._bloomSize(); }
   }
   frame(now) {
     if (this.disposed) return;
@@ -1439,7 +1693,7 @@ class Sim {
       if (!this.paused && !this._modalOpen && this.mode) { this.tick(dt * this.timeScale); }
       if (this.mode) this.sync(dt);
       const scene = this.mode === 'street' && this.street ? this.street.scene : this.scene;
-      this.renderer.render(scene, this.camera);
+      this._draw(scene);
       if (this._onStationFrame && this.mode) this._onStationFrame();
     } catch (e) { console.error('[sim] frame error', e); this.errors.push(String(e && e.stack || e)); if (this.errors.length > 5) this.renderer.setAnimationLoop(null); }
   }
@@ -1466,8 +1720,9 @@ class Sim {
       } }
       this._mgrT = (this._mgrT || 0) - dt; if (this._mgrT <= 0) { this._mgrT = 0.4; this._manageStations(); }
       this._indT = (this._indT || 0) - dt; if (this._indT <= 0) { this._indT = 0.5; this._updateIndicators(); }
-      this.trainView.place(track, tr.s); this.trainView.setDriveCab(this.mode === 'drive'); this._bgUpdateView(dt);
+      this.trainView.place(track, tr.s); this.trainView.setDriveCab(this.mode === 'drive'); this._bgUpdateView(dt); this.trainView.setCabMotion(tr.v, dt, svc.phase === 'run' && svc.distToStop > 45);   /* (not alongside a platform, where the window looks onto the lit hall) */
       const d = svc.doors; this.trainView.setDoors(d.L, d.R);
+      setCarGlow(this.trainView.cars, this.trainView.carInfo, CAR_GLOW_K);   /* (their windows on the tunnel wall: tunnelview.js) */
       if (this.mode === 'explore') { if (this._tw !== 'x') { this.tunnel.setWindow(60, 45); this._tw = 'x'; } this.tunnel.update(track, track.stops[this.exploreIdx].sc); }
       else { if (this._tw !== 'd') { this.tunnel.setWindow(75, 22); this._tw = 'd'; } this.tunnel.update(track, this.mode === 'ride' ? tr.s - (this.walker.z - this.trainView.zMin) : tr.s - 1.8); }
       for (const v of this.stationViews.values()) {
@@ -1475,27 +1730,38 @@ class Sim {
         const lv = v.group.userData.psdLeaves;
         if (lv && lv.length) { const open = svc.phase === 'station' && svc.idx === v.stopIdx && (svc.doors.L > 0.04 || svc.doors.R > 0.04); for (const m of lv) m.visible = !open; }
       }
-      this.crowd.update(dt, this.time, (x, z, y) => y, this.camera.position); this._updateRats(this.paused || this._modalOpen ? 0 : dt);
+      this.crowd.beyondGlass = this.ctxKind === 'train'; this.crowd.update(dt, this.time, (x, z, y) => y, this.camera.position); this._updateRats(this.paused || this._modalOpen ? 0 : dt);
       this._updateSaloons(dt);
       this._signal(svc);
-      this.tms.update(dt, svc.info(), this.mode);
+      this.tms.update(dt, svc.info(), this.mode); if (this.mode === 'drive' && this.trainView.cctv) this.trainView.cctv.tick(svc.phase === 'station');
       // lights
       const front = new THREE.Vector3(), q = new THREE.Quaternion(); this.trainView.eyeWorld(front, q);
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
-      this._headlight(track, tr.s, front.y - 0.6, this.mode === 'explore' && !this.trainView.root.visible ? 0 : 160);
+      this._headlight(track, tr.s, front.y - 0.6, this.mode === 'explore' && !this.trainView.root.visible ? 0 : HEAD_POWER);
       // running tunnels are unlit: dim ambient between stations, full level inside / near a hall (smooth ramp)
       { let f = 1; if (this.mode !== 'explore') { let md = 1e9; const L = track.length, sN = tr.s; for (const st of track.stops) { let d = Math.abs(sN - st.sc); d = Math.min(d, L - d); if (d < md) md = d; } f = Math.min(1, Math.max(0, (68 - md) / 30)); f = f * f * (3 - 2 * f); }
         // (the tunnel's own surfaces lose the ambient light, not the scene: dimming the scene's ambient made the inside of the train and its passengers go dark between stations)
-        const a = 0.135 + (1 - 0.135) * f; this._tunAmb = this._tunAmb == null ? a : this._tunAmb + (a - this._tunAmb) * Math.min(1, dt * 4 + (dt === 0 ? 1 : 0)); this.tunnel.setAmbient(this._tunAmb); }
+        const a = 0.135 + (1 - 0.135) * f; this._tunAmb = this._tunAmb == null ? a : this._tunAmb + (a - this._tunAmb) * Math.min(1, dt * 4 + (dt === 0 ? 1 : 0)); this.tunnel.setAmbient(this._tunAmb);
+        /* the far bore faded to near-black fog and ended in a hard black disc where the drawn rings stop (blind reviews r195: "the track recedes into a sharp
+           hole", "the far end a smudge"): between stations the fog and the clear colour go to one dim sooty haze, no brighter than the lit lining
+           mid-bore (a brighter haze read as light at the end of the tunnel), so the bore dissolves into it. 0x1a1814 still stood as a soft pale disc at the vanishing point against far rings at 12 - 19 (blind review r224). In and near a hall the fog stays as it was */
+        { const fg = this.scene.fog, bg = this.scene.background; if (fg && fg.isFogExp2 && bg && bg.isColor) { if (!this._fogBase) this._fogBase = [fg.color.clone(), bg.clone(), new THREE.Color(0x070605)];   /* (0x110f0c, brighter than the last of the lit rings: the bore went dark and then lit up again in a flat disc with a hard edge - reviews r138, both) */
+          const [fb, bb, hz] = this._fogBase, t = this.mode === 'explore' ? 0 : (this._tunAmb - 1) / (0.135 - 1); fg.color.copy(fb).lerp(hz, t); bg.copy(bb).lerp(hz, t); } } }
+      /* the driver's eyes: between stations they open to the dark, and the cab's own lights are turned down for them. The bore stood at 9 of 255 beside a cab lit as brightly as at a
+         platform ("murky", "too dark to read" - blind reviews to r255). The stations glow ahead before the eye closes down again */
+      { const t = this.mode === 'drive' && this._tunAmb != null ? Math.max(0, Math.min(1, (this._tunAmb - 1) / (0.135 - 1))) : 0; this.renderer.toneMappingExposure = SIM_EXPOSURE * (1 + (TUNNEL_EYE - 1) * t);
+        if (!this._cabFill && this.trainView.cabKit) { this._cabFill = this.trainView.cabKit.getObjectByName('cab_fill') || null; this._cabGloss(this.trainView.cabKit); } if (this._cabFill) this._cabFill.intensity = 2.2 * (1 - 0.86 * t); if (this._cabSheen) for (const m of this._cabSheen) m.envMapIntensity = CAB_SHEEN * (1 - 0.55 * t); this.cabLight.intensity = 1 - 0.8 * t; }
       this.cabLight.position.copy(front).add(new THREE.Vector3(0, 0.4, 0)).addScaledVector(fwd, -0.2);
       this._lightPool();
       this._camera(front, q, dt);
       if ((this._cullT = (this._cullT || 0) - dt) <= 0) { this._cullT = 0.3; this.trainView.cull(cam.position, this.mode, this.quality === 'low'); }
     } else {
+      this.renderer.toneMappingExposure = SIM_EXPOSURE;
       const w = this.walker; cam.position.set(w.x, w.y + w.eye + Math.sin(w.bob) * 0.03, w.z);
       cam.rotation.set(this.look.pitch, w.yaw, 0, 'YXZ');
     }
     this._clearOfPeople(cam);
+    WRAP.value = underground ? 1 : 0; if (underground) this._hallProbe(); else if (FORM.value) FORM.value.w = 0;   /* (the street has a sun) */
     // audio
     const inTrain = this.ctxKind === 'train';
     this.audio.update({ v: tr.v, s: tr.s, traction: tr.tractionAct, brake: tr.brakeAct, curv: track.curvature(tr.s), inTrain, doorsOpen: svc.doors.L > 0.1 || svc.doors.R > 0.1 });
@@ -1549,13 +1815,52 @@ class Sim {
     }
   }
 
+  /** People, trains and anything else not baked take their light in a station from the hall's bake (hall.js hallProbe): a
+   *  hemisphere light, the floor's level from above and the ceiling's from below, in place of the flat ambient, fading back to the
+   *  ambient over 30 - 50 m from the hall (into the tunnel) */
+  _hallProbe() {
+    const THREE = this.THREE;
+    if (!this.hemi) { this.hemi = new THREE.HemisphereLight(0, 0, 0); this.scene.add(this.hemi); }
+    const cam = this.camera.position; let best = null, bd = 1e9, bv = null;
+    for (const v of this.stationViews.values()) {
+      const ent = v.station && this.halls.get(v.station.id), pr = ent && ent.tpl.userData.probe; if (!pr || !v.group.visible) continue;
+      const d = cam.distanceTo(v.group.position); if (d < bd) { bd = d; best = pr; bv = v; }
+    }
+    let w = best ? Math.min(1, Math.max(0, (50 - bd) / 20)) : 0; w = w * w * (3 - 2 * w);
+    const H = this.hemi.color, G = this.hemi.groundColor, sp = TRAIN_SPILL.value; H.setRGB(0, 0, 0); G.setRGB(0, 0, 0); if (sp) sp.set(0, 0, 0);
+    // the train's interior: its own lamps (the bake) plus, at a platform, some of the station's light through the windows (TRAIN_BAKE.spill). The riders
+    // take their lamps' light from the moving saloon lights (_lightPool): a hemisphere light reaches everything, and lit the tunnel walls and the cab like the saloon
+    const inTrain = this.ctxKind === 'train';
+    if (best) { const k = best.level * Math.PI * w, f = inTrain ? TRAIN_BAKE.spill : HALL_BAKE.people;
+      H.setRGB(best.up[0] * k * f, best.up[1] * k * f, best.up[2] * k * f); G.setRGB(best.down[0] * k * f, best.down[1] * k * f, best.down[2] * k * f);
+      if (sp) { const s2 = k * TRAIN_BAKE.spill; sp.set((best.up[0] + best.side[0]) / 2 * s2, (best.up[1] + best.side[1]) / 2 * s2, (best.up[2] + best.side[2]) / 2 * s2); } }
+    if (FORM.value) { FORM.value.w = 0; if (bv) { const e = bv.group.matrixWorld.elements, a = 0.8, c = 0.52, l = Math.hypot(e[0], e[2]) || 1; FORM.value.set((e[0] * a + e[8] * c) / l, 0.3, (e[2] * a + e[10] * c) / l, FORM_K * w * (inTrain ? 0.6 : 1)); } if (bv && AXIS.value) { const e = bv.group.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; AXIS.value.set(e[8] / l, e[10] / l); } }   /* from the side of the hall and a little along it, so a face walking either way is modelled */
+    this.hemi.intensity = 1; this.ambient.intensity = TUNNEL_AMB * (1 - w * HALL_BAKE.ambientCut);
+    /* riding between stations, a soft fill from the painted saloon (the glass's environment): lit only by the strip lights overhead, a
+       passenger standing in the aisle with his back to you read as "an almost pure black silhouette" (blind reviews r128, both). Faded
+       out towards a station, where the hall's probe takes over and the halls themselves stay as baked */
+    const want = inTrain && this.mode === 'ride' && this._riderEnv ? this._riderEnv : null;   /* (kept set at a platform, at nil strength: switching it recompiles every material) */
+    if (this.scene.environment !== want) this.scene.environment = want;
+    this.scene.environmentIntensity = RIDER_FILL * (1 - w);
+    /* the window glass a brighter mirror between stations only: at 0.45 the tunnel windows stayed "pure black voids with almost no reflection of the lit
+       interior" (blind reviews r174, r175), and a brighter mirror at a platform washed the people outside into ghosts (r174) */
+    /* riding, the rider's own car's windows (glass_tint) go on towards a mirror between stations: at 1.45x through half-opaque grey glass the painted
+       saloon still came out a dark smear, and both blind reviews of r224 called the windows "opaque navy voids". At a platform, and from the cab, as before */
+    if (this._riderGlass) { const gi = 1 + GLASS_TUNNEL_LIFT * (1 - w), a = inTrain && this.mode === 'ride' ? 1 - w : 0;
+      for (const mt of this._riderGlass) { if (!mt.userData.tint0) mt.userData.tint0 = { c: mt.color.r, o: mt.opacity };
+        const z = mt.userData.tint0; mt.envMapIntensity = gi + (RIDER_GLASS.env - gi) * a; const zo = z.o * (inTrain && this.mode === 'ride' ? PLATFORM_PANE : 1); mt.opacity = zo + (RIDER_GLASS.opacity - zo) * a; mt.color.setScalar(z.c + (RIDER_GLASS.tone - z.c) * a);
+        if (this._outEnv) { const e = inTrain ? this._riderEnv : this._outEnv; if (mt.envMap !== e) mt.envMap = e; if (!inTrain) { mt.opacity = OUT_GLASS.opacity; mt.envMapIntensity = OUT_GLASS.env; mt.color.setScalar(1); } } } }
+    if (this._sideGlass) { const a = inTrain && this.mode === 'ride' ? 1 - w : 0;
+      for (const mt of this._sideGlass) { const z = mt.userData.side0; mt.metalness = z.m + (SIDE_GLASS.metal - z.m) * a; mt.roughness = z.r + (SIDE_GLASS.rough - z.r) * a; mt.envMapIntensity = SIDE_GLASS.env * a;
+        const zo = z.o * (inTrain && this.mode === 'ride' ? PLATFORM_PANE : 1); mt.opacity = zo + (SIDE_GLASS.opacity - zo) * a; const g = SIDE_GLASS.tone; mt.color.setRGB(z.c.r + (g - z.c.r) * a, z.c.g + (g - z.c.g) * a, z.c.b + (g - z.c.b) * a); } }
+  }
+
   _lightPool() {
     const cam = this.camera.position, THREE = this.THREE, cands = [];
     const v = this._lp || (this._lp = new THREE.Vector3());
     for (const sv of this.stationViews.values()) for (const d of sv.lights) { v.set(d.x, d.y, d.z); sv.group.localToWorld(v); cands.push({ x: v.x, y: v.y, z: v.z, d, dist: v.distanceToSquared(cam) }); }
     // saloon lights ride with the train
-    const mid = this.trainView.cars[Math.floor(this.trainView.cars.length / 2)];
-    const on = this.trainView.root.visible; [-5, 5].forEach((zz, i) => { const l = this.saloonLights[i]; l.intensity = on ? 4 : 0; if (on) { v.set(0, 2.3, zz).applyMatrix4(mid.matrix); l.position.copy(v); } });
+    const on = this.trainView.root.visible; this.saloonLights.forEach((l, i) => { const car = this.trainView.cars[i]; l.intensity = on && car ? SALOON_POWER : 0; if (on && car) { v.set(0, 2.2, 0).applyMatrix4(car.matrix); l.position.copy(v); } });
     cands.sort((a, b) => a.dist - b.dist);
     this.poolLights.forEach((l, i) => { const c = cands[i]; if (c) { l.position.set(c.x, c.y, c.z); l.color.set(c.d.c); l.intensity = c.d.i; l.distance = c.d.d; } else l.intensity = 0; });
   }
@@ -1707,7 +2012,8 @@ class Sim {
       // how the people on this platform wait, arrive and answer the player (waiting.js): run on the platform being explored, with the service left as it is
       // the scalp under the hair (bodyfit.js fitScalp): who has the hair-coloured cap, on both models, and that the people standing about carry it
       scalpAudit: () => { const c = this.crowd, out = { chars: 0, full: 0, lod: 0, sparse: [], people: 0, capped: 0, minTris: 1e9 }; if (!c || !c.chars || !c.fit) return out;
-        for (const ch of c.chars) { const f = c.fit[ch.id]; if (!f) continue; out.chars++; if (f.scalp) { out.full++; out.minTris = Math.min(out.minTris, f.scalp.tris); if (f.scalp.sparse) out.sparse.push(ch.id); } if (f.scalpLod) out.lod++; }
+        for (const ch of c.chars) { const f = c.fit[ch.id]; if (!f || ch.made) continue; out.chars++; if (f.scalp) {   // (made people have a hairline of their own and no cap: people.js _fitFull)
+          out.full++; out.minTris = Math.min(out.minTris, f.scalp.tris); if (f.scalp.sparse) out.sparse.push(ch.id); } if (f.scalpLod) out.lod++; }
         for (const q of c.people) { if (!q.obj) continue; const f = c.fit[q.char.id]; if (!f || !(q.lod ? f.scalpLod : f.scalp)) continue; out.people++; let has = false; q.obj.traverse((o) => { if (o.name === 'scalp_cap' && o.isSkinnedMesh) has = true; }); if (has) out.capped++; }
         return out; },
       // the people in long socks (bodyfit.js fitHoseLegs): each has legs and whole socks on both models, and none of the old holed socks is left
@@ -1723,7 +2029,10 @@ class Sim {
         return out; },
       // the smile (smile.js): every full-detail character gets one, fitted to where its own mouth is
       smileAudit: () => { const c = this.crowd, out = { chars: 0, rigs: 0, found: 0, minMoved: 1e9, yMin: 9, yMax: 0, halfMin: 9, halfMax: 0, none: [] }; if (!c || !c.chars) return out;
-        for (const ch of c.chars) { if (!ch.node) continue; out.chars++; const p = { char: ch, lod: false }; c._lids(p, c._clone(ch, false)); const r = ch.smileRig;
+        for (const ch of c.chars) { if (!ch.node) continue; out.chars++; const p = { char: ch, lod: false }; const o = c._clone(ch, false); c._lids(p, o); const r = ch.smileRig;
+          if (ch.made) {   // (these bring their own smile, madeface.js: set, it has to reach a mesh whose mouth it moves)
+            let moves = 0; c._smileSet(p, 1); o.traverse((m) => { const t = m.isMesh && m.geometry.morphAttributes.position; if (t && t[0] && m.morphTargetInfluences[0] === 1) for (let i = 0; i < t[0].count; i++) if (Math.hypot(t[0].getX(i), t[0].getY(i), t[0].getZ(i)) > 0.002) moves++; });
+            if (moves > 40) { out.rigs++; out.found++; } else out.none.push(ch.id); continue; }
           if (!r || !p.face) { out.none.push(ch.id); continue; } out.rigs++; if (r.found) out.found++; out.minMoved = Math.min(out.minMoved, r.moved); out.yMin = Math.min(out.yMin, r.mouthY); out.yMax = Math.max(out.yMax, r.mouthY); out.halfMin = Math.min(out.halfMin, r.half); out.halfMax = Math.max(out.halfMax, r.half); }
         return out; },
       waitAudit: () => { const c = this.crowd, v = this.crowdFor, w = this.walker; if (!v || !c.arrive || !c.site || this.mode !== 'explore') return null;
@@ -1756,18 +2065,19 @@ class Sim {
         const k1 = u ? u.uLegK.value : null; c.setLegFit(0); const k0 = u ? u.uLegK.value : null; c.setLegFit(1);
         return { rows, k1, k0, kEnd: u ? u.uLegK.value : null, web: c.webbing() }; },
       armFit: (ns = 3) => { const c = this.crowd; if (!c.chars || !c.armFit) return null; const kit = c.armKit(), rows = [], SKIP = ['phone', 'talk', 'wave'];   // arms-out-of-the-body fit (bodyfit.js armProbe): burial of the forearms / hands in the clips the crowd really plays
-        for (const ch of c.chars) { const probes = [kit.probe(ch, false), kit.probe(ch, true)]; let worst = 0, worstClip = '', n = 0, same = true; const names = [];
+        for (const ch of c.chars) { const probes = [kit.probe(ch, false), kit.probe(ch, true)]; let worst = 0, worstClip = '', n = 0, same = true; const names = [], stands = c.hangsAsBell(ch);
           for (const cat of Object.keys(ch.pools)) { for (const clip of ch.pools[cat]) { names.push(clip.name.split('__').pop()); if (SKIP.includes(cat)) continue; n++;
             const o = (ch.pools0[cat] || []).find((a) => a.name === clip.name); if (!o || o.duration !== clip.duration) same = false;
+            if (stands && /^sit/.test(cat)) continue;   /* (not a clip they play: see seatable) */
             for (const probe of probes) for (let k = 0; k < ns; k++) { probe.pose(clip, (k / ns) * clip.duration); const d = probe.depth(); const m = Math.max(d.l, d.r); if (m > worst) { worst = m; worstClip = clip.name.split('__').pop(); } } } }
           const o0 = ch.pools0.idle && ch.pools0.idle[0]; let base = 0;   // control: the same measure on the shared, unturned idle clip
           if (o0) for (const probe of probes) for (let k = 0; k < ns; k++) { probe.pose(o0, (k / ns) * o0.duration); const d = probe.depth(); base = Math.max(base, d.l, d.r); }
-          rows.push({ id: ch.id, baked: c.armFit[ch.id], clips: n, names, worst: +(worst * 100).toFixed(1), worstClip, same, base: +(base * 100).toFixed(1) }); }
+          rows.push({ id: ch.id, stands, seatable: stands && c._canSit(ch, { x: 0, y: 0, z: 0, yaw: 0, seatY: 0.45, mode: 'sit' }), baked: c.armFit[ch.id], clips: n, names, worst: +(worst * 100).toFixed(1), worstClip, same, base: +(base * 100).toFixed(1) }); }
         return rows; },
       doorLeaves: () => { const tv = this.trainView, sv = this.svc, side = sv.doors.L > sv.doors.R ? 'L' : 'R', list = side === 'L' ? tv.doorsL : tv.doorsR; return { double: tv.doubleDoors, side, n: list.length, leaves: list.map((d) => d.leaves.map((l) => l.n.position.z)) }; }, mouse: () => ({ locked: !!this._locked, sens: this.mouse.sens, invertY: this.mouse.invertY, denied: !!this._lockDenied, handlers: !!(this._pd && this._pm && this._plc), yaw: this.look.yaw, pitch: this.look.pitch, hint: this._hintEl ? this._hintEl.style.opacity : null }), mouseMove: (dx, dy, locked) => { this._forceLock = !!locked; try { this._pm({ movementX: dx, movementY: dy, clientX: 0, clientY: 0, pointerId: -9 }); } finally { this._forceLock = false; } }, mouseSet: (o) => { Object.assign(this.mouse, o); }, audioState: () => this.audio.state(), audioStart: () => this.audio.start(), audioSetHidden: (h) => this.audio.setHidden(h), audioMute: (m) => this.audio.setMuted(m), audioSpeak: (t) => this.audio.speak(t), audioChime: () => this.audio.chime('door'), audioDoors: (open, o) => this.audio.doors(open, o), audioBong: () => this.audio.bong(), doorSound: (tv, own, open, side) => this._doorSound(tv, own, open, side), trainEar: (tv, side) => this._trainEar(tv, side),
       railExt: async (i) => { const v = await this._prepare(i); if (!v) return null; v.group.updateMatrixWorld(true); const T = this.THREE, b = new T.Box3(), a = new T.Box3(), p = new T.Vector3(); let z0 = 1e9, z1 = -1e9;
         v.group.traverse((m) => { if (m.isMesh && m.material && /^rail_steel/.test(m.material.name || '')) { m.geometry.computeBoundingBox(); a.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); for (const zz of [a.min.z, a.max.z]) for (const xx of [a.min.x, a.max.x]) for (const yy of [a.min.y, a.max.y]) { p.set(xx, yy, zz); v.group.worldToLocal(p); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); } } });
-        return { z0, z1, skipHalf: HALL_FULL }; }, render: () => { this._mgrT = 0; this.sync(0.016); this.renderer.render(this.mode === 'street' && this.street ? this.street.scene : this.scene, this.camera); },
+        return { z0, z1, skipHalf: HALL_FULL }; }, render: () => { this._mgrT = 0; this.sync(0.016); this._draw(this.mode === 'street' && this.street ? this.street.scene : this.scene); },
       setLook: (y, p) => { this.look.yaw = y; this.look.pitch = p; },
       enterStreet: () => this.enterStreet(), leaveStreet: () => this.leaveStreet(), alight: () => this._alight(), board: () => this._boardTrain(), takeCab: () => this._takeCab(),
       setLine: (l) => this.go({ mode: this.mode, line: l, station: this.sel.station }),
@@ -1801,7 +2111,7 @@ class Sim {
     });
     for (const t of [this.tms && this.tms.tex, this.tms && this.tms.tex2]) if (t) t.dispose();
     if (this.street) this.street.dispose();
-    const r = this.renderer, s = this.saved; try { if (this.savedPR) r.setPixelRatio(this.savedPR); } catch (e) {} if (s) { r.setClearColor(s.clear, s.alpha); r.toneMapping = s.tm; r.toneMappingExposure = s.exp; }
+    const r = this.renderer, s = this.saved; try { if (this.savedPR) r.setPixelRatio(this.savedPR); } catch (e) {} if (s) { r.setClearColor(s.clear, s.alpha); r.toneMapping = s.tm; r.toneMappingExposure = s.exp; r.shadowMap.enabled = s.sh; r.shadowMap.type = s.shT; }
     if (window.__sim && window.__sim.sim === this) delete window.__sim;
   }
 }

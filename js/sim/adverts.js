@@ -56,19 +56,67 @@ export function mapAdvertQuads(geo, order) {
   return quads.length;
 }
 
+/** The share of the baked glow (emissive 0x898989 on top of the lightmap) a hall poster keeps: at full glow a poster's white ground rendered at 255 and
+ *  the bloom pass wrapped it in a halo on the tiles that no fixture explained (blind reviews r170, both: "blows out a halo onto the tiles"). */
+export const ADVERT_GLOW = 0.2;
+/** ...and the paper itself a little below white: at 0.45 glow under a 3.7x lightmap the white ground still sat at 255, "close to clipping" (blind reviews r172, r173). */
+export const ADVERT_PAPER = 0.82;
+
 /** Swaps the shared atlas into a loaded hall template and gives its posters this station's mix. Returns quads mapped. */
 export function applyAdverts(tpl, atlas, stationId) {
   if (!tpl || !atlas || tpl.userData.advertsApplied) return 0; tpl.userData.advertsApplied = true;
   const order = advertOrder(String(stationId)); let n = 0;
   tpl.traverse((m) => {
     if (!m.isMesh || !m.geometry || !m.material || Array.isArray(m.material) || m.material.name !== 'advert_atlas') return;
-    const mat = m.material;
+    const mat = m.material; if (mat.emissive && !mat.userData.glowCut) { mat.userData.glowCut = true; mat.emissive.multiplyScalar(ADVERT_GLOW); if (mat.color) mat.color.multiplyScalar(ADVERT_PAPER); }
     for (const k of ['map', 'emissiveMap']) {   // the posters glow a little with their own texture (assets_lib.py PALETTE['advert_atlas'] em='tex'): swap both or the old art ghosts through
       if (!mat[k] || mat[k] === atlas) continue; mat[k].dispose(); mat[k] = atlas; mat.needsUpdate = true;
     }
     n += mapAdvertQuads(m.geometry, order);
   });
   return n;
+}
+
+/** Frames the hall's baked posters (POSTER_FRAME). Run after trackWallAdverts: that drops the baked portraits on a track wall, and a frame built before
+ *  the drop stayed on the wall round nothing - "a large blank grey framed rectangle" at Kelvinbridge (blind review r172). Returns frames made. */
+export function framePosters(THREE, tpl) {
+  if (!tpl || tpl.userData.postersFramed) return 0; tpl.userData.postersFramed = true; const ms = [];
+  tpl.traverse((m) => { if (m.isMesh && m.geometry && m.material && !Array.isArray(m.material) && m.material.name === 'advert_atlas') ms.push(m); });
+  let n = 0; for (const m of ms) { m.material.polygonOffset = true; m.material.polygonOffsetFactor = m.material.polygonOffsetUnits = -5;   /* (in front of the lamps' glow on the wall) */ const f = posterFrames(THREE, m.geometry); if (f) { m.add(f); n++; } } return n;
+}
+
+/** The frame round each hall poster: a brushed-metal border 3.5 cm wide standing 6 mm proud of the paper, shaded lighter along the top edge and darker along the
+ *  bottom as if lit from above. Without one the posters lay flush on the tiles "like a glowing sticker" (blind review r170). Unlit (vertex colours), so it needs
+ *  no lightmap texel; built in the poster mesh's own space and added as its child. */
+/* (6 mm proud and open at the sides, it read as a drawn outline: "the posters have no frame depth" - blind reviews r236. Now 2 cm proud, closed round
+    its outer edge, with an inner lip stepping down to the paper in shadow) */
+export const POSTER_FRAME = { w: 0.035, lip: 0.006, proud: 0.02, grey: [0.17, 0.18, 0.19], shade: { top: 1.0, side: 0.82, bottom: 0.62, edge: 0.5, inner: 0.3 } };
+function posterFrames(THREE, geo) {
+  const P = geo.attributes.position, N = geo.attributes.normal; if (!P) return null;
+  const F = POSTER_FRAME, pos = [], col = [], ix = [], up = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3(), h = new THREE.Vector3(), u = new THREE.Vector3();
+  for (const vs of quadGroups(geo)) {
+    if (vs.length !== 4) continue; c.set(0, 0, 0); n.set(0, 0, 0);
+    for (const i of vs) { c.add(v.fromBufferAttribute(P, i)); if (N) n.add(v.fromBufferAttribute(N, i)); } c.multiplyScalar(0.25);
+    if (n.lengthSq() < 1e-6) continue; n.normalize(); if (Math.abs(n.x) > 0.4 && n.x * c.x > 0) n.negate();   /* (some sheets' normals point into the wall, and the frame's face was built behind the tiles: only its edges showed, a thin outline standing off the sheet - blind reviews r267) */ h.crossVectors(up, n); if (h.lengthSq() < 1e-6) continue; h.normalize(); u.crossVectors(n, h).normalize();   /* in the poster's own plane: on a coved wall (Kelvinbridge) the posters lean back, and a frame built upright stood beside its poster as an empty grey box - blind review r172 */
+    let hw = 0, hh = 0; for (const i of vs) { v.fromBufferAttribute(P, i).sub(c); hw = Math.max(hw, Math.abs(v.dot(h))); hh = Math.max(hh, Math.abs(v.dot(u))); }
+    if (hw < 0.1 || hh < 0.1) continue;
+    const at = (a, b, d = F.proud) => [c.x + h.x * a + u.x * b + n.x * d, c.y + h.y * a + u.y * b + n.y * d, c.z + h.z * a + u.z * b + n.z * d];
+    const quad = (p0, p1, p2, p3, k) => { const base = pos.length / 3; pos.push(...p0, ...p1, ...p2, ...p3); for (let j = 0; j < 4; j++) col.push(F.grey[0] * k, F.grey[1] * k, F.grey[2] * k); ix.push(base, base + 1, base + 2, base, base + 2, base + 3); };
+    const strip = (a0, b0, a1, b1, a2, b2, a3, b3, k) => quad(at(a0, b0), at(a1, b1), at(a2, b2), at(a3, b3), k);
+    /* a wall from the frame's face down to depth d0 along the edge (a0,b0)-(a1,b1): the outer edge to the tiles, the inner lip to the paper */
+    const wall = (a0, b0, a1, b1, d0, k) => quad(at(a0, b0), at(a1, b1), at(a1, b1, d0), at(a0, b0, d0), k);
+    const iw = hw - F.lip, ih = hh - F.lip, ow = hw + F.w, oh = hh + F.w, S = F.shade;
+    strip(-ow, oh, ow, oh, iw, ih, -iw, ih, S.top);   /* (mitred at the corners) */
+    strip(-iw, -ih, iw, -ih, ow, -oh, -ow, -oh, S.bottom);
+    strip(-ow, -oh, -iw, -ih, -iw, ih, -ow, oh, S.side);
+    strip(iw, -ih, ow, -oh, ow, oh, iw, ih, S.side);
+    for (const [a0, b0, a1, b1, k] of [[-ow, oh, ow, oh, S.top], [-ow, -oh, ow, -oh, S.bottom], [-ow, -oh, -ow, oh, S.side], [ow, -oh, ow, oh, S.side]]) wall(a0, b0, a1, b1, 0, k * S.edge);
+    for (const [a0, b0, a1, b1] of [[-iw, ih, iw, ih], [-iw, -ih, iw, -ih], [-iw, -ih, -iw, ih], [iw, -ih, iw, ih]]) wall(a0, b0, a1, b1, 0.001, S.inner);
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'poster_frame', vertexColors: true, side: THREE.DoubleSide }));
+  mesh.name = 'poster_frame'; mesh.userData.noBake = true; return mesh;
 }
 
 /** Hall sides (-1 left, +1 right) whose wall has a track in front of it rather than a platform: where cross-track adverts go. */
@@ -151,6 +199,16 @@ function addSheet(buf, pts, side, z0, z1, s0, s1, inset, uvRect) {
   for (let r = 0; r < ss.length - 1; r++) { const a = base + r * 2; buf.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
 }
 
+/** A rail bent to the profile like addSheet: its face `i1` in from the wall and its sides back to `i0`, so it stands out of the wall in depth */
+function addRail(buf, pts, side, z0, z1, s0, s1, i0, i1) {
+  addSheet(buf, pts, side, z0, z1, s0, s1, i1);
+  const ss = [s0, ...pts.map((p) => p.s).filter((s) => s > s0 + 0.01 && s < s1 - 0.01), s1];
+  const P = (s, ins, z) => { const p = profileAt(pts, s); buf.pos.push(side * (p.x - ins), p.y, z); buf.uv.push(0, 0); };
+  for (const z of [z0, z1]) { const base = buf.pos.length / 3; for (const s of ss) { P(s, i0, z); P(s, i1, z); }
+    for (let r = 0; r < ss.length - 1; r++) { const a = base + r * 2; buf.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); } }
+  for (const s of [s0, s1]) { const base = buf.pos.length / 3; P(s, i0, z0); P(s, i1, z0); P(s, i1, z1); P(s, i0, z1); buf.idx.push(base, base + 1, base + 2, base, base + 2, base + 3); }
+}
+
 /** UV rectangle [u0, v0, u1, v1] of an atlas cell, inside its gutter (v0 = top edge) */
 export const cellRect = (cell) => { const w = 1 / ADVERT_GRID, u0 = (cell % ADVERT_GRID) * w + CELL_INSET, v0 = Math.floor(cell / ADVERT_GRID) * w + CELL_INSET; return [u0, v0, u0 + w - 2 * CELL_INSET, v0 + w - 2 * CELL_INSET]; };
 
@@ -207,7 +265,11 @@ export function trackWallAdverts(THREE, tpl, info, atlases, stationId) {
       const land = f.kind === 'landscape', h = land ? hl : hp;
       const cell = land ? lOrder[lk++ % LAND_POSTERS] : pOrder[pk++ % ADVERT_CELLS];
       addSheet(B[f.kind], pts, side, f.z0, f.z1, 0, h, 0.02, cellRect(cell));
-      addSheet(B.frame, pts, side, f.z0 - 0.04, f.z1 + 0.04, -0.04, h + 0.04, 0.012);
+      /* a frame of four rails 4.5 cm wide standing 2.5 cm proud of the paper. A flat metal sheet behind the poster reflected the dark hall and vanished
+         into the wall: "the posters have no frame depth" (blind reviews r236) */
+      { const fw = 0.045, i0 = 0.004, i1 = 0.045;
+        addRail(B.frame, pts, side, f.z0 - fw, f.z0 + 0.006, -fw, h + fw, i0, i1); addRail(B.frame, pts, side, f.z1 - 0.006, f.z1 + fw, -fw, h + fw, i0, i1);
+        addRail(B.frame, pts, side, f.z0, f.z1, -fw, 0.006, i0, i1); addRail(B.frame, pts, side, f.z0, f.z1, h - 0.006, h + fw, i0, i1); }
       res.frames++;
     }
     res.walls++;
@@ -215,7 +277,7 @@ export function trackWallAdverts(THREE, tpl, info, atlases, stationId) {
   // 3. meshes, in hall_signs' own frame
   const inv = new THREE.Matrix4().copy(signs.matrixWorld).invert();
   const glow = (map) => new THREE.MeshStandardMaterial({ name: 'advert_track', map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: bakedMat && bakedMat.emissiveIntensity != null ? bakedMat.emissiveIntensity : 0.25, roughness: 0.35, metalness: 0, side: THREE.DoubleSide });
-  const mats = { portrait: pMap && glow(pMap), landscape: lMap && glow(lMap), frame: new THREE.MeshStandardMaterial({ name: 'advert_frame', color: 0xc9cdd2, metalness: 0.75, roughness: 0.32, side: THREE.DoubleSide }) };
+  const mats = { portrait: pMap && glow(pMap), landscape: lMap && glow(lMap), frame: new THREE.MeshStandardMaterial({ name: 'advert_frame', color: 0xb4b8be, metalness: 0.35, roughness: 0.45, side: THREE.DoubleSide }) };
   for (const k of ['frame', 'portrait', 'landscape']) {
     const b = B[k]; if (!b.idx.length || !mats[k]) continue;
     const g = new THREE.BufferGeometry();

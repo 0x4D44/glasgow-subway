@@ -112,11 +112,11 @@ class Shape {
     g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
   }
 }
-/** a rounded rectangle: 12 points round (cx, cz) at height y, half-sizes a (x) and b (z), corner radius r */
+/** a rounded rectangle: 24 points round (cx, cz) at height y, half-sizes a (x) and b (z), corner radius r (6 to a corner: at 3, a tote a metre from the camera was a faceted slab - graphics reviews r135) */
 function rrect(cx, y, cz, a, b, r) {
   r = Math.min(r, a, b); const o = [];
-  for (const [sx, sz, t0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let k = 0; k < 3; k++) {
-    const ang = (t0 + k / 2) * Math.PI / 2, c = Math.cos(ang), s = Math.sin(ang);
+  for (const [sx, sz, t0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let k = 0; k < 6; k++) {
+    const ang = (t0 + k / 5) * Math.PI / 2, c = Math.cos(ang), s = Math.sin(ang);
     o.push([cx + sx * (a - r) + r * (Math.abs(c) < 1e-9 ? 0 : c), y, cz + sz * (b - r) + r * (Math.abs(s) < 1e-9 ? 0 : s)]);
   }
   return o;
@@ -159,16 +159,35 @@ function ruckGeo(T, d, hex) {
   S.ribbon([[-hw, hy - 0.012, hz], [-hw * 0.6, hy + 0.022, hz], [hw * 0.6, hy + 0.022, hz], [hw, hy - 0.012, hz]], [[-0.5, 1, 0], [0, 1, 0], [0, 1, 0], [0.5, 1, 0]], 0.022, 0.005, trim);
   g = S.build(T); K.geo.set(key, g); return g;
 }
-/** a bag carried in the hand: the top of its handles at the origin, the bag below; thin across x, wide along z.  Returns { geo, w, h, d, drop } */
-function handGeo(T, kind, hex, s) {
-  const key = `${kind}|${hex}|${s.toFixed(2)}`, K = kit(T); let o = K.geo.get(key); if (o) return o;
+/** a bag carried in the hand: the top of its handles at the origin, the bag below; thin across x, wide along z.  Returns { geo, w, h, d, drop }.
+ *  down: a tote or a carrier set down on the floor, in the same frame - slumped wide at the bottom, its top sagging over, the handles fallen either side. (Stood on the floor in its hanging shape,
+ *  handles in the air, it looked end on like a white skittle in the aisle: shot 05 of r267) */
+function handGeo(T, kind, hex, s, down = false) {
+  const key = `${kind}|${hex}|${s.toFixed(2)}${down ? '|down' : ''}`, K = kit(T); let o = K.geo.get(key); if (o) return o;
   const S = new Shape(), main = new T.Color(hex), dark = shade(T, hex, 0.6), trim = new T.Color('#1a1b1e');
   let w, h, d, drop;
   const body = (prof, col, flat) => { const rings = []; for (const [t, a, b] of prof) rings.push(rrect(0, -drop - h + t * h, 0, d / 2 * b, w / 2 * a, Math.min(d / 2 * b, w / 2 * a) * (flat ? 0.25 : 0.55))); S.loft(rings, col, flat); };
-  const handle = (z0, x, ht, col, wd) => S.ribbon([[x, -drop - 0.01, -z0], [x * 0.5, -ht * 0.35, -z0 * 0.5], [0, 0, 0], [x * 0.5, -ht * 0.35, z0 * 0.5], [x, -drop - 0.01, z0]], [[0, 0.3, -1], [0, 0.7, -0.7], [0, 1, 0], [0, 0.7, 0.7], [0, 0.3, 1]], wd, 0.004, col);
-  if (kind === 'tote') {   // a cloth shopping bag on two long handles
+  const handle = (z0, x, ht, col, wd) => {   // a smooth arch of 13 points (5 drew it as a bent bar)
+    const P = [], N = []; for (let i = 0; i <= 12; i++) { const t = i / 6 - 1, a = Math.abs(t), y = -drop - 0.01 + (drop + 0.01) * (1 - a * a), dy = -2 * t * (drop + 0.01), dz = z0;
+      P.push([x * a, y, z0 * t]); const l = Math.hypot(dy, dz) || 1; N.push([0, dz / l, -dy / l]); }
+    S.ribbon(P, N, wd, 0.004, col); };
+  if (down) {
+    if (kind === 'tote') { w = 0.36 * s; h = 0.36 * s; d = 0.11 * s; drop = 0.2 * s; } else { w = 0.3 * s; h = 0.36 * s; d = 0.14 * s; drop = 0.07 * s; }   /* (the sizes below) */
+    /* a printed band round it, folds down its sides, the mouth pinched together and the handles flopped over it: plain, smooth and white it was still a milk bottle from the end of the car */
+    const cloth = kind === 'tote', wide = cloth ? 1.35 : 1.3, top = cloth ? 0.74 : 0.66, lean = (t) => d * 0.42 * t * t, lum = main.r + main.g + main.b, band = lum > 1.6 ? new T.Color(cloth ? '#3f6f78' : '#1f7a4a') : lum > 0.5 ? new T.Color('#f1efe8') : shade(T, hex, 2.2);
+    const PR = [[0, 0.86, 0.84], [0.03, 0.93, 0.96], [0.1, 0.98, 1], [0.2, 1, 0.99], [0.3, 0.99, 0.94], [0.4, 0.97, 0.82], [0.48, 0.94, 0.66], [0.56, 0.9, 0.46], [0.62, 0.84, 0.26], [top, 0.78, 0.2]].filter((q, i, A) => i === A.length - 1 || q[0] < top - 0.02);
+    const ring = ([t, a, b]) => { const hx = d / 2 * b * wide, hz = w / 2 * a, cr = Math.min(1, t / 0.12), pinch = Math.max(0, (t - 0.42) / 0.25); const R = rrect(lean(t), -drop - h + t * h, 0, hx, hz, Math.min(hx, hz) * 0.6), Q = []; R.forEach((p, i) => { Q.push(p); if (i === 11 || i === 23) { const n = R[(i + 1) % 24]; for (let k = 1; k < 10; k++) Q.push([p[0], p[1], p[2] + (n[2] - p[2]) * k / 10]); } });   /* (points along the broad sides too, or they stay flat) */ return Q.map(([x, y, z]) => { const sx = Math.sign(x - lean(t)) || 1, fold = cr * d * (0.035 * Math.sin(z / w * 23 + t * 6 + sx) + 0.045 * Math.sin(z / w * 11 - t * 9 + sx * 2));
+      return [x + sx * fold * (1 - 0.5 * pinch) + 0.05 * d * Math.sin(z / w * 9 + t * 7), y - h * 0.09 * pinch * Math.pow(Math.abs(z) / hz, 2) - 0.02 * h * t * Math.abs(Math.sin(z / w * 7 + 0.6)), z]; }); };
+    const mid = (t) => { let k = 0; while (k < PR.length - 2 && PR[k + 1][0] < t) k++; const [p, q] = [PR[k], PR[k + 1]], u = Math.min(1, Math.max(0, (t - p[0]) / (q[0] - p[0]))); return [t, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; };
+    const b0 = cloth ? 0.26 : 0.21, b1 = cloth ? 0.33 : 0.39, seq = []; for (const q of PR) seq.push([q, q[0] > b0 && q[0] < b1 ? band : main]); for (const [t, below, above] of [[b0, main, band], [b1, band, main]]) seq.push([mid(t), below], [mid(t + 1e-4), above]); seq.sort((p, q) => p[0][0] - q[0][0]);   /* one skin, its colour changed ring by ring */
+    { const v0 = S.P.length / 3, R = seq.map(([q]) => ring(q)), n = R[0].length; S.loft(R, main); seq.forEach(([, c], i) => { for (let j = 0; j < n; j++) { const o = (v0 + i * n + j) * 3; S.C[o] = c.r; S.C[o + 1] = c.g; S.C[o + 2] = c.b; } }); }
+    const y1 = -drop - h + top * h, fall = cloth ? Math.min(h * 0.42, 0.17 * s) : 0.085 * s, z0 = w * (cloth ? 0.2 : 0.16);
+    for (const sd of [-1, 1]) { const P = [], N = []; for (let i = 0; i <= 12; i++) { const q = i / 6 - 1, k = 1 - q * q, up = sd > 0 || !cloth;   /* a carrier's ears stand up a little and curl outwards; a tote's straps fall down its sides */
+        const y = up && !cloth ? y1 + 0.075 * s * Math.sin(Math.PI * Math.min(1, k * 0.62)) - 0.02 * s : y1 + 0.012 - fall * k + 0.03 * s * Math.sin(Math.PI * k) * (1 - k), t = Math.max(0, (y + drop + h) / h), out = d / 2 * wide * (0.24 + 0.7 * Math.min(1, Math.max(0, (top - t) / 0.4)));
+        P.push([lean(top) + sd * (out + 0.007 + (cloth ? 0 : 0.05 * s * k * k)), y, z0 * q * (1 + 0.25 * k) + 0.02 * s * sd * k]); N.push([sd, 0.35, 0]); } S.ribbon(P, N, cloth ? 0.024 : 0.034, 0.004, cloth ? dark : main); }
+  } else if (kind === 'tote') {   // a cloth shopping bag on two long handles
     w = 0.36 * s; h = 0.36 * s; d = 0.11 * s; drop = 0.2 * s;
-    body([[0, 0.84, 0.86], [0.08, 0.9, 1], [0.5, 0.96, 0.92], [0.92, 1, 0.5], [1, 1, 0.3]], main);
+    body([[0, 0.84, 0.8], [0.03, 0.88, 0.95], [0.08, 0.9, 1], [0.2, 0.93, 1], [0.35, 0.95, 0.97], [0.5, 0.96, 0.92], [0.65, 0.98, 0.84], [0.8, 0.99, 0.7], [0.92, 1, 0.52], [0.97, 1, 0.38], [1, 1, 0.3]], main);   /* (11 rings, was 5) */
     handle(w * 0.2, d * 0.14, drop, dark, 0.024); handle(w * 0.2, -d * 0.14, drop, dark, 0.024);
   } else if (kind === 'carrier') {   // a plastic carrier bag, full at the bottom, gathered at the top
     w = 0.3 * s; h = 0.36 * s; d = 0.14 * s; drop = 0.07 * s;
@@ -180,7 +199,9 @@ function handGeo(T, kind, hex, s) {
     const fl = []; for (const t of [0.5, 0.97]) fl.push(rrect(0, -drop - h + t * h, 0, d / 2 + 0.004, w / 2 * 0.99, 0.01)); S.loft(fl, dark, true);   // the flap
     handle(w * 0.14, 0, drop, trim, 0.02);
   }
-  o = { geo: S.build(T), w, h, d, drop }; K.geo.set(key, o); return o;
+  const geo = S.build(T), P = geo.attributes.position, C = geo.attributes.color;
+  for (let i = 0; i < P.count; i++) { const t = Math.min(1, Math.max(0, (P.getY(i) + drop + h) / h)), k = 0.62 + 0.38 * Math.sqrt(t); C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k); }   // darker toward the floor it stands on: one flat colour read as a cut-out (graphics reviews r135)
+  o = { geo, w, h, d, drop }; K.geo.set(key, o); return o;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- fitting
@@ -220,7 +241,8 @@ export function fitBody(T, rest, h = 1.75) {
   const rad = (y, a) => { const r = Math.min(rows - 1, Math.max(0, Math.floor((y - y0) / DY))), c = ((Math.floor((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA; let m = 0; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr; if (rr < 0 || rr >= rows) continue; m = Math.max(m, R[rr * NA + (c + dc + NA) % NA]); } return m; };
   const S = new Shape(), strap = new T.Color('#1b1c20'), yEnd = shY - 0.2 * size.s, xs = Math.min(0.7 * sw, size.W / 2 - 0.03); let made = 0;
   for (const sd of [-1, 1]) {
-    let tol = BAGS.col, col = []; for (let k = 0; k < 3 && col.length < 14; k++, tol *= 1.7) col = torso.filter((p) => Math.abs(p[0] - sd * xs) < tol).map((p) => [p[2], p[1]]);
+    const over = (c) => c.filter((p) => p[1] >= yEnd && p[0] > fB - 0.03).length;   // (points over the shoulder: on the far model's sparse mesh 42 in the band left 3 there, and the strap was not made - man_kilt_casual)
+    let tol = BAGS.col, col = []; for (let k = 0; k < 4 && (col.length < 14 || over(col) < 6); k++, tol *= 1.7) col = torso.filter((p) => Math.abs(p[0] - sd * xs) < tol).map((p) => [p[2], p[1]]);
     const line = overShoulder(col, [fB - 0.03, top - 0.03 * size.s], yEnd); if (!line) continue;
     const pts = [], nrm = [], L = line.length;
     for (let i = 0; i < L; i++) {   // lifted off the body along the outline's own normal
@@ -266,7 +288,7 @@ export function wearBag(T, obj, bag, fit, h = 1.75) {
     const lg = lugObj(T, LUG_OF[bag.kind], bag.colour), kind = lg ? bag.kind : PLAIN_OF[bag.kind] || bag.kind;
     if (lg) { const ud = LUG[LUG_OF[bag.kind]].ud, k = bag.kind === 'case' ? Math.max(0.85, s) : s; lg.scale.setScalar(k); rig.mesh = lg; rig.h = ud.h * k; rig.d = ud.w * k; rig.w = ud.d * k; rig.drop = ud.drop * k; rig.lug = bag.kind === 'holdall'; rig.grip = B.middle_01_l || B.hand_l; rig.gripR = B.middle_01_r || B.hand_r; rig.tip = B.middle_02_l || null; rig.tipR = B.middle_02_r || null; }
     else {
-    const g = handGeo(T, kind, bag.colour, kind === 'case' ? Math.max(0.85, s) : s); rig.mesh = new T.Mesh(g.geo, K.mat); rig.mesh.name = 'bag_' + bag.kind;
+    const g = handGeo(T, kind, bag.colour, kind === 'case' ? Math.max(0.85, s) : s); rig.mesh = new T.Mesh(g.geo, K.mat); rig.mesh.name = 'bag_' + bag.kind; if (/^(tote|carrier)$/.test(kind)) { rig.geoUp = g.geo; rig.geoDown = handGeo(T, kind, bag.colour, s, true).geo; }
     rig.h = g.h; rig.d = g.d; rig.w = g.w; rig.drop = g.drop; rig.grip = B.middle_01_l || B.hand_l; rig.gripR = B.middle_01_r || B.hand_r; rig.tip = B.middle_02_l || null; rig.tipR = B.middle_02_r || null; }
   }
   rig.obj = obj; rig.m = new T.Matrix4(); rig.v = new T.Vector3(); rig.u = new T.Vector3();
@@ -283,7 +305,7 @@ export function stepBag(rig, sit, pole, fresh, o) {
   if (where !== rig.where) {
     rig.where = where; rig.gh = -1; if (mesh.parent) mesh.parent.remove(mesh);
     if (where === 'back') { rig.on.add(mesh); mesh.position.copy(rig.home); mesh.rotation.set(0, 0, 0); } else obj.add(mesh);
-    if (rig.straps) rig.straps.visible = where === 'back';
+    if (rig.straps) rig.straps.visible = where === 'back'; if (rig.geoDown) mesh.geometry = where === 'lap' ? rig.geoDown : rig.geoUp;
   }
   if (where === 'back') return;
   const fz = fit.fz;

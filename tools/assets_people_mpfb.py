@@ -27,21 +27,21 @@ def mpfb_setup():
 # ------------------------------------------------------------------ people (same ids / kinds as the previous procedural set so the sim's outfit mix keeps working)
 # macro: gender 0 female .. 1 male; age (0.1875 = 11 y, 0.5 = 25 y, 1 = 90 y); race weights; skin = MakeHuman skin folder; H = target standing height (m, <= 1.80)
 PEOPLE = [
-    dict(id='man_commuter', kind='man', outfit='trousers', H=1.78, gender=1, age=0.55, weight=0.70, muscle=0.5, race=(0.05, 0.9, 0.05), skin='middleage_caucasian_male', eye='brown', brows='eyebrow009', lashes=None, hair='elvs_grump_hair', hair_col='#17120e', face=True,
+    dict(id='man_commuter', kind='man', outfit='trousers', H=1.78, gender=1, age=0.55, weight=0.70, muscle=0.5, race=(0.05, 0.9, 0.05), skin='middleage_caucasian_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='elvs_grump_hair', hair_col='#17120e', face=True,
          clothes=['elvs_male_shirt_tie_tucked1', 'elvs_male_trouser', 'mindfront_shoes_oxford_male']),
-    dict(id='man_hoodie', kind='man', outfit='trousers', H=1.74, gender=1, age=0.40, weight=0.45, muscle=0.45, race=(0.1, 0.5, 0.4), skin='young_caucasian_male2', eye='brown', brows='eyebrow012', lashes=None, hair='culturalibre_hair_05', hair_col='#3a281c', face=True,
+    dict(id='man_hoodie', kind='man', outfit='trousers', H=1.74, gender=1, age=0.40, weight=0.45, muscle=0.45, race=(0.1, 0.5, 0.4), skin='young_caucasian_male2', eye='brown', brows='eyebrow012', lashes='eyelashes01', hair='short02', hair_col='#3a281c', face=True,
          clothes=['elvs_hooded_sweat_jacket1', 'punkduck_male_classic_jeans', 'culturalibre_sneakers']),
-    dict(id='man_longcoat', lod_cloth=1000, lod_uv=True, kind='elder', outfit='trousers', H=1.80, gender=1, age=0.88, weight=0.5, muscle=0.5, race=(0.0, 1.0, 0.0), skin='old_caucasian_male', eye='brown', brows='eyebrow009', lashes=None, hair='short01', hair_col='#8c8c8c', hair_lift=True, face=True,
+    dict(id='man_longcoat', lod_cloth=1000, lod_uv=True, kind='elder', outfit='trousers', H=1.80, gender=1, age=0.88, weight=0.5, muscle=0.5, race=(0.0, 1.0, 0.0), skin='old_caucasian_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='short01', hair_col='#8c8c8c', hair_lift=True, face=True,
          clothes=['male_elegantsuit01', 'mindfront_shoes_monk_strap_male']),
-    dict(id='man_elder', kind='elder', outfit='trousers', H=1.68, gender=1, age=0.88, weight=0.55, muscle=0.35, race=(0.0, 1.0, 0.0), skin='jartur69_old_slavic_male_with_genitals_and_beard', eye='brown', brows='eyebrow008', lashes=None, hair='short01', hair_col='#d0d0d0', hair_lift=True, face=True,
+    dict(id='man_elder', kind='elder', outfit='trousers', H=1.68, gender=1, age=0.88, weight=0.55, muscle=0.35, race=(0.0, 1.0, 0.0), skin='jartur69_old_slavic_male_with_genitals_and_beard', eye='brown', brows='eyebrow008', lashes='eyelashes01', hair='short01', hair_col='#d0d0d0', hair_lift=True, face=True,
          clothes=['mindfront_knitted_sweater_01', 'mindfront_male_trousers_1', 'mindfront_shoes_oxford_male']),
-    dict(id='man_puffer', kind='man', outfit='trousers', H=1.76, gender=1, age=0.42, weight=0.5, muscle=0.55, race=(0.05, 0.05, 0.9), skin='young_african_male', eye='brown', brows='eyebrow003', lashes=None, hair='elvs_maxwell_hair', hair_col='#17120e', face=True,
+    dict(id='man_puffer', kind='man', outfit='trousers', H=1.76, gender=1, age=0.42, weight=0.5, muscle=0.55, race=(0.05, 0.05, 0.9), skin='young_african_male', eye='brown', brows='eyebrow003', lashes='eyelashes01', hair='elvs_maxwell_hair', hair_col='#17120e', face=True,
          clothes=['male_casualsuit04', 'culturalibre_sneakers']),
-    dict(id='man_beard', kind='man', outfit='trousers', H=1.75, gender=1, age=0.52, weight=0.80, muscle=0.55, race=(0.0, 1.0, 0.0), skin='jartur69_middleage_slavic_male_with_genitals_and_beard', eye='blue', brows='eyebrow012', lashes=None, hair='elvs_grump_hair', hair_col='#4a3424', face=True, beard='#3b2a1e',
+    dict(id='man_beard', kind='man', outfit='trousers', H=1.75, gender=1, age=0.52, weight=0.80, muscle=0.55, race=(0.0, 1.0, 0.0), skin='jartur69_middleage_slavic_male_with_genitals_and_beard', eye='blue', brows='eyebrow012', lashes='eyelashes01', hair='elvs_grump_hair', hair_col='#4a3424', face=True, beard='#3b2a1e',
          clothes=['mindfront_knitted_sweater_02', 'punkduck_male_classic_jeans', 'toigo_ankle_boots_male']),
-    dict(id='staff_hivis', lod_cloth=1000, lod_uv=True, kind='staff', outfit='trousers', H=1.78, gender=1, age=0.45, weight=0.5, muscle=0.5, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='blue', brows='eyebrow009', lashes=None, hair='short01', hair_col='#3a281c', face=True,
+    dict(id='staff_hivis', lod_cloth=1000, lod_uv=True, kind='staff', outfit='trousers', H=1.78, gender=1, age=0.45, weight=0.5, muscle=0.5, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='blue', brows='eyebrow009', lashes='eyelashes01', hair='short01', hair_col='#3a281c', face=True,
          clothes=['male_worksuit01', 'toigo_ankle_boots_male'], tint=(0.16, 0.2, 0.32), vest='#ff6a00'),
-    dict(id='man_student', kind='man', outfit='trousers', H=1.84, gender=1, age=0.34, weight=0.4, muscle=0.4, race=(0.6, 0.3, 0.1), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes=None, hair='culturalibre_hair_05', hair_col='#241812', face=True,
+    dict(id='man_student', kind='man', outfit='trousers', H=1.84, gender=1, age=0.34, weight=0.4, muscle=0.4, race=(0.6, 0.3, 0.1), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes='eyelashes01', hair='short02', hair_col='#241812', face=True,
          clothes=['elvs_male_boho_top1', 'punkduck_male_classic_jeans', 'elvs_zombie_killer_sneakers']),
     dict(id='woman_coat', kind='woman', outfit='skirt_pencil', H=1.67, gender=0, age=0.52, weight=0.75, muscle=0.4, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_female', eye='brown', brows='eyebrow007', lashes='eyelashes02', hair='long01', hair_col='#6d4a2c', face=True,
          clothes=['female_elegantsuit01', 'toigo_ankle_boots_female']),
@@ -57,30 +57,30 @@ PEOPLE = [
          clothes=['female_casualsuit01', 'toigo_ankle_boots_female']),
     dict(id='woman_bob', kind='woman', outfit='leggings', H=1.60, gender=0, age=0.44, weight=0.55, muscle=0.35, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_female', eye='brown', brows='eyebrow006', lashes='eyelashes03', hair='toigo_blunt_bob', hair_col='#7a2f1a', face=True,
          clothes=['mindfront_knitted_sweater_01', 'elvs_disco_pants_skinny', 'toigo_ankle_boots_female']),
-    dict(id='teen_boy', kind='teen', outfit='trousers', H=1.68, gender=1, age=0.26, weight=0.4, muscle=0.4, race=(0.1, 0.8, 0.1), skin='young_caucasian_male2', eye='blue', brows='eyebrow012', lashes=None, hair='short01', hair_col='#a87a43', face=True,
+    dict(id='teen_boy', kind='teen', outfit='trousers', H=1.68, gender=1, age=0.26, weight=0.4, muscle=0.4, race=(0.1, 0.8, 0.1), skin='young_caucasian_male2', eye='blue', brows='eyebrow012', lashes='eyelashes01', hair='short01', hair_col='#a87a43', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'mindfront_male_trousers_2', 'culturalibre_sneakers']),
     dict(id='teen_girl', kind='teen', outfit='trousers', H=1.58, gender=0, age=0.25, weight=0.4, muscle=0.35, race=(0.2, 0.7, 0.1), skin='young_caucasian_female2', eye='brown', brows='eyebrow007', lashes='eyelashes01', hair='elvs_hazel_hair', hair_col='#6d4a2c', face=True,
          clothes=['elvs_hooded_sweat_jacket1', 'punkduck_female_tight_jeans', 'punkduck_comfortable_sneakers']),
-    dict(id='boy', kind='boy', outfit='trousers', H=1.38, gender=1, age=0.14, weight=0.45, muscle=0.4, race=(0.1, 0.8, 0.1), skin='young_caucasian_male', eye='brown', brows='eyebrow009', lashes=None, hair='short01', hair_col='#6d4a2c', face=True,
+    dict(id='boy', kind='boy', outfit='trousers', H=1.38, gender=1, age=0.14, weight=0.45, muscle=0.4, race=(0.1, 0.8, 0.1), skin='young_caucasian_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='short01', hair_col='#6d4a2c', face=True,
          clothes=['male_casualsuit03', 'culturalibre_sneakers']),
-    dict(id='boy_small', kind='boy', outfit='trousers', H=1.20, gender=1, age=0.09, weight=0.5, muscle=0.4, race=(0.05, 0.05, 0.9), skin='young_african_male', eye='brown', brows='eyebrow003', lashes=None, hair='afro01', hair_col='#17120e', face=True,
+    dict(id='boy_small', kind='boy', outfit='trousers', H=1.20, gender=1, age=0.09, weight=0.5, muscle=0.4, race=(0.05, 0.05, 0.9), skin='young_african_male', eye='brown', brows='eyebrow003', lashes='eyelashes01', hair='afro01', hair_col='#17120e', face=True,
          clothes=['mindfront_knitted_sweater_02', 'punkduck_male_classic_jeans', 'culturalibre_sneakers']),
     dict(id='girl', hue=110, kind='girl', outfit='shorts', H=1.30, gender=0, age=0.12, weight=0.45, muscle=0.35, race=(0.1, 0.8, 0.1), skin='young_caucasian_female', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='toigo_curled_under_bob', hair_col='#7a2f1a', face=True,
          clothes=['female_casualsuit02', 'culturalibre_sneakers']),
     dict(id='girl_small', kind='girl', outfit='dress', H=1.12, gender=0, age=0.07, weight=0.5, muscle=0.35, race=(0.0, 1.0, 0.0), skin='young_caucasian_female', eye='lightblue', brows='eyebrow009', lashes='eyelashes01', hair='toigo_blunt_bob_with_bangs', hair_col='#d8b86c', face=True,
          clothes=['toigo_shift_dress', 'mindfront_shoes_monk_strap_female']),
     # --- Highland dress / skirts (our own tartan garments are fitted over the MPFB body)
-    dict(id='man_highland', kind='man', outfit='highland', H=1.77, gender=1, age=0.50, weight=0.5, muscle=0.5, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='bluegreen', brows='eyebrow012', lashes=None, hair='short01', hair_col='#6d4a2c', face=True,
+    dict(id='man_highland', kind='man', outfit='highland', H=1.77, gender=1, age=0.50, weight=0.5, muscle=0.5, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='bluegreen', brows='eyebrow012', lashes='eyelashes01', hair='short01', hair_col='#6d4a2c', face=True,
          clothes=['toigo_male_suit_tie_and_jacket'], cut=('suit', 0.15), kilt=dict(kind='kilt', tart=0, sporran=True, belt=True, hose=('#ddd6bf', '#b5161e')), shoes='mindfront_shoes_oxford_male', hat=None, nolegs=True),
-    dict(id='man_kilt_casual', kind='man', outfit='kilt', H=1.72, gender=1, age=0.45, weight=0.55, muscle=0.5, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_male', eye='brown', brows='eyebrow009', lashes=None, hair='short03', hair_col='#8a4a24', face=True,
-         clothes=['mindfront_knitted_sweater_02'], cut=('sweater', 0.15), kilt=dict(kind='kilt', tart=3, sporran=True, belt=True, hose=('#2c2d30', '#2c2d30')), shoes='toigo_ankle_boots_male', nolegs=True),
-    dict(id='man_trews', kind='man', outfit='highland_trews', H=1.75, gender=1, age=0.48, weight=0.5, muscle=0.5, race=(0.0, 1.0, 0.0), skin='young_caucasian_male2', eye='brown', brows='eyebrow012', lashes=None, hair='elvs_grump_hair', hair_col='#a87a43', face=True,
+    dict(id='man_kilt_casual', kind='man', outfit='kilt', H=1.72, gender=1, age=0.45, weight=0.55, muscle=0.5, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='short03', hair_col='#8a4a24', face=True,
+         clothes=['mindfront_knitted_sweater_02'], cut=('sweater', 0.15), kilt=dict(kind='kilt', tart=3, sporran=True, belt=True, hose=('#2c2d30', '#2c2d30')), shoes='mindfront_shoes_oxford_male', nolegs=True),   # (brogues: the ankle boots under the kilt read as "oversized boots" - blind review r190, shot 04)
+    dict(id='man_trews', kind='man', outfit='highland_trews', H=1.75, gender=1, age=0.48, weight=0.5, muscle=0.5, race=(0.0, 1.0, 0.0), skin='young_caucasian_male2', eye='brown', brows='eyebrow012', lashes='eyelashes01', hair='elvs_grump_hair', hair_col='#a87a43', face=True,
          clothes=['elvs_male_shirt_tie_tucked1', 'elvs_male_trouser'], trews=2, shoes='mindfront_shoes_oxford_male', nolegs=True),
     dict(id='woman_sash', kind='woman', outfit='highland_dress', H=1.68, gender=0, age=0.46, weight=0.45, muscle=0.35, race=(0.0, 1.0, 0.0), skin='toigo_light_skin_female_freckles', eye='brown', brows='eyebrow007', lashes='eyelashes02', hair='toigo_inverted_bob', hair_col='#3b2414', face=True,
          clothes=['toigo_halter_dress_midi'], sash=1, shoes='mindfront_shoes_monk_strap_female'),
     dict(id='girl_school_kilt', kind='girl', outfit='school_kilt', H=1.34, gender=0, age=0.14, weight=0.45, muscle=0.35, race=(0.0, 1.0, 0.0), skin='young_caucasian_female', eye='lightblue', brows='eyebrow009', lashes='eyelashes01', hair='toigo_blunt_bob_with_bangs', hair_col='#d8b86c', face=True,
          clothes=['mindfront_knitted_sweater_01'], cut=('sweater', 0.12), kilt=dict(kind='pleated', tart=2, hem=0.10, hose=('#d9d9d9', '#d9d9d9')), shoes='mindfront_shoes_monk_strap_female', nolegs=True),
-    dict(id='boy_kilt', kind='boy', outfit='kilt', H=1.28, gender=1, age=0.12, weight=0.45, muscle=0.4, race=(0.1, 0.8, 0.1), skin='young_caucasian_male', eye='brown', brows='eyebrow009', lashes=None, hair='culturalibre_hair_05', hair_col='#6d4a2c', face=True,
+    dict(id='boy_kilt', kind='boy', outfit='kilt', H=1.28, gender=1, age=0.12, weight=0.45, muscle=0.4, race=(0.1, 0.8, 0.1), skin='young_caucasian_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='short04', hair_col='#6d4a2c', face=True,
          clothes=['mindfront_knitted_sweater_02'], cut=('sweater', 0.12), kilt=dict(kind='kilt', tart=0, sporran=True, belt=False, hose=('#e0e0e0', '#b5161e')), shoes='mindfront_shoes_oxford_male', nolegs=True),
     dict(id='woman_mini', skirt_hue=130, kind='woman', outfit='skirt_short', H=1.64, gender=0, age=0.40, weight=0.45, muscle=0.35, race=(0.0, 0.1, 0.9), skin='young_african_female', eye='brown', brows='eyebrow010', lashes='eyelashes03', hair='long01', hair_col='#17120e', face=True,
          clothes=['toigo_camisole_top', 'mtknife_pleated_mini_skirt', 'toigo_ankle_boots_female']),
@@ -99,9 +99,9 @@ PEOPLE = [
     #     toigo_tiered_mini_skirt (165 under a tee), punkduck_female_short_jeans and Lycra shorts under toigo_keyhole_tank_top (31 LOD),
     #     the tube top + pleated mini of teen_tube on an adult body (55: skin through the skirt's waistband), and
     #     toigo_flats with Lycra (rest-pose skin count ~3400 whatever the top, hair or body; 559 in ankle boots; skin showed through the tee and sleeves too).
-    dict(id='teen_skater', kind='teen', outfit='shorts', H=1.72, gender=1, age=0.29, weight=0.4, muscle=0.45, race=(0.05, 0.1, 0.85), skin='young_african_male', eye='brown', brows='eyebrow003', lashes=None, hair='afro01', hair_col='#17120e', face=True,
+    dict(id='teen_skater', kind='teen', outfit='shorts', H=1.72, gender=1, age=0.29, weight=0.4, muscle=0.45, race=(0.05, 0.1, 0.85), skin='young_african_male', eye='brown', brows='eyebrow003', lashes='eyelashes01', hair='afro01', hair_col='#17120e', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_tennis_shoes'], shorts=('#4a6388', 0.78, 0.016)),
-    dict(id='teen_runner', kind='teen', outfit='shorts', H=1.62, gender=1, age=0.25, weight=0.35, muscle=0.4, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='blue', brows='eyebrow012', lashes=None, hair='culturalibre_hair_05', hair_col='#8a3b1a', face=True,
+    dict(id='teen_runner', kind='teen', outfit='shorts', H=1.62, gender=1, age=0.25, weight=0.35, muscle=0.4, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='blue', brows='eyebrow012', lashes='eyelashes01', hair='short04', hair_col='#8a3b1a', face=True,
          clothes=['elvs_crude_t-shirt_male', 'punkduck_running_shoes_01'], shorts=('#2b2b2e', 0.70, 0.012)),
     dict(id='teen_tube', skirt_hue=215, tris=9500, kind='teen', outfit='skirt_short', H=1.64, gender=0, age=0.32, weight=0.4, muscle=0.35, race=(0.05, 0.05, 0.9), skin='young_african_female', eye='brown', brows='eyebrow010', lashes='eyelashes01', hair='toigo_blunt_bob_with_bangs', hair_col='#17120e', face=True,
          clothes=['punkduck_tube_top', 'mtknife_pleated_mini_skirt', 'toigo_flats']),
@@ -109,13 +109,13 @@ PEOPLE = [
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_tennis_shoes'], shorts=('#5a7096', 0.82, 0.012)),
     dict(id='teen_hippy', kind='teen', outfit='leggings', H=1.63, gender=0, age=0.29, weight=0.4, muscle=0.35, race=(0.0, 1.0, 0.0), skin='young_caucasian_female2', eye='bluegreen', brows='eyebrow007', lashes='eyelashes02', hair='elvs_island_princess_hair', hair_col='#c9a25e', face=True,
          clothes=['elvs_hooded_sweat_jacket1', 'elvs_disco_pants_skinny', 'punkduck_comfortable_sneakers']),
-    dict(id='teen_hood', kind='teen', outfit='trousers', H=1.75, gender=1, age=0.34, weight=0.45, muscle=0.45, race=(0.9, 0.1, 0.0), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes=None, hair='short04', hair_col='#17120e', face=True,
+    dict(id='teen_hood', kind='teen', outfit='trousers', H=1.75, gender=1, age=0.34, weight=0.45, muscle=0.45, race=(0.9, 0.1, 0.0), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes='eyelashes01', hair='short04', hair_col='#17120e', face=True,
          clothes=['elvs_hooded_sweat_jacket1', 'elvs_jeans_straight_leg', 'culturalibre_sneakers']),
-    dict(id='ya_tee_jeans', kind='man', outfit='shorts', H=1.79, gender=1, age=0.43, weight=0.45, muscle=0.55, race=(0.0, 0.15, 0.85), skin='young_african_male', eye='brown', brows='eyebrow009', lashes=None, hair='short02', hair_col='#17120e', face=True,
+    dict(id='ya_tee_jeans', kind='man', outfit='shorts', H=1.79, gender=1, age=0.43, weight=0.45, muscle=0.55, race=(0.0, 0.15, 0.85), skin='young_african_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='short02', hair_col='#17120e', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_running_shoes_01'], shorts=('#4a6388', 0.78, 0.016)),
     dict(id='ya_shorts', kind='woman', outfit='shorts', H=1.66, gender=0, age=0.41, weight=0.45, muscle=0.4, race=(0.0, 1.0, 0.0), skin='young_caucasian_female', eye='blue', brows='eyebrow009', lashes='eyelashes03', hair='elvs_daisy_hair', hair_col='#7a2f1a', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_female_short_jeans', 'toigo_ballet_flats']),
-    dict(id='ya_fedora', kind='man', outfit='trousers', H=1.77, gender=1, age=0.51, weight=0.75, muscle=0.5, race=(0.1, 0.85, 0.05), skin='young_caucasian_male2', eye='brown', brows='eyebrow012', lashes=None, hair='elvs_maxwell_hair', hair_col='#3a281c', face=True,
+    dict(id='ya_fedora', kind='man', outfit='trousers', H=1.77, gender=1, age=0.51, weight=0.75, muscle=0.5, race=(0.1, 0.85, 0.05), skin='young_caucasian_male2', eye='brown', brows='eyebrow012', lashes='eyelashes01', hair='elvs_maxwell_hair', hair_col='#3a281c', face=True,
          clothes=['elvs_crude_t-shirt_male', 'punkduck_male_classic_jeans', 'toigo_ankle_boots_male'], hat=('fedora', '#5a5048')),
     dict(id='ya_tube_heels', kind='woman', outfit='trousers', H=1.68, gender=0, age=0.48, weight=0.4, muscle=0.35, race=(0.85, 0.1, 0.05), skin='young_asian_female', eye='brown', brows='eyebrow011', lashes='eyelashes02', hair='toigo_blunt_bob', hair_col='#17120e', face=True,
          clothes=['punkduck_tube_top', 'punkduck_female_tight_jeans', 'toigo_stiletto_booties']),
@@ -123,19 +123,19 @@ PEOPLE = [
          clothes=['mindfront_knitted_sweater_01', 'elvs_disco_pants_skinny', 'toigo_flats']),
     dict(id='ya_bootcut', kind='woman', outfit='shorts', H=1.70, gender=0, age=0.46, weight=0.45, muscle=0.4, race=(0.2, 0.75, 0.05), skin='young_caucasian_female2', eye='brown', brows='eyebrow006', lashes='eyelashes01', hair='elvs_short_daisy_hair', hair_col='#4a3020', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_tennis_shoes'], shorts=('#d9d2c0', 0.70, 0.012)),
-    dict(id='ya_spiky', kind='man', outfit='shorts', H=1.83, gender=1, age=0.39, weight=0.35, muscle=0.4, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='bluegreen', brows='eyebrow009', lashes=None, hair='elvs_maxwell_hair', hair_col='#2a1d14', face=True,
+    dict(id='ya_spiky', kind='man', outfit='shorts', H=1.83, gender=1, age=0.39, weight=0.35, muscle=0.4, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='bluegreen', brows='eyebrow009', lashes='eyelashes01', hair='elvs_maxwell_hair', hair_col='#2a1d14', face=True,
          clothes=['elvs_crude_t-shirt_male', 'punkduck_tennis_shoes'], shorts=('#c9b48a', 0.62, 0.014)),
     dict(id='ya_winter', lod_cloth=1000, lod_uv=True, kind='woman', outfit='trousers', H=1.63, gender=0, age=0.50, weight=0.45, muscle=0.35, race=(0.0, 1.0, 0.0), skin='onlytheghosts_young_eurasian_female', eye='brown', brows='eyebrow009', lashes='eyelashes02', hair='ponytail01', hair_col='#d8b86c', face=True,
          clothes=['punkduck_winter_coat', 'punkduck_female_tight_jeans', 'toigo_ballet_flats']),
     # --- batch 2 (2026-11-07): adults, and the garments made here (add_garments): lycra=(leggings|shorts, colour) paints the body's own skin;
     #     baggy=f widens the jeans' legs by f at the hem; tuck=(bottom, top) pulls the bottom's waistband in under the top; hat=(cap|tophat|beret, colour). rare=f: the crowd takes this person only f of the times they come up.
-    dict(id='adult_cap_baggy', kind='man', outfit='shorts', H=1.85, gender=1, age=0.52, weight=0.45, muscle=0.5, race=(0.05, 0.2, 0.75), skin='young_african_male', eye='brown', brows='eyebrow003', lashes=None, hair='short01', hair_col='#17120e', face=True,
+    dict(id='adult_cap_baggy', kind='man', outfit='shorts', H=1.85, gender=1, age=0.52, weight=0.45, muscle=0.5, race=(0.05, 0.2, 0.75), skin='young_african_male', eye='brown', brows='eyebrow003', lashes='eyelashes01', hair='short01', hair_col='#17120e', face=True,
          clothes=['elvs_male_logo_tshirt1', 'punkduck_running_shoes_01'], shorts=('#6b6f4a', 0.62, 0.016), baggy=0.55, tuck=('jeans', 'tshirt'), hat=('cap', '#1d2a4a')),
     dict(id='adult_runner', kind='woman', outfit='leggings', H=1.67, gender=0, age=0.55, weight=0.4, muscle=0.45, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_female', eye='blue', brows='eyebrow009', lashes='eyelashes02', hair='ponytail01', hair_col='#b5854b', face=True,
          clothes=['punkduck_sleeveless_crop_top', 'punkduck_running_shoes_01'], lycra=('leggings', '#1a1a1e')),
-    dict(id='adult_cyclist', kind='man', outfit='shorts', H=1.79, gender=1, age=0.60, weight=0.4, muscle=0.55, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_male', eye='brown', brows='eyebrow012', lashes=None, hair='short03', hair_col='#5a4a3a', face=True,
+    dict(id='adult_cyclist', kind='man', outfit='shorts', H=1.79, gender=1, age=0.60, weight=0.4, muscle=0.55, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_male', eye='brown', brows='eyebrow012', lashes='eyelashes01', hair='short03', hair_col='#5a4a3a', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_cycling_shoes'], lycra=('shorts', '#121214')),
-    dict(id='adult_tophat', kind='elder', outfit='trousers', H=1.68, gender=1, age=0.88, weight=0.5, muscle=0.5, race=(0.0, 0.15, 0.85), skin='old_african_male', eye='brown', brows='eyebrow009', lashes=None, hair='short01', hair_col='#8c8c8c', hair_lift=True, face=True,
+    dict(id='adult_tophat', kind='elder', outfit='trousers', H=1.68, gender=1, age=0.88, weight=0.5, muscle=0.5, race=(0.0, 0.15, 0.85), skin='old_african_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='short01', hair_col='#8c8c8c', hair_lift=True, face=True,
          clothes=['toigo_suit_with_dinner_jacket', 'mindfront_shoes_oxford_male'], hat=('tophat', '#141414', 'felt'), rare=0.12),
     dict(id='adult_baggy_knit', kind='woman', outfit='trousers', H=1.64, gender=0, age=0.50, weight=0.4, muscle=0.35, race=(0.9, 0.1, 0.0), skin='young_asian_female', eye='brown', brows='eyebrow001', lashes='eyelashes01', hair='toigo_inverted_bob', hair_col='#3a281c', face=True,
          clothes=['mindfront_lusekofta', 'elvs_jeans_straight_leg', 'punkduck_comfortable_sneakers'], baggy=0.5, tuck=('jeans', 'lusekofta')),
@@ -147,27 +147,27 @@ PEOPLE = [
          clothes=['elvs_male_shirt_untucked_bd1', 'toigo_wool_pants', 'mindfront_shoes_oxford_male']),
     dict(id='adult_vneck', kind='woman', outfit='trousers', H=1.68, gender=0, age=0.58, weight=0.5, muscle=0.4, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_female', eye='lightblue', brows='eyebrow010', lashes='eyelashes03', hair='elvs_50s_updo', hair_col='#c9a25e', face=True,
          clothes=['punkduck_v_neck_top', 'punkduck_female_tight_jeans', 'mindfront_shoes_oxford_female']),
-    dict(id='adult_camo_cap', kind='man', outfit='shorts', H=1.86, gender=1, age=0.50, weight=0.5, muscle=0.55, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='blue', brows='eyebrow012', lashes=None, hair='short01', hair_col='#a87a43', face=True,
+    dict(id='adult_camo_cap', kind='man', outfit='shorts', H=1.86, gender=1, age=0.50, weight=0.5, muscle=0.55, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='blue', brows='eyebrow012', lashes='eyelashes01', hair='short01', hair_col='#a87a43', face=True,
          clothes=['drednicolson_short-tail_camo_tee', 'culturalibre_sneakers'], shorts=('#c9b48a', 0.62, 0.014), hat=('cap', '#111111')),
     dict(id='adult_harem', kind='woman', outfit='trousers', H=1.65, gender=0, age=0.56, weight=0.78, muscle=0.35, race=(0.05, 0.05, 0.9), skin='young_african_female', eye='brown', brows='eyebrow010', lashes='eyelashes01', hair='afro01', hair_col='#17120e', face=True,
          clothes=['toigo_keyhole_tank_top', 'toigo_harem_pants', 'toigo_ballet_flats']),
-    dict(id='adult_lusekofta', lod_cloth=1000, lod_uv=True, kind='elder', outfit='trousers', H=1.79, gender=1, age=0.86, weight=0.55, muscle=0.5, race=(0.05, 0.1, 0.85), skin='old_african_male', eye='brown', brows='eyebrow009', lashes=None, hair='short01', hair_col='#b0b0b0', hair_lift=True, face=True,
+    dict(id='adult_lusekofta', lod_cloth=1000, lod_uv=True, kind='elder', outfit='trousers', H=1.79, gender=1, age=0.86, weight=0.55, muscle=0.5, race=(0.05, 0.1, 0.85), skin='old_african_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='short01', hair_col='#b0b0b0', hair_lift=True, face=True,
          clothes=['mindfront_lusekofta', 'elvs_jeans_straight_leg', 'punkduck_winter_boots'], baggy=0.4, tuck=('jeans', 'lusekofta')),
-    dict(id='adult_tie_suit', kind='elder', outfit='trousers', H=1.72, gender=1, age=0.86, weight=0.6, muscle=0.4, race=(0.05, 0.35, 0.6), skin='mindfront_skin_male_african_middleage', eye='brown', brows='eyebrow008', lashes=None, hair='elvs_maxwell_hair', hair_col='#5a5a5a', hair_lift=True, face=True,
+    dict(id='adult_tie_suit', kind='elder', outfit='trousers', H=1.72, gender=1, age=0.86, weight=0.6, muscle=0.4, race=(0.05, 0.35, 0.6), skin='mindfront_skin_male_african_middleage', eye='brown', brows='eyebrow008', lashes='eyelashes01', hair='elvs_maxwell_hair', hair_col='#5a5a5a', hair_lift=True, face=True,
          clothes=['toigo_male_suit_tie_and_jacket', 'mindfront_shoes_monk_strap_male']),
     dict(id='adult_suit_bun', kind='woman', outfit='trousers', H=1.66, gender=0, age=0.60, weight=0.45, muscle=0.35, race=(0.85, 0.1, 0.05), skin='middleage_asian_female', eye='brown', brows='eyebrow001', lashes='eyelashes02', hair='elvs_50s_updo', hair_col='#17120e', face=True,
          clothes=['toigo_female_suit_2', 'mindfront_shoes_oxford_female']),
     # --- batch 3 (2026-11-07): two children (ids boy_* / girl_*: people.js reads those as children), four elders (elder_*), one member of staff (staff_*),
     #     seven adults; heels, a coat, a beret (hat=('beret', colour)).
-    dict(id='boy_cap', hue=40, kind='boy', outfit='trousers', H=1.42, gender=1, age=0.16, weight=0.45, muscle=0.4, race=(0.85, 0.1, 0.05), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes=None, hair='short01', hair_col='#17120e', face=True,
+    dict(id='boy_cap', hue=40, kind='boy', outfit='trousers', H=1.42, gender=1, age=0.16, weight=0.45, muscle=0.4, race=(0.85, 0.1, 0.05), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes='eyelashes01', hair='short01', hair_col='#17120e', face=True,
          clothes=['male_casualsuit01', 'culturalibre_sneakers'], hat=('cap', '#c8102e')),
     dict(id='girl_leggings', kind='girl', outfit='leggings', H=1.32, gender=0, age=0.13, weight=0.45, muscle=0.35, race=(0.05, 0.05, 0.9), skin='young_african_female', eye='brown', brows='eyebrow010', lashes='eyelashes01', hair='toigo_curled_under_bob', hair_col='#17120e', face=True,
          clothes=['mindfront_knitted_sweater_01', 'toigo_ballet_flats'], lycra=('leggings', '#2b4a8a')),
-    dict(id='elder_man_cap', kind='elder', outfit='trousers', H=1.70, gender=1, age=0.86, weight=0.55, muscle=0.35, race=(0.05, 0.1, 0.85), skin='old_african_male', eye='brown', brows='eyebrow012', lashes=None, hair='short01', hair_col='#bfbfbf', face=True, hair_lift=True,
+    dict(id='elder_man_cap', kind='elder', outfit='trousers', H=1.70, gender=1, age=0.86, weight=0.55, muscle=0.35, race=(0.05, 0.1, 0.85), skin='old_african_male', eye='brown', brows='eyebrow012', lashes='eyelashes01', hair='short01', hair_col='#bfbfbf', face=True, hair_lift=True,
          clothes=['male_casualsuit06', 'mindfront_shoes_oxford_male'], hat=('cap', '#5a4a3a', 'tweed')),
     dict(id='elder_woman_coat', lod_cloth=1000, lod_uv=True, kind='elder', outfit='trousers', H=1.55, gender=0, age=0.88, weight=0.5, muscle=0.3, race=(0.9, 0.1, 0.0), skin='old_asian_female', eye='brown', brows='eyebrow001', lashes='eyelashes04', hair='elvs_50s_updo', hair_col='#cfcfcf', face=True,
          clothes=['punkduck_winter_coat', 'mindfront_female_trousers_1', 'toigo_ankle_boots_female']),
-    dict(id='elder_man_suit', kind='elder', outfit='trousers', H=1.70, gender=1, age=0.92, weight=0.5, muscle=0.3, race=(0.85, 0.15, 0.0), skin='old_asian_male', eye='brown', brows='eyebrow008', lashes=None, hair='short01', hair_col='#e0e0e0', face=True, hair_lift=True,
+    dict(id='elder_man_suit', kind='elder', outfit='trousers', H=1.70, gender=1, age=0.92, weight=0.5, muscle=0.3, race=(0.85, 0.15, 0.0), skin='old_asian_male', eye='brown', brows='eyebrow008', lashes='eyelashes01', hair='short01', hair_col='#e0e0e0', face=True, hair_lift=True,
          clothes=['toigo_male_suit_3', 'mindfront_shoes_monk_strap_male']),
     dict(id='elder_woman_dress', kind='elder', outfit='dress', H=1.58, gender=0, age=0.86, weight=0.6, muscle=0.3, race=(0.0, 0.1, 0.9), skin='old_african_female', eye='brown', brows='eyebrow012', lashes='eyelashes04', hair='toigo_curled_under_bob_with_bangs', hair_col='#cfcfcf', face=True,
          clothes=['elvs_simple_60s_dress', 'mindfront_shoes_monk_strap_female']),
@@ -179,9 +179,9 @@ PEOPLE = [
          clothes=['toigo_camisole_top', 'punkduck_female_tight_jeans', 'toigo_stiletto_booties']),
     dict(id='adult_beret', kind='woman', outfit='skirt_pencil', H=1.67, gender=0, age=0.62, weight=0.45, muscle=0.35, race=(0.0, 1.0, 0.0), skin='onlytheghosts_middle_aged_eurasian_female', eye='brown', brows='eyebrow006', lashes='eyelashes03', hair='toigo_blunt_bob', hair_col='#2e1d12', face=True,
          clothes=['toigo_female_suit', 'punkduck_riding_boots'], hat=('beret', '#7a1f2b', 'felt')),
-    dict(id='adult_casual5', kind='man', outfit='trousers', H=1.73, gender=1, age=0.58, weight=0.85, muscle=0.5, race=(0.9, 0.1, 0.0), skin='middleage_asian_male', eye='brown', brows='eyebrow001', lashes=None, hair='short02', hair_col='#6a6660', face=True,
+    dict(id='adult_casual5', kind='man', outfit='trousers', H=1.73, gender=1, age=0.58, weight=0.85, muscle=0.5, race=(0.9, 0.1, 0.0), skin='middleage_asian_male', eye='brown', brows='eyebrow001', lashes='eyelashes01', hair='short02', hair_col='#6a6660', face=True,
          clothes=['male_casualsuit05', 'culturalibre_sneakers']),
-    dict(id='adult_casual2', hue=60, kind='man', outfit='trousers', H=1.78, gender=1, age=0.47, weight=0.5, muscle=0.55, race=(0.05, 0.05, 0.9), skin='young_african_male', eye='brown', brows='eyebrow003', lashes=None, hair='elvs_grump_hair', hair_col='#17120e', face=True,
+    dict(id='adult_casual2', hue=60, kind='man', outfit='trousers', H=1.78, gender=1, age=0.47, weight=0.5, muscle=0.55, race=(0.05, 0.05, 0.9), skin='young_african_male', eye='brown', brows='eyebrow003', lashes='eyelashes01', hair='elvs_grump_hair', hair_col='#17120e', face=True,
          clothes=['male_casualsuit02', 'toigo_ankle_boots_male']),
     dict(id='adult_fisherman_leggings', kind='woman', outfit='leggings', H=1.63, gender=0, age=0.50, weight=0.45, muscle=0.4, race=(0.2, 0.75, 0.05), skin='young_caucasian_female2', eye='brown', brows='eyebrow007', lashes='eyelashes01', hair='elvs_island_princess_hair', hair_col='#4a3020', face=True,
          clothes=['toigo_fisherman_sweater', 'toigo_ankle_boots_female'], lycra=('leggings', '#5a2a6a')),
@@ -190,29 +190,29 @@ PEOPLE = [
     # --- batch 4 (2026-11-14): "more smiley, attractive looking people", "several people with ginger hair", "some people with tattoos (perhaps some link to the Daily Flange)",
     #     "a man with a large beer belly wearing a string vest" (people.js walks a haggis behind him) and "a piper with their bagpipes".  smile= / belly= are baked
     #     MakeHuman targets (shape_targets); tattoos= are decals (build_tattoo); net= turns a garment into a string vest; pipes= builds the bagpipes; bags are CC-BY assets.
-    dict(id='adult_string_vest', kind='man', outfit='trousers', H=1.71, gender=1, age=0.68, weight=1.0, muscle=0.3, belly=0.85, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_male', eye='blue', brows='eyebrow008', lashes=None, hair='culturalibre_hair_05', hair_col='#b9703f', face=True,
+    dict(id='adult_string_vest', kind='man', outfit='trousers', H=1.71, gender=1, age=0.68, weight=1.0, muscle=0.3, belly=0.85, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_male', eye='blue', brows='eyebrow008', lashes='eyelashes01', hair='short02', hair_col='#b9703f', face=True,
          clothes=['elvs_male_athletic_tank1', 'mindfront_male_trousers_1', 'toigo_ankle_boots_male'], net='athletic_tank',
          tattoos=[dict(bone='upperarm_r', kind='anchor', t0=0.25, t1=0.75, width=110), dict(bone='lowerarm_l', kind='mum', t0=0.2, t1=0.7, width=120)]),
-    dict(id='adult_piper', kind='man', outfit='highland', H=1.78, gender=1, age=0.46, weight=0.55, muscle=0.55, smile=0.3, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='blue', brows='eyebrow009', lashes=None, hair='short01', hair_col='#b5521c', face=True,
+    dict(id='adult_piper', kind='man', outfit='highland', H=1.78, gender=1, age=0.46, weight=0.55, muscle=0.55, smile=0.3, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='blue', brows='eyebrow009', lashes='eyelashes01', hair='short01', hair_col='#b5521c', face=True,
          clothes=['toigo_male_suit_tie_and_jacket'], cut=('suit', 0.15), kilt=dict(kind='kilt', tart=1, sporran=True, belt=True, hose=('#ddd6bf', '#1d3a2a')), shoes='mindfront_shoes_oxford_male', hat=('beret', '#1a2a22', 'felt'), nolegs=True, pipes=True),
     dict(id='ya_ginger_long', kind='woman', outfit='trousers', H=1.67, gender=0, age=0.36, weight=0.42, muscle=0.4, smile=0.7, race=(0.0, 1.0, 0.0), skin='toigo_light_skin_female_ginger', eye='brown', brows='eyebrow007', lashes='eyelashes02', hair='elvs_ashley_may_hair', hair_col='#b8541e', face=True,
          clothes=['punkduck_lace_up_blouse', 'punkduck_female_tight_jeans', 'toigo_ankle_boots_female', 'punkduck_handbag01']),
     dict(id='ya_ginger_braid', kind='woman', outfit='shorts', H=1.63, gender=0, age=0.33, weight=0.45, muscle=0.4, smile=0.55, race=(0.0, 1.0, 0.0), skin='young_caucasian_female2', eye='lightblue', brows='eyebrow009', lashes='eyelashes01', hair='elvs_keylth_hair', hair_col='#c0602a', hair_lift=True, face=True,
          clothes=['punkduck_retro_top', 'punkduck_comfortable_sneakers'], shorts=('#7a8fb0', 0.80, 0.012), tattoos=[dict(bone='upperarm_l', kind='thistle', t0=0.3, t1=0.8, width=110)]),
-    dict(id='ya_ginger_lad', hue=-110, kind='man', outfit='trousers', H=1.77, gender=1, age=0.35, weight=0.45, muscle=0.6, smile=0.6, race=(0.0, 1.0, 0.0), skin='young_caucasian_male2', eye='blue', brows='eyebrow012', lashes=None, hair='elvs_grump_hair', hair_col='#b4501c', face=True,
+    dict(id='ya_ginger_lad', hue=-110, kind='man', outfit='trousers', H=1.77, gender=1, age=0.35, weight=0.45, muscle=0.6, smile=0.6, race=(0.0, 1.0, 0.0), skin='young_caucasian_male2', eye='blue', brows='eyebrow012', lashes='eyelashes01', hair='elvs_grump_hair', hair_col='#b4501c', face=True,
          clothes=['male_casualsuit02', 'culturalibre_sneakers']),
-    dict(id='teen_ginger', kind='teen', outfit='shorts', H=1.70, gender=1, age=0.27, weight=0.4, muscle=0.45, smile=0.45, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='brown', brows='eyebrow009', lashes=None, hair='elvs_maxwell_hair', hair_col='#c4662c', hair_lift=True, face=True,
+    dict(id='teen_ginger', kind='teen', outfit='shorts', H=1.70, gender=1, age=0.27, weight=0.4, muscle=0.45, smile=0.45, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='elvs_maxwell_hair', hair_col='#c4662c', hair_lift=True, face=True,
          clothes=['elvs_male_logo_tshirt1', 'punkduck_tennis_shoes'], shorts=('#3d4f6e', 0.70, 0.016)),
     dict(id='girl_ginger', hue=170, kind='girl', outfit='trousers', H=1.28, gender=0, age=0.12, weight=0.45, muscle=0.35, smile=0.7, race=(0.0, 1.0, 0.0), skin='young_caucasian_female', eye='bluegreen', brows='eyebrow009', lashes='eyelashes01', hair='elvs_daisy_hair', hair_col='#c8642a', face=True,
          clothes=['female_casualsuit01', 'culturalibre_sneakers']),
     dict(id='ya_smile_dress', kind='woman', outfit='dress', H=1.68, gender=0, age=0.36, weight=0.42, muscle=0.4, smile=0.8, race=(0.05, 0.05, 0.9), skin='young_african_female', eye='brown', brows='eyebrow010', lashes='eyelashes03', hair='afro01', hair_col='#17120e', face=True,
          clothes=['mindfront_f_dress_08', 'toigo_ballet_flats']),
-    dict(id='ya_smile_polo', kind='man', outfit='trousers', H=1.76, gender=1, age=0.37, weight=0.45, muscle=0.6, smile=0.7, race=(0.85, 0.1, 0.05), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes=None, hair='elvs_maxwell_hair', hair_col='#17120e', face=True,
+    dict(id='ya_smile_polo', kind='man', outfit='trousers', H=1.76, gender=1, age=0.37, weight=0.45, muscle=0.6, smile=0.7, race=(0.85, 0.1, 0.05), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes='eyelashes01', hair='elvs_maxwell_hair', hair_col='#17120e', face=True,
          clothes=['namuhekam_male_polo_shirt', 'mindfront_male_trousers_2', 'mindfront_shoes_oxford_male']),
     dict(id='ya_tattoo_tank', kind='woman', outfit='shorts', H=1.66, gender=0, age=0.38, weight=0.42, muscle=0.5, smile=0.5, race=(0.1, 0.8, 0.1), skin='young_caucasian_female', eye='brown', brows='eyebrow006', lashes='eyelashes02', hair='elvs_keylth_hair', hair_col='#17120e', face=True,
          clothes=['mindfront_tank_top_01', 'punkduck_winter_boots'], shorts=('#5a7096', 0.82, 0.012),
          tattoos=[dict(bone='lowerarm_l', kind='flange', t0=0.12, t1=0.88, width=150), dict(bone='upperarm_r', kind='band', t0=0.35, t1=0.65, width=340), dict(bone='upperarm_l', kind='swallow', t0=0.3, t1=0.75, width=110)]),
-    dict(id='adult_tattoo_muscle', kind='man', outfit='shorts', H=1.77, gender=1, age=0.48, weight=0.6, muscle=0.85, smile=0.3, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_male', eye='brown', brows='eyebrow012', lashes=None, hair='short02', hair_col='#3a281c', face=True,
+    dict(id='adult_tattoo_muscle', kind='man', outfit='shorts', H=1.77, gender=1, age=0.48, weight=0.6, muscle=0.85, smile=0.3, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_male', eye='brown', brows='eyebrow012', lashes='eyelashes01', hair='short02', hair_col='#3a281c', face=True,
          clothes=['elvs_male_muscle_shirt1', 'toigo_ankle_boots_male'], shorts=('#4a6388', 0.70, 0.016),
          tattoos=[dict(bone='lowerarm_r', kind='flange', t0=0.12, t1=0.88, width=150), dict(bone='lowerarm_l', kind='glesga', t0=0.12, t1=0.88, width=150), dict(bone='upperarm_l', kind='thistle', t0=0.3, t1=0.8, width=110), dict(bone='upperarm_r', kind='band', t0=0.4, t1=0.7, width=340)]),
     dict(id='adult_smile_blouse', kind='woman', outfit='trousers', H=1.66, gender=0, age=0.50, weight=0.45, muscle=0.4, smile=0.7, race=(0.0, 1.0, 0.0), skin='middleage_caucasian_female', eye='blue', brows='eyebrow007', lashes='eyelashes03', hair='elvs_keylth_hair', hair_col='#d8b86c', face=True,
@@ -235,17 +235,17 @@ PEOPLE = [
          clothes=['punkduck_sleeveless_crop_top', 'punkduck_tennis_shoes'], lycra=('leggings', '#4a1f3a')),
     dict(id='teen_cutoffs', kind='teen', outfit='shorts', H=1.59, gender=0, age=0.27, weight=0.4, muscle=0.35, race=(0.85, 0.1, 0.05), skin='young_asian_female', eye='brown', brows='eyebrow001', lashes='eyelashes01', hair='long01', hair_col='#17120e', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_female_short_jeans', 'punkduck_tennis_shoes']),
-    dict(id='teen_shorts_lad', kind='teen', outfit='shorts', H=1.71, gender=1, age=0.29, weight=0.4, muscle=0.45, race=(0.0, 1.0, 0.0), skin='young_caucasian_male2', eye='blue', brows='eyebrow009', lashes=None, hair='elvs_grump_hair', hair_col='#6d4a2c', face=True,
+    dict(id='teen_shorts_lad', kind='teen', outfit='shorts', H=1.71, gender=1, age=0.29, weight=0.4, muscle=0.45, race=(0.0, 1.0, 0.0), skin='young_caucasian_male2', eye='blue', brows='eyebrow009', lashes='eyelashes01', hair='elvs_grump_hair', hair_col='#6d4a2c', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_running_shoes_01'], shorts=('#20242c', 0.70, 0.016)),
-    dict(id='sum_denim_shorts_m', kind='man', outfit='shorts', H=1.78, gender=1, age=0.42, weight=0.45, muscle=0.55, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='bluegreen', brows='eyebrow012', lashes=None, hair='short04', hair_col='#7a5a3a', face=True,
+    dict(id='sum_denim_shorts_m', kind='man', outfit='shorts', H=1.78, gender=1, age=0.42, weight=0.45, muscle=0.55, race=(0.0, 1.0, 0.0), skin='young_caucasian_male', eye='bluegreen', brows='eyebrow012', lashes='eyelashes01', hair='short04', hair_col='#7a5a3a', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'culturalibre_sneakers'], shorts=('#4a6388', 0.78, 0.016)),
-    dict(id='sum_chino_shorts_m', kind='man', outfit='shorts', H=1.84, gender=1, age=0.60, weight=0.55, muscle=0.5, race=(0.05, 0.15, 0.8), skin='middleage_african_male', eye='brown', brows='eyebrow009', lashes=None, hair='short01', hair_col='#17120e', face=True,
+    dict(id='sum_chino_shorts_m', kind='man', outfit='shorts', H=1.84, gender=1, age=0.60, weight=0.55, muscle=0.5, race=(0.05, 0.15, 0.8), skin='middleage_african_male', eye='brown', brows='eyebrow009', lashes='eyelashes01', hair='short01', hair_col='#17120e', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_running_shoes_01'], shorts=('#8b7d5e', 0.82, 0.016)),
     dict(id='sum_shorts_asian_m', kind='man', outfit='shorts', H=1.72, gender=1, age=0.50, weight=0.45, muscle=0.5, race=(0.7, 0.3, 0.0), skin='middleage_asian_male', eye='brown', brows='eyebrow009', lashes='eyelashes02', hair='short01', hair_col='#17120e', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'punkduck_tennis_shoes'], shorts=('#2c3a2a', 0.74, 0.016)),
-    dict(id='elder_shorts', kind='elder', outfit='shorts', H=1.70, gender=1, age=0.86, weight=0.55, muscle=0.35, race=(0.0, 1.0, 0.0), skin='old_caucasian_male', eye='brown', brows='eyebrow008', lashes=None, hair='elvs_grump_hair', hair_col='#8a8a8a', hair_lift=True, face=True,
-         clothes=['toigo_basic_tucked_t-shirt', 'culturalibre_sneakers'], shorts=('#a89a78', 0.88, 0.016)),
-    dict(id='boy_shorts', kind='boy', outfit='shorts', H=1.34, gender=1, age=0.13, weight=0.45, muscle=0.4, race=(0.9, 0.1, 0.0), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes=None, hair='elvs_grump_hair', hair_col='#17120e', face=True,
+    dict(id='elder_shorts', kind='elder', outfit='shorts', H=1.70, gender=1, age=0.86, weight=0.55, muscle=0.35, race=(0.0, 1.0, 0.0), skin='old_caucasian_male', eye='brown', brows='eyebrow008', lashes='eyelashes01', hair='elvs_grump_hair', hair_col='#8a8a8a', hair_lift=True, face=True,
+         clothes=['toigo_basic_tucked_t-shirt', 'culturalibre_sneakers'], shorts=('#a89a78', 0.76, 0.016)),
+    dict(id='boy_shorts', kind='boy', outfit='shorts', H=1.34, gender=1, age=0.13, weight=0.45, muscle=0.4, race=(0.9, 0.1, 0.0), skin='young_asian_male', eye='brown', brows='eyebrow001', lashes='eyelashes01', hair='elvs_grump_hair', hair_col='#17120e', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'culturalibre_sneakers'], shorts=('#2a3f6a', 0.75, 0.012)),
     dict(id='girl_shorts', kind='girl', outfit='shorts', H=1.26, gender=0, age=0.11, weight=0.45, muscle=0.35, race=(0.0, 1.0, 0.0), skin='young_caucasian_female', eye='blue', brows='eyebrow009', lashes='eyelashes01', hair='toigo_blunt_bob', hair_col='#b5854b', face=True,
          clothes=['toigo_basic_tucked_t-shirt', 'culturalibre_sneakers'], shorts=('#b0475a', 0.60, 0.012)),
@@ -272,10 +272,24 @@ def mhclo_material(mhclo_path):
 IMG_CACHE = {}
 TEXDIR = os.path.join(SCRATCH, 'out', 'tex_lod' if LOD else 'tex')
 os.makedirs(TEXDIR, exist_ok=True)
-def load_image(path, maxpx, alpha=False, quality=80, srgb=True, lift=False):
+def _split_palette(im, nc=16, na=16):
+    """an RGBA picture as a 256-entry palette of nc colours x na alpha levels, each texel matched on its colour and its alpha separately (colors=0 in load_image).
+    An octree palette over RGBA spent almost none of its entries on faint alpha, and its dither scattered what was left: the strands' soft ends at the
+    full model's hairline came out a crumbling, stair-stepped cut-out across the forehead (blind reviews r180, both: 'hair edge jagged with alpha fringing').
+    Hair is near one hue (the material tints it), so 16 colours keep its shading; 16 levels, packed toward clear, keep the fade - for some 25% more bytes"""
+    import numpy as _np
+    from PIL import Image
+    rgba = _np.asarray(im.convert('RGBA'))
+    rgb = Image.fromarray(_np.ascontiguousarray(rgba[..., :3])).quantize(nc, method=Image.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = _np.array(((rgb.getpalette() or []) + [0] * (nc * 3))[:nc * 3]).reshape(-1, 3); ci = _np.asarray(rgb).astype(_np.int32)
+    lv = _np.round(_np.linspace(0, 1, na) ** 1.5 * 255).astype(_np.int32); ai = _np.abs(rgba[..., 3:4].astype(_np.int32) - lv[None, None, :]).argmin(-1)
+    out = Image.fromarray((ci * na + ai).astype(_np.uint8), 'P'); out.putpalette([int(v) for c in range(nc) for a in range(na) for v in (*pal[c], lv[a])], 'RGBA')
+    return out
+
+def load_image(path, maxpx, alpha=False, quality=80, srgb=True, lift=False, colors=48):
     """resized copy (PIL) -> bpy image; opaque maps become JPEG, alpha maps PNG; cached so shared textures are embedded once"""
     from PIL import Image
-    key = (path, maxpx, alpha, lift)
+    key = (path, maxpx, alpha, lift, colors)
     if key in IMG_CACHE: return IMG_CACHE[key]
     if not os.path.exists(path): return None
     try:
@@ -293,7 +307,7 @@ def load_image(path, maxpx, alpha=False, quality=80, srgb=True, lift=False):
         finally: ImageFile.LOAD_TRUNCATED_IMAGES = False
     if max(im.size) > maxpx:
         s = maxpx / max(im.size); im = im.resize((max(8, int(im.size[0] * s)), max(8, int(im.size[1] * s))), Image.LANCZOS)
-    base = os.path.splitext(os.path.relpath(path, DATA).replace(os.sep, '_'))[0] + f'_{maxpx}' + ('_lift' if lift else '')
+    base = os.path.splitext(os.path.relpath(path, DATA).replace(os.sep, '_'))[0] + f'_{maxpx}' + ('_lift' if lift else '') + ('_c%d' % colors if colors != 48 else '')
     if lift:
         # grey hair: the material tint multiplies the texture, and the short MakeHuman hairs are near black, so a grey tint stayed black (man_elder
         # had black hair at 88). Keep the strand shading but make it grey and light: luma over its own mean, to a mean of 0.8. The tint is done in
@@ -308,7 +322,16 @@ def load_image(path, maxpx, alpha=False, quality=80, srgb=True, lift=False):
         rgba[..., 0] = rgba[..., 1] = rgba[..., 2] = g
         im = Image.fromarray(rgba.astype(_np.uint8), 'RGBA')
     if alpha:
-        out = os.path.join(TEXDIR, base + '.png'); im.convert('RGBA').quantize(colors=48, method=Image.FASTOCTREE).save(out, optimize=True)
+        # the colour bled out under the clear texels (face review 4, 'brows are decals with an outline'): their RGB was black, and filtering mixes it into every
+        # soft edge - a dark rim round each brow, lash and hair card. Each clear texel takes the colour of the opaque texels near it, the soft ones partly.
+        import numpy as _np
+        rgba = _np.asarray(im.convert('RGBA')).astype(_np.float32) / 255.0; a_ = rgba[..., 3]; w = a_ ** 2; fill = rgba[..., :3].copy(); got = _np.zeros_like(a_)
+        for r_ in (1.5, 4.0, 12.0, 40.0):
+            wb = _blur3(w, r_); cb = _np.stack([_blur3(rgba[..., c] * w, r_) for c in range(3)], -1) / _np.maximum(wb, 1e-6)[..., None]
+            k_ = _np.clip(wb * 50, 0, 1) * (1 - got); fill = fill * (1 - k_[..., None]) + cb * k_[..., None]; got = _np.maximum(got, _np.clip(wb * 50, 0, 1))
+        t_ = _np.clip(a_ * 1.25, 0, 1)[..., None]; rgba[..., :3] = rgba[..., :3] * t_ + fill * (1 - t_)
+        im = Image.fromarray((rgba * 255 + 0.5).astype(_np.uint8), 'RGBA')
+        out = os.path.join(TEXDIR, base + '.png'); (_split_palette(im) if colors == 0 else im.convert('RGBA').quantize(colors=colors, method=Image.FASTOCTREE)).save(out, optimize=True)
     else:
         out = os.path.join(TEXDIR, base + '.jpg')
         if im.mode in ('RGBA', 'LA', 'P'):
@@ -324,15 +347,15 @@ def load_image(path, maxpx, alpha=False, quality=80, srgb=True, lift=False):
     return img
 
 MAT_CACHE = {}
-def make_material(name, diffuse=None, normal=None, alpha=False, rough=0.6, tint=None, color=(0.8, 0.8, 0.8), spec=0.3, maxpx=1024, nmaxpx=512, metal=0.0, cull=False, lift=False):
-    key = (name, diffuse, normal, alpha, rough, tint, color, maxpx, lift)
+def make_material(name, diffuse=None, normal=None, alpha=False, rough=0.6, tint=None, color=(0.8, 0.8, 0.8), spec=0.3, maxpx=1024, nmaxpx=512, metal=0.0, cull=False, lift=False, colors=48):
+    key = (name, diffuse, normal, alpha, rough, tint, color, maxpx, lift, colors)
     if key in MAT_CACHE: return MAT_CACHE[key]
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; bs = nt.nodes['Principled BSDF']
     bs.inputs['Roughness'].default_value = rough; bs.inputs['Metallic'].default_value = metal
     for nm in ('Specular IOR Level', 'Specular'):
         if nm in bs.inputs: bs.inputs[nm].default_value = spec
     m.use_backface_culling = False
-    img = load_image(diffuse, maxpx, alpha=alpha, lift=lift) if diffuse else None
+    img = load_image(diffuse, maxpx, alpha=alpha, lift=lift, colors=colors) if diffuse else None
     if img:
         t = nt.nodes.new('ShaderNodeTexImage'); t.image = img
         if tint:
@@ -373,6 +396,7 @@ def macro_dict(spec):
     return md
 
 REST_MOUTH_UP = 0.3
+REST_MOUTH_SHAPE = (('mouth-upperlip-volume-decr', 0.45), ('mouth-cupidsbow-incr', 0.4), ('mouth-dimples-in', 0.3), ('mouth-trans-backward', 0.35), ('mouth-scale-depth-decr', 0.5), ('mouth-lowerlip-volume-decr', 0.3))   # (thinner still - upper 0.65, lower 0.5 - opened the lips onto the inside of the mouth: face review 6 trial)
 FACE_REGIONS = dict(nose=0.5, mouth=0.3, chin=0.5, cheek=0.5, eyebrows=0.4, forehead=0.45, ears=0.5, eyes=0.35)   # region -> the largest weight used there   # (mouth 0.3, was 0.45: lopsided mouths and smirks at rest on ya_smile_polo, ya_tattoo_tank, teen_runner, woman_student, ya_ginger_braid ... - reviews 36 - 40)
 
 def face_targets(human, seed):
@@ -403,6 +427,8 @@ def face_targets(human, seed):
             for path in groups[key][way]: TargetService.load_target(human, path, weight=w); n += 1
     # a resting mouth a little up at the corners: with the seeded corner targets gone, the base mesh's neutral mouth read as glum on nearly everyone (reviews 53 - 57)
     TargetService.load_target(human, os.path.join(root, 'mouth', 'mouth-angles-up.target.gz'), weight=REST_MOUTH_UP); n += 1
+    # (face review 4: 'swollen, pillowy upper lips', 'no corner tucks in'): every face's upper lip a little thinner, its bow drawn, the corners set in
+    for t, w in REST_MOUTH_SHAPE: TargetService.load_target(human, os.path.join(root, 'mouth', t + '.target.gz'), weight=w); n += 1
     print('face: %s %d targets' % (seed, n))
 
 def shape_targets(human, spec):
@@ -476,6 +502,29 @@ def build_person(spec):
     replace_eyes(person)
     return person
 
+def iris_detail(crop):
+    """The iris of a 256 px eye crop (pupil radius ~12 px, iris ~50) redrawn over its own detail (face review 3: 'dead eyes', 'the girl's large dark irises'):
+    MakeHuman's brown iris is near black (sRGB ~30) and every iris is flat from pupil to rim. Lifted to a believable brightness, with the structure a real iris
+    shows at a glance - a lighter ring round the pupil (the collarette), radial fibres, and a dark limbal ring at the rim - and a crisp pupil."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(crop.convert('RGB')).astype(np.float32) / 255.0; H, W = a.shape[:2]
+    yy, xx = np.mgrid[0:H, 0:W]; cx, cy = (W - 1) / 2, (H - 1) / 2; r = np.hypot(xx - cx, yy - cy) * 256.0 / W; th = np.arctan2(yy - cy, xx - cx)
+    P, R = 12.5, 50.0; t = np.clip((r - P) / (R - P), 0, 1); ring = (r > P) & (r < R)
+    L = a @ np.float32([0.299, 0.587, 0.114]); m = a[ring & (t > 0.15) & (t < 0.8)].mean(0); mL = float(m @ np.float32([0.299, 0.587, 0.114]))
+    base = m * (max(mL, 0.30) / max(mL, 1e-3))
+    dark = mL < 0.2
+    if dark: base = np.float32([0.31, 0.21, 0.14])   # (the brown: an umber of believable brightness - at 0.44 it read amber)
+    det = np.clip(L / np.maximum(_blur3(L, 6.0 * W / 256), 1e-3), 0.6, 1.5)
+    rng = np.random.default_rng(5); nb = 240; fib = rng.random(nb).astype(np.float32); fib = (fib + np.roll(fib, 1) + np.roll(fib, -1)) / 3
+    fn = fib[((th + np.pi) / (2 * np.pi) * nb).astype(int) % nb]
+    prof = 1.0 + 0.3 * np.exp(-((t - 0.22) / 0.12) ** 2) - 0.5 * np.clip((t - 0.78) / 0.22, 0, 1) ** 1.5   # (collarette up, limbal ring down)
+    iris = base[None, None, :] * (prof * (0.8 + 0.4 * fn) * det)[..., None]
+    k = ((1.0 if dark else 0.7) * np.clip((r - P) / 1.2, 0, 1) * np.clip((R + 1.5 - r) / 2.0, 0, 1))[..., None]   # (crisp at the pupil, a soft step into the white; the light irises keep some of their own colour)
+    a = a * (1 - k) + np.clip(iris, 0, 1) * k
+    a = np.where((r <= P)[..., None], a * 0.25, a)   # (the pupil black)
+    return Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
+
 def replace_eyes(person):
     """MPFB's png eyes only texture a front dome (the rest maps to a transparent texel): rebuild two plain eyeballs at the same positions / size and map the iris + sclera crop of the MakeHuman eye texture onto them."""
     import bmesh
@@ -487,7 +536,7 @@ def replace_eyes(person):
         sv = [c for c in vs if c.x * side > 0]
         mn = Vector((min(c.x for c in sv), min(c.y for c in sv), min(c.z for c in sv))); mx = Vector((max(c.x for c in sv), max(c.y for c in sv), max(c.z for c in sv)))
         ctr = (mn + mx) / 2; r = max(mx.x - mn.x, mx.z - mn.z) / 2 * 0.86
-        ctr.y += 0.30 * r                      # sit a little deeper so the lids overlap the ball
+        ctr.y += 0.36 * r                      # sit a little deeper so the lids overlap the ball (0.36, was 0.30: face review 4, "the eyes sit proud of the lids")
         balls.append((ctr, r))
     bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
     for ctr, r in balls:
@@ -517,11 +566,134 @@ def replace_eyes(person):
         k = np.clip((r - np.maximum(g, b)) / np.maximum(r, 1e-3) * 2.2, 0, 1)[..., None]
         umber = r[..., None] * np.array([0.52, 0.33, 0.20], np.float32)
         crop = Image.fromarray((np.clip(a * (1 - k) + umber * k, 0, 1) * 255).astype(np.uint8))
-    out = os.path.join(TEXDIR, f'eye_{spec["eye"]}_crop.jpg'); crop.save(out, quality=88)
+    crop = iris_detail(crop)
+    out = os.path.join(TEXDIR, f'eye_{spec["eye"]}_crop2.jpg'); crop.save(out, quality=90)
     person['eye_crop'] = out
     old = eyes; person['parts'] = [(ne if o is old else o, r, m) for o, r, m in person['parts']]
     bpy.data.objects.remove(old)
     return ne
+
+def skin_normal(src, size=1024):
+    """A tangent-space normal map for a skin texture, from the texture itself: its fine light and dark (wrinkles, creases, pores, stubble - photographed into
+    MakeHuman's skins, deeper in the old ones) read as height, dark = low, against a local mean taken over the skin alone (so a UV island's edge is no step).
+    Step 2 of the face plan (2026-12): the full model's skin had colour only, flat under a raking light. SKIN_NMK sets the strength (0: none)."""
+    import numpy as np
+    from PIL import Image
+    k = float(os.environ.get('SKIN_NMK', '4')); sg = float(os.environ.get('SKIN_NMS', '2.5'))   # strength; the high-pass's radius in 2048-texel pixels
+    if k <= 0: return None
+    out = os.path.join(TEXDIR, 'nrm_' + os.path.basename(src).rsplit('.', 1)[0] + '_%g_%g.png' % (k, sg))
+    if os.path.exists(out): return out
+    def box(a, r, ax):
+        c = np.cumsum(np.pad(a, [(r + 1, r) if i == ax else (0, 0) for i in range(2)], mode='edge'), axis=ax); n = a.shape[ax]
+        sl = lambda s0, e: tuple(slice(s0, e) if i == ax else slice(None) for i in range(2))
+        return (c[sl(2 * r + 1, 2 * r + 1 + n)] - c[sl(0, n)]) / (2 * r + 1)
+    def blur(a, sg):   # three box passes: near enough a gaussian
+        r = max(1, int(round(sg * 0.93)))
+        for _ in range(3): a = box(box(a, r, 0), r, 1)
+        return a
+    a = np.asarray(Image.open(src).convert('RGB').resize((size * 2, size * 2), Image.LANCZOS)).astype(np.float32) / 255.0
+    bg = np.median(np.concatenate([a[:8, :8].reshape(-1, 3), a[-8:, :8].reshape(-1, 3), a[:8, -8:].reshape(-1, 3)]), 0)   # the unused UV space: one flat colour
+    m = (np.abs(a - bg).sum(-1) > 0.03).astype(np.float32)
+    L = np.log(a @ np.float32([0.3, 0.59, 0.11]) + 0.02)   # (log: a crease darkens dark skin by the same ratio as pale)
+    h = blur(np.clip((L - blur(L * m, sg) / np.maximum(blur(m, sg), 1e-3)) * m, -0.12, 0.12), 0.7)   # (finer and clipped: at 6 texels and 0.25 the texture's blotches came up as lumps and glinting scars (renders 2026-12-05); 2.5 keeps creases, stubble, wrinkles)
+    gx = np.zeros_like(h); gy = np.zeros_like(h); gx[:, 1:-1] = (h[:, 2:] - h[:, :-2]) * 0.5; gy[1:-1] = (h[2:] - h[:-2]) * 0.5
+    s = k * size * 2 / 1024; n = np.dstack([-gx * s, gy * s, np.ones_like(h)]); n /= np.linalg.norm(n, axis=-1, keepdims=True)   # (glTF: +y is up the texture, rows run down it)
+    Image.fromarray(np.uint8(np.clip(n * 127.5 + 127.5, 0, 255))).resize((size, size), Image.LANCZOS).save(out)
+    return out
+
+def beard_mask(u, v):
+    """paint_beard's beard area (without its noise) at skin UV (u, v), image rows: 0 out, 1 in"""
+    import numpy as np
+    ss = lambda e0, e1, x: np.clip((x - e0) / (e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((x - e0) / (e1 - e0), 0, 1))
+    dy = np.abs(v - 0.515)
+    u0 = 0.887 + 0.013 * np.exp(-((dy - 0.058) / 0.022) ** 2) - 0.022 * ss(0.088, 0.108, dy)
+    lips = np.sqrt(((u - 0.906) / 0.018) ** 2 + (dy / 0.044) ** 2)   # (the lips: paint_beard finds them by their colour; the shells must keep off them too - face review 3, fur over the mouth)
+    return ss(u0 - 0.002, u0 + 0.010, u) * (1 - ss(0.112, 0.13, dy)) * (1 - ss(0.985, 0.998, u)) * ss(0.95, 1.25, lips)
+
+def fur_texture(col, k, n):
+    """layer k of n of a beard's fur, tileable: each hair a short stroke lying along the face (MakeHuman's face lies on its side in the UV map, chin toward +u, so
+    'down the face' is +x here), shifted further down the face layer by layer so the hairs lean, thinning toward their tips"""
+    import numpy as np
+    from PIL import Image
+    out = os.path.join(TEXDIR, 'fur5_%s_%d_%d.png' % (col.strip('#'), k, n))
+    if os.path.exists(out): return out
+    # (face review 3: 1900 short dark strokes read as pepper specks - more, longer, finer hairs, lighter than the skin's painted beard under them)
+    S = 256; N = 1500; rng = np.random.default_rng(11); P = rng.random((N, 2)) * S; shade = 0.8 + 0.5 * rng.random(N); life = rng.random(N)
+    ang = (rng.random(N) - 0.5) * 0.7; t = k / max(1, n - 1)
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32); A = np.zeros((S, S), np.float32); C = np.zeros((S, S), np.float32)
+    w = 0.9 * (1 - 0.5 * t) + 0.35; L = 13.0   # (13, was 7: hairs a few millimetres long, not dots - face review 3)
+    for (x, y), sh, lf, an in zip(P, shade, life, ang):
+        if lf < t * 0.65: continue   # (shorter hairs end before the outer layers)
+        cx = x + 3.2 * k * np.cos(an); cy = y + 3.2 * k * np.sin(an)
+        dx = (xx - cx + S / 2) % S - S / 2; dy = (yy - cy + S / 2) % S - S / 2
+        ca, sa = np.cos(an), np.sin(an); px = dx * ca + dy * sa; py = -dx * sa + dy * ca
+        a = np.clip(1.0 - np.sqrt((px / L) ** 2 + (py / w) ** 2), 0, 1) * 2.0; a = np.minimum(a, 1.0)
+        C = np.where(a > A, sh * (0.85 + 0.3 * np.clip(px / L * 0.5 + 0.5, 0, 1)), C); A = np.maximum(A, a)
+    c = np.array([int(col[1:3], 16), int(col[3:5], 16), int(col[5:7], 16)], np.float32) / 255.0
+    rgb = np.clip(c[None, None, :] * C[..., None] * (1.3 + 0.5 * t), 0, 1)   # (the outer ends catch more light)
+    Image.fromarray(np.uint8(np.dstack([rgb, A[..., None]]) * 255), 'RGBA').save(out)
+    return out
+
+def hair_shells(person, hobj, hd, hn, name, tint, lift):
+    """Shells over a hair mesh (face review 3: 'hair is flat sheets on every head'): HAIR_SHELLS copies of the (simplified) hair pushed out from the head
+    a step further each (HAIR_SHELL_MM millimetres a step), each with a layer of hair_detail's strands - fewer the further out - so the hair has depth
+    and its surface and outline break into strands and clumps. Pushed away from the middle of the head, not along the normals: hair cards are drawn
+    from both sides and their normals may point in. Returns the new objects (skinned like the hair: copies of it)."""
+    import numpy as np
+    n = int(os.environ.get('HAIR_SHELLS', '3')); step = float(os.environ.get('HAIR_SHELL_MM', '1.6')) / 1000 * person['spec']['H'] / 1.75
+    if n <= 0 or hd is None or not os.path.basename(hd).startswith('strands_'): return []
+    eyes = [o for o, r, _ in person['parts'] if r == 'eyes']
+    if not eyes: return []
+    ep = np.array([tuple(eyes[0].matrix_world @ v.co) for v in eyes[0].data.vertices]); hc = ep.mean(0) + np.array([0, 0.07, 0.03]) * person['spec']['H'] / 1.75   # (behind and above the eyes: the middle of the skull; the body faces -y here)
+    out = []
+    for k in range(n):
+        tex = os.path.join(os.path.dirname(hd), 'strandsl_%s' % os.path.basename(hd)[len('strands_'):])
+        if not os.path.exists(tex): break
+        sh = hobj.copy(); sh.data = hobj.data.copy(); bpy.context.collection.objects.link(sh)
+        mw = sh.matrix_world; inv = mw.inverted()
+        for v in sh.data.vertices:
+            w = mw @ v.co; nn = (mw.to_3x3() @ v.normal).normalized(); d = Vector(tuple(w)) - Vector(tuple(hc))
+            if nn.dot(d) < 0: nn = -nn
+            v.co = inv @ (w + nn * step * (k + 1))
+        sh.data.materials.clear()
+        sh.data.materials.append(make_material('alpha_hairfur_%d_%s' % (k, name), tex, hn, alpha=True, rough=0.55, spec=0.3, maxpx=512, nmaxpx=512, tint=tint, lift=lift, colors=128))
+        out.append(sh)
+    return out
+
+def beard_shells(person, col, n=6, length=0.008, tile=22.0):
+    """Fur shells over the beard (face review 1, 2026-12-05: 'the beard is a flat brown decal with a hard edge'): the beard area of the simplified body copied n times,
+    each copy pushed out along the normals a step further (to `length` of the body's height, tapered to nothing at the beard's edge) and given a layer of hair
+    cross-sections - the way games draw short fur and stubble. Returns the new object (skinned like the body: a copy of it)."""
+    import bmesh, numpy as np
+    body = person['human']
+    sh = body.copy(); sh.data = body.data.copy(); bpy.context.collection.objects.link(sh)
+    if sh.data.shape_keys: sh.shape_key_clear()
+    bm = bmesh.new(); bm.from_mesh(sh.data); uvl = bm.loops.layers.uv.active; bm.normal_update()
+    H = max(v.co.z for v in bm.verts) - min(v.co.z for v in bm.verts)
+    fm = {f: float(np.mean([beard_mask(l[uvl].uv.x, 1.0 - l[uvl].uv.y) for l in f.loops])) for f in bm.faces}
+    bmesh.ops.delete(bm, geom=[f for f, m in fm.items() if m < 0.12], context='FACES')
+    vm = {}
+    for f in bm.faces:
+        for l in f.loops: vm[l.vert] = max(vm.get(l.vert, 0.0), float(beard_mask(l[uvl].uv.x, 1.0 - l[uvl].uv.y)))
+    base = list(bm.faces); bverts = list(bm.verts); nrm = {v: v.normal.copy() for v in bverts}; co = {v: v.co.copy() for v in bverts}
+    for k in range(n):
+        geom = bmesh.ops.duplicate(bm, geom=base + bverts + list({e for f in base for e in f.edges}))
+        vmap = geom['vert_map']; d = length * H / 1.75 * (k + 1) / n
+        for v0 in bverts:
+            v1 = vmap[v0]; v1.co = co[v0] + nrm[v0] * (d * (0.25 + 0.75 * vm.get(v0, 0.0)) + 0.0004 * H / 1.75)
+        thin = [f for f0, f in geom['face_map'].items() if fm.get(f0, 1.0) < 0.12 + 0.6 * k / n]   # (the outer layers only inside the beard: toward its edge the fur thins layer by layer - face review 3, a slab with a jagged edge)
+        for f in geom['face_map'].values():
+            f.material_index = k
+            for l in f.loops: l[uvl].uv = l[uvl].uv * tile
+        if thin: bmesh.ops.delete(bm, geom=thin, context='FACES')
+    bmesh.ops.delete(bm, geom=base, context='FACES')
+    sh.data.materials.clear()   # (before the mesh is written: its faces' material indices are clamped to the slots there are)
+    for k in range(n): sh.data.materials.append(make_material('alpha_beard_%d_%s' % (k, col.strip('#')), fur_texture(col, k, n), None, alpha=True, rough=0.6, spec=0.2, maxpx=256))
+    bm.to_mesh(sh.data); bm.free()
+    for m in sh.data.materials:
+        for nd in m.node_tree.nodes:
+            if nd.type == 'TEX_IMAGE': nd.extension = 'REPEAT'
+    return sh
 
 def paint_beard(src, col):
     """A full short beard and moustache painted on to a copy of a skin texture (MakeHuman's UV: the face lies on its side at the right of the map, chin to the
@@ -529,7 +701,7 @@ def paint_beard(src, col):
     area (below the nose, within the jaw, lips left alone) is blended toward the beard colour with a fine noise for texture. Returns the new file's path."""
     import numpy as np
     from PIL import Image
-    out = os.path.join(TEXDIR, 'beard_' + os.path.basename(src).rsplit('.', 1)[0] + col.strip('#') + '.png')
+    out = os.path.join(TEXDIR, 'beard2_' + os.path.basename(src).rsplit('.', 1)[0] + col.strip('#') + '.png')
     if os.path.exists(out): return out
     im = Image.open(src).convert('RGB'); W, H = im.size; a = np.asarray(im).astype(np.float32) / 255.0
     yy, xx = np.mgrid[0:H, 0:W]; u = xx / W; v = yy / H
@@ -539,11 +711,251 @@ def paint_beard(src, col):
     u0 = 0.887 + 0.013 * np.exp(-((dy - 0.058) / 0.022) ** 2) - 0.022 * ss(0.088, 0.108, dy) + (n - 0.5) * 0.005
     m = ss(u0 - 0.002, u0 + 0.010, u) * (1 - ss(0.112, 0.13, dy)) * (1 - ss(0.985, 0.998, u))
     lip = np.clip(((a[..., 0] - a[..., 1]) - 0.17) * 8, 0, 1) * (np.abs(u - 0.906) < 0.02) * (dy < 0.045)
+    hw = 0.0195 * np.sqrt(np.clip(1 - ((u - 0.9095) / 0.0175) ** 2, 0, 1))   # (lip_paint's lips, a little larger: the colour test missed the lower lip - face review 3)
+    lip = np.maximum(lip, (1 - ss(hw, hw + 0.003, dy)) * ss(0.8905, 0.8935, u) * (1 - ss(0.9265, 0.9295, u)))
     m = m * (1 - lip)
+    # (face review 3, 'a flat wash with pepper specks': the hairs as streaks down the face - noise drawn out along +u, the way the hair grows - and the skin
+    #  showing between them, the cover heaviest inside the beard and breaking up into separate hairs toward its edge)
+    st = rng.random((H, W)).astype(np.float32)
+    for _ in range(3): st = (st + np.roll(st, 1, 1) + np.roll(st, 2, 1) + np.roll(st, 3, 1) + np.roll(st, -1, 1) + np.roll(st, -2, 1) + np.roll(st, -3, 1)) / 7
+    st = np.clip((st - st.mean()) / (st.std() + 1e-6) * 0.5 + 0.5, 0, 1)
     c = np.array([int(col[1:3], 16), int(col[3:5], 16), int(col[5:7], 16)], np.float32) / 255.0
-    beard = c[None, None, :] * (0.7 + 0.6 * n[..., None])
-    k = (m * 0.92)[..., None]
+    beard = c[None, None, :] * (0.6 + 0.8 * st[..., None])
+    k = (np.clip(m * (0.55 + 0.6 * st) - (1 - m) * 0.3 * st, 0, 0.95))[..., None]
     Image.fromarray((np.clip(a * (1 - k) + beard * k, 0, 1) * 255).astype(np.uint8)).save(out)
+    return out
+
+def skin_balance(src, q_max=0.35):
+    """A light skin's colour cast taken down (face review 4: 'the elders are orange overall'): MakeHuman's old light skins are painted far more saturated than its
+    young ones - over the face, (r - b) / r 0.44 against 0.31. Their chroma is scaled so the face's mean comes to q_max; other skins come back untouched."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(src).convert('RGB'); a = np.asarray(im).astype(np.float32) / 255.0; H, W = a.shape[:2]
+    r = a[int(.42 * H):int(.6 * H), int(.8 * W):int(.88 * W)].reshape(-1, 3).mean(0); q = (r[0] - r[2]) / max(r[0], 1e-3)
+    if q <= q_max or float(r @ np.float32([0.299, 0.587, 0.114])) < 0.5: return src
+    out = os.path.join(TEXDIR, 'bal_' + os.path.basename(src).rsplit('.', 1)[0] + '.png')
+    if os.path.exists(out): return out
+    L = (a @ np.float32([0.299, 0.587, 0.114]))[..., None]; a = L + (a - L) * (q_max / q)
+    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(out)
+    print('skin balance: %s (r-b)/r %.2f -> %.2f' % (os.path.basename(src), q, q_max))
+    return out
+
+def lip_paint(src):
+    """The mouth painted into a copy of a skin texture (face review 3: 'smeared mouths, no corner shadow or lip border', 'the girl's lips swollen', 'a pale streak
+    under the girl's nose'). MakeHuman's skins give the lips a faint pink rim around the inside of the mouth, so at game size the lips read as pale swollen skin.
+    In the UV (the face on its side, chin to the right) the upper lip runs u 0.894 - 0.905, the line where the lips meet 0.905 - 0.913, the lower lip 0.913 - 0.926,
+    across v 0.497 - 0.535 (measured by rendering the UV as colour). Deepens the lips toward rose, draws the closure line darker with the corners tucked into
+    shadow, a faint light border above the upper lip, a little shade under the lower one, and takes the highlight out of the philtrum."""
+    import numpy as np
+    from PIL import Image
+    out = os.path.join(TEXDIR, 'lips2_' + os.path.basename(src).rsplit('.', 1)[0] + '.png')
+    if os.path.exists(out): return out
+    im = Image.open(src).convert('RGB'); W, H = im.size; a = np.asarray(im).astype(np.float32) / 255.0
+    yy, xx = np.mgrid[0:H, 0:W]; u = (xx + 0.5) / W; v = (yy + 0.5) / H
+    ss = lambda e0, e1, x: np.clip((x - e0) / (e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((x - e0) / (e1 - e0), 0, 1))
+    uc, vc = 0.9095, 0.516; dv = np.abs(v - vc)
+    hw = 0.0195 * np.sqrt(np.clip(1 - ((u - uc) / 0.0175) ** 2, 0, 1))   # (the lips' half width at each u: an ellipse, widest at the closure line)
+    lips = (1 - ss(hw - 0.003, hw + 0.001, dv)) * ss(0.8915, 0.8955, u) * (1 - ss(0.9245, 0.9285, u))
+    rose = np.float32([0.94, 0.82, 0.81])
+    lipc = np.clip(a * rose, 0, 1)   # (a shade deeper and rosier - at (0.86, 0.64, 0.64) and 75 % every mouth was coral lipstick, the old man's too)
+    k = (0.6 * lips)[..., None]; a = a * (1 - k) + lipc * k
+    seam = np.exp(-((u - 0.9092) / 0.0022) ** 2) * (1 - ss(0.017, 0.024, dv))
+    corner = np.exp(-(((u - 0.9095) / 0.004) ** 2 + ((dv - 0.0205) / 0.004) ** 2))   # (the corners: where the lips tuck in, the darkest point of the mouth)
+    a = a * (1 - 0.55 * np.maximum(seam, 0.8 * corner))[..., None]
+    border = np.exp(-((u - (0.8935 - 0.0016)) / 0.0011) ** 2) * (1 - ss(0.012, 0.019, dv))   # (the vermilion border: a fine light line along the top of the upper lip)
+    a = a * (1 + 0.05 * border)[..., None]
+    under = np.exp(-((u - 0.9305) / 0.0035) ** 2) * (1 - ss(0.010, 0.018, dv))   # (the shade under the lower lip)
+    a = a * (1 - 0.12 * under)[..., None]
+    phil = ss(0.874, 0.879, u) * (1 - ss(0.889, 0.8925, u)) * (1 - ss(0.006, 0.011, dv))   # (the philtrum: MakeHuman's skins have a pale highlight streak there)
+    r = max(1.0, 0.01 * W); m = np.stack([_blur3(a[..., c], r) for c in range(3)], -1)
+    ex = np.clip(a - m, 0, None); a = a - ex * (0.85 * phil)[..., None]
+    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(out)
+    return out
+
+def _srckey(src):
+    """a short file-name key for a derived texture: the source's name ends, and a hash of the whole name (the ends alone hid the 'lips_' prefix: a stale cache)"""
+    import hashlib
+    b = os.path.basename(src).rsplit('.', 1)[0]
+    return b[-16:] + '_' + hashlib.md5(b.encode()).hexdigest()[:6]
+
+def _blur3(a, r):
+    """three box passes (near enough a gaussian of sigma ~ r), edges clamped"""
+    import numpy as np
+    r = max(1, int(round(r)))
+    for _ in range(3):
+        for ax in (0, 1):
+            n = a.shape[ax]; c = np.cumsum(np.pad(a, [(r + 1, r) if i == ax else (0, 0) for i in range(a.ndim)], mode='edge'), axis=ax)
+            sl = lambda s0, e: tuple(slice(s0, e) if i == ax else slice(None) for i in range(a.ndim))
+            a = ((c[sl(2 * r + 1, 2 * r + 1 + n)] - c[sl(0, n)]) / (2 * r + 1)).astype(np.float32)
+    return a
+
+def hairline_edges(person, hobj, W, H):
+    """The hair mesh's open edges that lie on the scalp (within ~1.2 cm of the skin: the hairline, the temples, the nape - not the cards' free ends, which hang
+    away from it), drawn as lines on a WxH picture of the hair's UV map; and how many texels a centimetre of hair spans there. (None, 0) if there are none."""
+    import bmesh, numpy as np
+    from PIL import Image, ImageDraw
+    from mathutils.bvhtree import BVHTree
+    human = person['human']; mw = human.matrix_world; sc = person['spec']['H'] / 1.75
+    bvh = BVHTree.FromPolygons([tuple(mw @ v.co) for v in human.data.vertices], [tuple(p.vertices) for p in human.data.polygons])
+    dg = bpy.context.evaluated_depsgraph_get(); ev = hobj.evaluated_get(dg); me = ev.to_mesh()
+    bm = bmesh.new(); bm.from_mesh(me); ev.to_mesh_clear(); uvl = bm.loops.layers.uv.active
+    if uvl is None: bm.free(); return None, 0
+    hw = hobj.matrix_world; im = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(im); dens = []; n = 0
+    for e in bm.edges:
+        if not e.is_boundary or not e.link_loops: continue
+        a, b = (hw @ v.co for v in e.verts)
+        if any(bvh.find_nearest(tuple(p), 0.012 * sc)[0] is None for p in (a, b, (a + b) * 0.5)): continue
+        l = e.link_loops[0]; ua = l[uvl].uv; ub = l.link_loop_next[uvl].uv
+        pa = (ua.x * W, (1 - ua.y) * H); pb = (ub.x * W, (1 - ub.y) * H)
+        dr.line([pa, pb], fill=255, width=2); n += 1
+        wl = (a - b).length
+        if wl > 1e-5: dens.append(math.hypot(pa[0] - pb[0], pa[1] - pb[1]) / (wl / sc * 100))
+    bm.free()
+    if not n: return None, 0
+    return np.asarray(im, np.float32) / 255.0, float(np.median(dens))
+
+def hair_detail(src, px=1024, person=None, hobj=None):
+    """Strands for a hair texture (face plan, hair: review 'flat plastic sheets, hard cut edges'). MakeHuman's hair pictures are soft at game size; this finds the
+    way the strands run in the picture itself (its structure tensor), smears noise along that flow (line-integral convolution) into fine strands and broader
+    clumps, and lays them over the picture: +-25 % brightness, and the half-transparent fringe of each card broken into strand ends instead of one soft cut.
+    The same strand field gives a tangent-space normal map, so a raking light catches the strands. Returns (diffuse path, normal path)."""
+    import numpy as np
+    from PIL import Image, ImageFile
+    tag = os.path.basename(os.path.dirname(src)) + '_' + os.path.basename(src).rsplit('.', 1)[0] + '_%d' % px + ('_hl' if hobj is not None else '') + 'f'
+    od = os.path.join(TEXDIR, 'strands_' + tag + '.png'); on = os.path.join(TEXDIR, 'strandsn_' + tag + '.png')
+    ol = os.path.join(TEXDIR, 'strandsl_%s.png' % tag)
+    if os.path.exists(od) and os.path.exists(on) and os.path.exists(ol): return od, on
+    try: im = Image.open(src); im.load()
+    except Exception:
+        ImageFile.LOAD_TRUNCATED_IMAGES = True
+        try: im = Image.open(src); im.load()
+        finally: ImageFile.LOAD_TRUNCATED_IMAGES = False
+    im = im.convert('RGBA'); im = im.resize((px, max(8, px * im.size[1] // im.size[0])), Image.LANCZOS)
+    rgba = np.asarray(im, np.float32) / 255.0; H, W = rgba.shape[:2]; s = W / 1024.0
+    a = rgba[..., 3]; L = rgba[..., :3] @ np.float32([0.299, 0.587, 0.114])
+    Lf = L * a + (1 - a) * _blur3(L * a, 8 * s) / np.maximum(_blur3(a, 8 * s), 1e-3)   # (the clear texels filled from their neighbours: else the edge of every opaque patch
+    #  dominates the flow, and a flat patch - the cap of an updo - gets strands running round its outline in rings, 'woodgrain' (face review 3))
+    gy, gx = np.gradient(_blur3(Lf, s)); wa = np.clip((a - 0.5) * 2, 0, 1) ** 2
+    jxx = _blur3(gx * gx * wa, 6 * s); jyy = _blur3(gy * gy * wa, 6 * s); jxy = _blur3(gx * gy * wa, 6 * s)
+    th = 0.5 * np.arctan2(2 * jxy, jxx - jyy); tx = (-np.sin(th)).astype(np.float32); ty = np.cos(th).astype(np.float32)   # (the gradient runs across the strands)
+    coh = np.clip(1.5 * np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-8), 0, 1)
+    rng = np.random.default_rng(11)
+    def lic(noise, steps, h):
+        acc = noise.copy(); n = 1
+        for sgn in (1, -1):
+            x = np.tile(np.arange(W, dtype=np.float32), (H, 1)); y = np.tile(np.arange(H, dtype=np.float32)[:, None], (1, W)); px_, py_ = tx, ty
+            for _ in range(steps):
+                xi = np.clip(x.astype(np.int32), 0, W - 1); yi = np.clip(y.astype(np.int32), 0, H - 1); dx = tx[yi, xi]; dy = ty[yi, xi]
+                fl = (dx * px_ + dy * py_) < 0; dx = np.where(fl, -dx, dx); dy = np.where(fl, -dy, dy); px_, py_ = dx, dy   # (an orientation, not a direction: keep heading the same way)
+                x = x + sgn * dx * h; y = y + sgn * dy * h
+                acc += noise[np.clip(y.astype(np.int32), 0, H - 1), np.clip(x.astype(np.int32), 0, W - 1)]; n += 1
+        acc /= n; return (acc - acc.mean()) / (acc.std() + 1e-6)
+    fine = lic(rng.random((H, W), dtype=np.float32), int(14 * s) + 6, 1.0)
+    clump = lic(np.asarray(Image.fromarray(rng.random((H // 6 + 1, W // 6 + 1), dtype=np.float32)).resize((W, H), Image.BILINEAR), np.float32), int(20 * s) + 6, 2.0)
+    hgt = (0.65 * fine + 0.35 * clump) * coh
+    out = rgba.copy(); out[..., :3] = np.clip(rgba[..., :3] * np.exp(0.22 * hgt)[..., None], 0, 1)
+    out[..., 3] = np.clip(a + np.clip(1 - np.abs(a - 0.5) * 2, 0, 1) * 0.35 * np.tanh(0.9 * fine) * coh, 0, 1)
+    if person is not None and hobj is not None:
+        # the hairline: where the mesh stops on the scalp, thin the hair out over about a centimetre into strand ends, rather than one hard cut (face review 2:
+        # 'hairlines are hard cuts'; the roots painted on the scalp under it - scalp_paint - carry on where it thins)
+        lines, cm = hairline_edges(person, hobj, W, H)
+        if lines is not None and cm > 0:
+            r = max(2.0, min(40.0, 1.0 * cm)); f = _blur3(lines, r / 2.2); f = np.clip(f / max(1e-4, float(np.percentile(f[lines > 0.5], 50))), 0, 1) if (lines > 0.5).any() else f
+            st = np.clip(0.5 + 0.35 * fine, 0, 1)
+            out[..., 3] *= np.clip(1.0 - f * (1.35 - st), 0, 1)
+            print('hairline: %s - %d texels of edge, %.1f texels/cm, fade %.0f texels' % (os.path.basename(src), int((lines > 0.5).sum()), cm, r))
+    Image.fromarray((out * 255 + 0.5).astype(np.uint8), 'RGBA').save(od)
+    # the shells' layers (hair_shells): the same picture, keeping in each layer only the strands that stand above a rising threshold - the outer layers
+    # sparse, so the hair's surface breaks up into strands and clumps toward its outside instead of ending on one smooth sheet
+    r01 = np.clip(0.5 + 0.3 * (0.75 * fine + 0.25 * clump), 0, 1)
+    lay = out.copy(); lay[..., 3] = out[..., 3] * r01; lay[..., :3] = np.clip(out[..., :3] * 1.12, 0, 1)   # (one picture for every layer: each layer's material cuts it at its own height, people.js HAIR_SHELL_CUT)
+    Image.fromarray((lay * 255 + 0.5).astype(np.uint8), 'RGBA').save(ol)
+    hb = _blur3(hgt, 0.7 * s); gx = np.zeros_like(hb); gy = np.zeros_like(hb); gx[:, 1:-1] = (hb[:, 2:] - hb[:, :-2]) * 0.5; gy[1:-1] = (hb[2:] - hb[:-2]) * 0.5
+    k = float(os.environ.get('HAIR_NMK', '0.9')); n = np.dstack([-gx * k, gy * k, np.ones_like(hb)]); n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    Image.fromarray(np.uint8(np.clip(n * 127.5 + 127.5, 0, 255))).save(on)
+    return od, on
+
+def scalp_paint(person, src):
+    """The hair's roots painted on to the scalp under it (face plan, hair: 'hairline a hard cut, no soft fade into the skin'): skin within a couple of centimetres
+    of the hair mesh, on the top, sides and back of the head (not the forehead, so a fringe leaves it alone), is blended toward the colour the hair shows, densest
+    where the hair sits closest, with a fine speckle of roots at the edge. Where the cards part, scalp-coloured hair shows through instead of bare skin.
+    Returns the new file's path, or src if the person has no hair."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from mathutils.bvhtree import BVHTree
+    spec = person['spec']; hc = hair_shows(person)
+    hp = [o for o, r, _ in person['parts'] if r == 'hair']
+    if not hp or hc is None or spec.get('hair_col') is None: return src
+    out = os.path.join(TEXDIR, 'scalp_%s_%s.png' % (spec['id'], _srckey(src)))
+    if os.path.exists(out): return out
+    H = spec['H']; sc = H / 1.75
+    dg = bpy.context.evaluated_depsgraph_get(); vs = []; ps = []
+    for o in hp:
+        ev = o.evaluated_get(dg); me = ev.to_mesh(); b = len(vs)
+        vs += [tuple(o.matrix_world @ v.co) for v in me.vertices]; ps += [tuple(b + i for i in p.vertices) for p in me.polygons]; ev.to_mesh_clear()
+    bvh = BVHTree.FromPolygons(vs, ps)
+    human = person['human']; me = human.data; getattr(me, 'calc_loop_triangles', lambda: None)(); mw = human.matrix_world
+    co = np.array([tuple(mw @ v.co) for v in me.vertices], np.float32)
+    eyes = [o for o, r, _ in person['parts'] if r == 'eyes'][0]; ep = np.array([tuple(eyes.matrix_world @ v.co) for v in eyes.data.vertices]); ec = ep.mean(0)
+    # (the body faces -y here, +z up: the forehead's hairline sits ~5 cm above the brows; behind the face's front plane the hair comes down to the ears and nape)
+    up = np.clip((co[:, 2] - (ec[2] + 0.045 * sc)) / (0.02 * sc), 0, 1)
+    back = np.clip((co[:, 1] - (ec[1] + 0.065 * sc)) / (0.02 * sc), 0, 1) * np.clip((co[:, 2] - (ec[2] - 0.075 * sc)) / (0.02 * sc), 0, 1)
+    region = np.maximum(up, back); w = np.zeros(len(co), np.float32)
+    lim = 0.022 * sc
+    for i in np.nonzero(region > 0)[0]:
+        hit = bvh.find_nearest(tuple(co[i]), lim)
+        if hit[0] is not None: w[i] = region[i] * (1 - np.clip((hit[3] - 0.004 * sc) / (lim - 0.004 * sc), 0, 1)) ** 1.5
+    if w.max() <= 0: return src
+    im = Image.open(src).convert('RGB'); Wd, Hd = im.size; mk = Image.new('F', (Wd, Hd), 0.0); dr = ImageDraw.Draw(mk)
+    uvd = me.uv_layers.active.data
+    for t in me.loop_triangles:
+        ww = float(w[list(t.vertices)].mean())
+        if ww <= 0.01: continue
+        dr.polygon([(uvd[l].uv[0] * Wd, (1 - uvd[l].uv[1]) * Hd) for l in t.loops], fill=ww)
+    m = _blur3(np.asarray(mk, np.float32), 3 * Wd / 2048)
+    rng = np.random.default_rng(5); n = rng.random((Hd, Wd)).astype(np.float32)
+    roots = np.clip((m * 1.6 - n * 0.9), 0, 1)   # (at the edge, where m is small, only some texels get a root: a speckled hairline, not a soft smudge)
+    k = np.clip(np.maximum(m * 0.8, roots) * 0.85, 0, 0.85)[..., None]
+    a = np.asarray(im, np.float32) / 255.0; c = np.float32(hc)[None, None, :] * (0.55 + 0.3 * n[..., None])   # (roots a shade darker than the lit hair: in its shadow)
+    Image.fromarray((np.clip(a * (1 - k) + c * k, 0, 1) * 255 + 0.5).astype(np.uint8)).save(out)
+    print('scalp: %s - %d head vertices under the hair' % (spec['id'], int((w > 0.05).sum())))
+    return out
+
+def skin_ao(person, src, px=1024):
+    """Short-range ambient occlusion baked from the body's own shape (Cycles, the AO node's 'only local': other people in the scene cast none) and laid into a copy
+    of the skin texture: the contact shadow in the corners of the mouth, the nostrils, the folds of the ears, the eye sockets and the crease of the lids - the baked
+    occlusion every game head carries (face review 2: 'corners with no tuck shadow', 'nostrils with no depth', 'ears simple shells'). Returns the new path."""
+    import numpy as np
+    from PIL import Image
+    spec = person['spec']; human = person['human']; sc = spec['H'] / 1.75
+    out = os.path.join(TEXDIR, 'ao2_%s_%s.png' % (spec['id'], _srckey(src)))
+    if os.path.exists(out): return out
+    scn = bpy.context.scene; eng = scn.render.engine; scn.render.engine = 'CYCLES'; scn.cycles.samples = 4
+    try: scn.cycles.device = 'CPU'
+    except Exception: pass
+    img = bpy.data.images.new('ao_' + spec['id'], px, px, float_buffer=True)
+    m = bpy.data.materials.new('ao_bake'); m.use_nodes = True; nt = m.node_tree
+    for nd in list(nt.nodes): nt.nodes.remove(nd)
+    ao = nt.nodes.new('ShaderNodeAmbientOcclusion'); ao.only_local = True; ao.samples = 24; ao.inputs['Distance'].default_value = 0.025 * sc
+    em = nt.nodes.new('ShaderNodeEmission'); outn = nt.nodes.new('ShaderNodeOutputMaterial'); tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = img; nt.nodes.active = tx
+    nt.links.new(ao.outputs['AO'], em.inputs['Color']); nt.links.new(em.outputs['Emission'], outn.inputs['Surface'])
+    human.data.materials.clear(); human.data.materials.append(m)
+    hidden = [o for o in scn.objects if o is not human and not o.hide_render]
+    for o in hidden: o.hide_render = True
+    select_only([human]); bpy.context.view_layer.objects.active = human
+    try:
+        bpy.ops.object.bake(type='EMIT', margin=8, use_clear=True)
+    finally:
+        for o in hidden: o.hide_render = False
+        scn.render.engine = eng; human.data.materials.clear(); bpy.data.materials.remove(m)
+    a = np.array(img.pixels[:], np.float32).reshape(px, px, 4)[::-1, :, 0]; bpy.data.images.remove(img)
+    a = np.clip(_blur3(a, 0.6), 0, 1) ** 2.5   # (a little soft: 4 samples of 24 rays is noisy; ^2.5: within 2.5 cm the occlusion is shallow, ~0.9 in the mouth corners - steepened, or only the nostrils showed)
+    im = Image.open(src).convert('RGB'); W, H = im.size
+    occ = np.asarray(Image.fromarray(a).resize((W, H), Image.BILINEAR), np.float32)
+    k = float(os.environ.get('SKIN_AO', '0.65'))
+    t = np.asarray(im, np.float32) / 255.0 * (1 - k * (1 - occ))[..., None]
+    Image.fromarray((np.clip(t, 0, 1) * 255 + 0.5).astype(np.uint8)).save(out)
+    print('ao: %s - mean %.3f, min %.3f' % (spec['id'], float(a.mean()), float(a.min())))
     return out
 
 def hue_shift(src, deg, sat=1.0):
@@ -592,13 +1004,58 @@ def hair_shows(person):
     out = [base[k] * t[k] for k in range(3)]
     return tuple((v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055) for v in out)
 
+# Photographs of faces to wear (tools/face_project.py): a folder per person id, holding face.json and the photos it names. Outside the repo - a face may be a real
+# person's, or a generator's output the user has not chosen to publish. Leave it empty and every person keeps their MakeHuman face.
+FACES = os.environ.get('PEOPLE_FACES') or os.path.join(SCRATCH, 'faces')
+
+def face_texture(person, skin_tex):
+    """The skin texture with the photographed face projected on to it (tools/face_project.py), or (skin_tex, None) when there is no face folder for this person.
+    Returns (path, px): px is the texture size face.json asks for, if any (the face takes more texels than the default skin, e.g. 2048)."""
+    folder = os.path.join(FACES, person['spec']['id'])
+    if not os.path.exists(os.path.join(folder, 'face.json')): return skin_tex, None
+    import numpy as np
+    from PIL import Image
+    import face_project as FP
+    views, opt = FP.load_views(folder)
+    human = person['human']; me = human.data; getattr(me, 'calc_loop_triangles', lambda: None)(); mw = human.matrix_world; nw = mw.to_3x3().inverted().transposed()
+    hg = human.vertex_groups.get('head')
+    if hg is None: raise RuntimeError('face: %s has no head vertex group' % person['spec']['id'])
+    co = np.array([tuple(mw @ v.co) for v in me.vertices]); no = np.array([tuple((nw @ v.normal).normalized()) for v in me.vertices])
+    hw = np.array([sum(g.weight for g in v.groups if g.group == hg.index) for v in me.vertices])
+    uvd = me.uv_layers.active.data; tri_v = np.array([tuple(t.vertices) for t in me.loop_triangles]); tri_uv = np.array([[tuple(uvd[l].uv) for l in t.loops] for t in me.loop_triangles])
+    eyes = [o for o, r, _ in person['parts'] if r == 'eyes'][0]; ep = np.array([tuple(eyes.matrix_world @ v.co) for v in eyes.data.vertices])
+    eye2 = [ep[ep[:, 0] < 0].mean(0), ep[ep[:, 0] >= 0].mean(0)]
+    px = int(opt.get('px', 0)) or None
+    im = Image.open(skin_tex).convert('RGB'); work = max(1024, px or 1024) * 2   # (worked at twice the size it ships at, then make_material scales it down)
+    if max(im.size) > work: im = im.resize((work, work * im.size[1] // im.size[0]), Image.LANCZOS)
+    tex = np.asarray(im, np.float32) / 255.0
+    # (at this point in the build the body faces -y, +z up: replace_eyes maps the eyes from the front, -y)
+    out, alpha = FP.blend_face(tex, co[tri_v], no[tri_v], tri_uv, hw[tri_v], eye2, views, fwd=(0, -1, 0), up=(0, 0, 1), mask=opt.get('mask'), spread=float(opt.get('spread', 0.6)),
+                               log=lambda m: print('face: %s - %s' % (person['spec']['id'], m)))
+    os.makedirs(TEXDIR, exist_ok=True); path = os.path.join(TEXDIR, 'face_%s.png' % person['spec']['id'])
+    Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(path)
+    print('face: %s - %d texels from the photos -> %s' % (person['spec']['id'], int((alpha > 0.05).sum()), path))
+    return path, px
+
 def assign_materials(person, maxpx=1024):
     spec = person['spec']; human = person['human']
     sk = spec['skin']; mh = parse_mhmat(P('skins', sk, sk + '.mhmat'))
     human.data.materials.clear()
     skin_tex = os.path.join(mh['_dir'], mh['diffuseTexture'])
+    skin_tex = skin_balance(skin_tex)
+    plain = skin_tex; skin_tex, face_px = face_texture(person, skin_tex)   # (before the beard: the beard is painted over the face)
+    face = '_face_' + spec['id'] if skin_tex != plain else ''   # (a texture of its own: a material of its own)
     if spec.get('beard'): skin_tex = paint_beard(skin_tex, spec['beard'])
-    human.data.materials.append(make_material('skin_' + sk + ('_beard' if spec.get('beard') else ''), skin_tex, None, rough=0.55, spec=0.35, maxpx=maxpx * 2))
+    if not LOD: skin_tex = lip_paint(skin_tex)   # (the mouth: the full model only - from afar it does not show)
+    relief = skin_tex   # (the normal map from the skin before the roots: shared between people who share a skin)
+    sc_tex = skin_tex if LOD else scalp_paint(person, skin_tex)   # (the full model: its own skin texture with the hair's roots on the scalp)
+    if sc_tex != skin_tex: skin_tex = sc_tex; face = face + '_scalp_' + spec['id']
+    if not LOD and float(os.environ.get('SKIN_AO', '0.65')) > 0:
+        skin_tex = skin_ao(person, skin_tex)
+        if '_scalp_' not in face: face = face + '_ao_' + spec['id']
+    skin_px = face_px if face_px and not LOD else maxpx * 2   # (the simplified model is only seen from afar: its usual size)
+    nrm = None if LOD else skin_normal(relief)   # (the simplified model is seen from 6 m and more: no relief to see)
+    human.data.materials.append(make_material('skin_' + sk + ('_beard' if spec.get('beard') else '') + face, skin_tex, nrm, rough=0.55, spec=0.35, maxpx=skin_px, nmaxpx=skin_px))
     for o, role, mpath in person['parts']:
         mh = parse_mhmat(mpath); tex = mh.get('diffuseTexture'); nor = mh.get('normalmapTexture')
         o.data.materials.clear()
@@ -611,11 +1068,19 @@ def assign_materials(person, maxpx=1024):
             # blue-grey under grey: take the colour the hair renders, the mean of its texture times the tint, as the grey-hair lift draws it)
             hc = hair_shows(person) if role == 'brows' else None
             light = hc is not None   # (any hair: dark hair gives dark brows of its own hue, not the texture's flat black - review 21's auburn girl had black brows)
+            if light:   # (face review 3: a blonde's brows at the hair's own colour were 'a yellow smear', a grey-haired woman's 'a white band': brows grow darker and
+                        #  duller than the hair on the head - 70 % of its brightness, a third of its colour washed out, for light hair only)
+                l_ = 0.299 * hc[0] + 0.587 * hc[1] + 0.114 * hc[2]
+                if l_ > 0.4: hc = tuple(0.7 * (l_ + 0.67 * (c - l_)) for c in hc)
             bt = tuple(min(1.0, lin(c * 1.0) / lin(0.8)) for c in hc) if light else None   # (at the hair colour itself: a shade darker, the thin strips in the shade of the brow ridge read black - review 22)
-            o.data.materials.append(make_material('alpha_' + role + '_' + os.path.basename(tex) + (spec['hair_col'] if light else ''), os.path.join(mh['_dir'], tex), None, alpha=True, rough=0.8, spec=0.0, maxpx=256, tint=bt, lift=light))
+            btex = os.path.join(mh['_dir'], tex)
+            if role == 'brows' and not LOD: btex = hair_detail(btex, px=512)[0]   # (face review 4, 'brows are painted decals': strands drawn along the brow's own flow, its edge broken into hairs)
+            o.data.materials.append(make_material('alpha_' + role + '_' + os.path.basename(tex) + ('_s' if role == 'brows' and not LOD else '') + (spec['hair_col'] if light else ''), btex, None, alpha=True, rough=0.8, spec=0.0, maxpx=256 if LOD else 512, tint=bt, lift=light))   # (brows, lashes: 512 on the full model - at 256 the brows were painted bars, face review 1)
         elif role == 'hair':
-            o.data.materials.append(make_material('alpha_hair_' + os.path.basename(tex) + spec['hair_col'] + ('_lift' if hair_lifted(spec) else ''), os.path.join(mh['_dir'], tex), None, alpha=True, rough=0.55, spec=0.3, maxpx=512,
-                                                  tint=tuple(lin(c) for c in hex_rgb(spec['hair_col'])), lift=hair_lifted(spec)))
+            hd, hn = (os.path.join(mh['_dir'], tex), None) if LOD else hair_detail(os.path.join(mh['_dir'], tex), person=person, hobj=o)
+            person.setdefault('hair_fur', []).append((o, hd, hn, os.path.basename(tex) + spec['hair_col'] + ('_lift' if hair_lifted(spec) else ''), tuple(lin(c) for c in hex_rgb(spec['hair_col'])), hair_lifted(spec)))   # (strands and their relief: the full model only)
+            o.data.materials.append(make_material('alpha_hair_' + os.path.basename(tex) + spec['hair_col'] + ('_lift' if hair_lifted(spec) else ''), hd, hn, alpha=True, rough=0.55, spec=0.3, maxpx=512 if LOD else 1024,
+                                                  nmaxpx=1024, tint=tuple(lin(c) for c in hex_rgb(spec['hair_col'])), lift=hair_lifted(spec), colors=48 if LOD else 0))
         else:
             if spec.get('net') and spec['net'] in o.name.lower():   # a string vest: the garment's own shape, our net for its texture (alpha-tested)
                 o.data.materials.append(make_material('alpha_stringvest', net_texture(), None, alpha=True, rough=0.85, spec=0.05, maxpx=1024)); continue
@@ -895,17 +1360,19 @@ def build_skirt(person, kd):
     bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap')
     vr = [[bm.verts.new(p) for p in rg] for rg in rings]
     tm = 0.96
+    # u by arc length round each ring, scaled so a ring spans what the polar angle gave (2 pi x 0.17): the polar angle hardly moves across the steep back
+    # face of a pleat, and the sett was squeezed into streaks there - 'the tartan blurs into a semi-transparent wash', 'smeared' (blind review r184)
+    U = 2 * math.pi * 0.17 / tm; uu = []
+    for rg in rings:
+        cs = [0.0]
+        for i in range(n): cs.append(cs[-1] + (rg[(i + 1) % n] - rg[i]).length)
+        uu.append([c / cs[-1] * U for c in cs[:n]])
     for r in range(len(vr) - 1):
         for i in range(n):
             j = (i + 1) % n
             f = bm.faces.new((vr[r][i], vr[r][j], vr[r + 1][j], vr[r + 1][i]))
-            for l in f.loops:
-                th = math.atan2(l.vert.co.y, l.vert.co.x)
-                # unwrap across the seam relative to this face's first vertex
-                th0 = math.atan2(f.verts[0].co.y, f.verts[0].co.x)
-                while th - th0 > math.pi: th -= 2 * math.pi
-                while th - th0 < -math.pi: th += 2 * math.pi
-                l[uvl].uv = (th * 0.17 / tm, l.vert.co.z / tm)
+            for l, (rr, c) in zip(f.loops, ((r, i), (r, j), (r + 1, j), (r + 1, i))):
+                l[uvl].uv = (U if (c == 0 and i == n - 1) else uu[rr][c], l.vert.co.z / tm)   # (the seam face's far edge at U, not back at 0)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     mat = tartan_material(kd['tart']) if 'tart' in kd else solid_material('skirt_' + kd.get('col', '#303030'), hex_rgb(kd.get('col', '#303030')))
     new_part(person, 'kilt', bm, mat, kilt_weights(zt, zh, prm['wmax'], person['sl']))
@@ -1031,7 +1498,7 @@ def paint_lycra(person, kind, colr, loose=None):
     human = person['human']; bn = person['rig'].data.bones; k = person['spec']['H'] / 1.75
     hip = bn['thigh_l'].head_local.z; knee = bn['calf_l'].head_local.z
     z_hi = bn['pelvis'].head_local.z + 0.11 * k
-    z_lo = bn['foot_l'].head_local.z + 0.035 * k if kind == 'leggings' else hip - (loose[0] if loose else 0.42) * (hip - knee)
+    z_lo = bn['foot_l'].head_local.z + 0.035 * k if kind == 'leggings' else hip - (min(loose[0], 0.76) if loose else 0.42) * (hip - knee)   # loose hems capped at 0.76: longer, a bent knee came through them as a jagged edge (r191)
     # cut the skin along the two edges first, so they are straight rather than the stair-step of whole faces (the new vertices' weights and UVs interpolate)
     import bmesh
     bm = bmesh.new(); bm.from_mesh(human.data)
@@ -1067,6 +1534,14 @@ def loose_layer(human, slot, z_lo, z_hi, off, keep):
         for v in f.verts: nrm[v] = v.normal.copy()
     r = bmesh.ops.duplicate(bm, geom=faces)
     vmap = r['vert_map']; new = []
+    # the shell rides on the thighs alone: the hem's share of the calf bones dragged it into jagged flaps over a bent knee (a seated wearer's shorts read as
+    # "torn sheets of polygons", blind reviews r190, both). The painted lining under it still bends with the knee, and a stiff hem is what cloth does there
+    dl = bm.verts.layers.deform.verify(); gi = {vg.name: vg.index for vg in human.vertex_groups}
+    remap = {gi[c]: gi[t] for c, t in (('calf_l', 'thigh_l'), ('calf_r', 'thigh_r'), ('calf_twist_01_l', 'thigh_l'), ('calf_twist_01_r', 'thigh_r')) if c in gi and t in gi}
+    for v in nrm:
+        dv = vmap[v][dl]
+        for c, t in remap.items():
+            if c in dv: w = dv[c]; del dv[c]; dv[t] = dv.get(t, 0.0) + w
     for v, n in nrm.items():
         nv = vmap[v]; t = min(1.0, max(0.0, (z_hi - v.co.z) / 0.05)); t = t * t * (3 - 2 * t)
         n2 = Vector((n.x, n.y, 0.0)); n2 = n2.normalized() if n2.length > 0.2 else n
@@ -1515,18 +1990,19 @@ def add_garments(person):
 # ------------------------------------------------------------------ decimation budget + join
 def tri_count(o): return sum(max(1, len(p.vertices) - 2) for p in o.data.polygons)
 
-def decimate(o, ratio, weight_group=None, uv=False):
+def decimate(o, ratio, weight_group=None, uv=False, cards=False):
+    # cards: hair and brows in the far model - collapsed the way the full model is (no welding pre-pass, UV seams kept), or neighbouring cards merge into gaps and spikes
     if ratio >= 0.97: return
     select_only([o])
     am = [m for m in o.modifiers if m.type == 'ARMATURE']; rig = am[0].object if am else None
     for m in am: o.modifiers.remove(m)
-    if LOD:
+    if LOD and not cards:
         import bmesh
         bm = bmesh.new(); bm.from_mesh(o.data)
         bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.0006)
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
         bm.to_mesh(o.data); bm.free()
-    dm = o.modifiers.new('dec', 'DECIMATE'); dm.decimate_type = 'COLLAPSE'; dm.ratio = max(0.02, ratio); dm.use_collapse_triangulate = True; dm.delimit = ({'MATERIAL'} if 'worksuit' in o.name.lower() else set()) if LOD and not uv else ({'UV', 'MATERIAL'} if 'worksuit' in o.name.lower() else {'UV'})   # (the vest: its bands are a second material, cut on straight lines - review 9 saw them castellated)   # (uv: review 7 - a long coat collapsed across its UV seams drew white wedges of the wrong part of its picture)
+    dm = o.modifiers.new('dec', 'DECIMATE'); dm.decimate_type = 'COLLAPSE'; dm.ratio = max(0.02, ratio); dm.use_collapse_triangulate = True; dm.delimit = ({'MATERIAL'} if 'worksuit' in o.name.lower() else set()) if LOD and not uv and not cards else ({'UV', 'MATERIAL'} if 'worksuit' in o.name.lower() else {'UV'})   # (the vest: its bands are a second material, cut on straight lines - review 9 saw them castellated)   # (uv: review 7 - a long coat collapsed across its UV seams drew white wedges of the wrong part of its picture)
     if weight_group: dm.vertex_group = weight_group; dm.vertex_group_factor = float(os.environ.get('DECF', '2.0')); dm.invert_vertex_group = False
     bpy.ops.object.modifier_apply(modifier='dec')
     if LOD and o.type == 'MESH' and not o.get('_body') and 'eyes_new' not in o.name:
@@ -1576,6 +2052,24 @@ def budget_and_join(person, total):
             if not _shoe(o): tgt[id(o)] = max(tgt[id(o)], min(cnt[id(o)], person['spec']['lod_cloth']))
     for o in cl:   # the hi-vis vest's straight cuts need faces to stay straight (review 9: torn edges and holes after the collapse)
         if 'worksuit' in o.name.lower() and person['spec'].get('vest'): tgt[id(o)] = max(tgt[id(o)], min(cnt[id(o)], 3200)) if LOD else cnt[id(o)]   # (the full model keeps the staff suit whole: collapsed, the painted vest's straight edges turned to saw-teeth and the sleeves to shards - review 9; ~9.3k triangles on two people)
+    if LOD:   # hair and brows are cards: collapsed to the far budget they merge into big triangles (Blender 5.2: smeared brows, a bald crown), so they keep the full model's budget
+        ffix = {'eyes': 600, 'brows': 192, 'lashes': 260}
+        lfull = 8000 - sum(min(ffix[r], cnt[id(o)]) for o, r in parts if r in ffix) - sum(cnt[id(o)] for o, r in parts if r == 'kilt')
+        for o, r in parts:
+            if r == 'hair': tgt[id(o)] = lfull * share['hair']
+            elif r == 'brows': tgt[id(o)] = ffix['brows']
+    if not LOD:   # the head: some 900 triangles left the jaw, nose and cheekbones faceted in close-up (2026-12), so the full model's skin gets HEADX more
+        # triangles and the head and upper neck a keepW weight a shade under 1 (0 = kept: see paint_lycra; anything much under 1 outweighs the collapse's own error and takes the hands' triangles too) - the collapse spends them there, not on legs under trousers
+        hb = person['rig'].data.bones.get('head'); z0 = (person['rig'].matrix_world @ hb.head_local).z if hb else None
+        for o, r in parts:
+            if r != 'body' or z0 is None: continue
+            tgt[id(o)] += float(os.environ.get('HEADX', '6000'))
+            hw = float(os.environ.get('HEADW', '0.9995')); mw = o.matrix_world
+            vg = o.vertex_groups.get('keepW') or o.vertex_groups.new(name='keepW'); gi = vg.index
+            for v in o.data.vertices:
+                old = next((g.weight for g in v.groups if g.group == gi), 1.0)
+                t = min(1.0, max(0.0, ((mw @ v.co).z - (z0 - 0.06)) / 0.04))   # 0 below the neck's middle, 1 from 2 cm under the skull's base up
+                vg.add([v.index], min(old, 1.0 + (hw - 1.0) * t * t * (3 - 2 * t)), 'REPLACE')
     if os.environ.get('BUDGET_LOG'): print('AREA', person['spec']['id'], [(o.name, round(_area(o), 3)) for o in cl])
     keep = []
     for o, r in parts:
@@ -1583,10 +2077,14 @@ def budget_and_join(person, total):
             bpy.data.objects.remove(o); continue
         wg = 'keepW' if 'keepW' in o.vertex_groups else None   # paint_lycra: a hem the decimation must keep straight
         if os.environ.get('BUDGET_LOG'): print('BUDGET', person['spec']['id'] if 'spec' in person else '?', r, o.name, cnt[id(o)], '->', int(tgt[id(o)]))
-        decimate(o, tgt[id(o)] / max(1, cnt[id(o)]), wg, uv=bool(LOD and r in ('cloth', 'shoe') and person['spec'].get('lod_uv')))
+        decimate(o, tgt[id(o)] / max(1, cnt[id(o)]), wg, uv=bool(LOD and r in ('cloth', 'shoe') and person['spec'].get('lod_uv')), cards=bool(LOD and r in ('hair', 'brows')))
         if wg:
             o.vertex_groups.remove(o.vertex_groups[wg])
         keep.append(o)
+    if not LOD and person.get('spec', {}).get('beard'): keep.append(beard_shells(person, person['spec']['beard']))
+    if not LOD:
+        for o, hd, hn, nm, tint, lift in person.get('hair_fur', []):
+            if any(o is q for q in keep): keep += hair_shells(person, o, hd, hn, nm, tint, lift)
     # shoes get a floor so they do not turn into blobs
     select_only(keep); bpy.context.view_layer.objects.active = person['human']
     for o in keep: o.select_set(True)

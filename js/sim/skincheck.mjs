@@ -9,6 +9,9 @@
 //     - the skin and that garment triangle share bones (a forearm swinging past a shirt's side is bare skin, not "under" the shirt),
 //     - and nothing else (a jacket over the shirt, the other side of a crease) covers it along the garment's normal.
 import { readFileSync } from 'node:fs';
+import { MeshoptDecoder } from '../../vendor/three/examples/jsm/libs/meshopt_decoder.module.js';
+
+await MeshoptDecoder.ready;
 
 export const REACH = 0.035, CLEAR = 0.001, HEM = 0.015, OVERLAP = 0.35, COVER = 0.08;
 const CLOTH = /^(cloth_|hose_|belt|sporran)/i, FOOTWEAR = /^cloth_(boots|shoes|sneaker)/i, SKIN = /^skin_/;
@@ -23,7 +26,21 @@ export function readGlb(path) {
     const n = d.readUInt32LE(off), t = d.readUInt32LE(off + 4), chunk = d.subarray(off + 8, off + 8 + n); off += 8 + n;
     if (t === 0x4E4F534A) json = JSON.parse(chunk.toString('utf8')); else if (t === 0x004E4942) bin = chunk;
   }
-  return { json, bin, dv: new DataView(bin.buffer, bin.byteOffset, bin.byteLength) };
+  bin = plain(json, bin); return { json, bin, dv: new DataView(bin.buffer, bin.byteOffset, bin.byteLength) };
+}
+
+/** a file tools/people_pack.mjs has packed, with its shapes laid out plainly again (json's buffer views are put right; the pictures are left as they are) */
+function plain(json, bin) {
+  const EXT = 'EXT_meshopt_compression'; if (!(json.extensionsUsed || []).includes(EXT)) return bin;
+  const parts = []; let size = 0;
+  for (const v of json.bufferViews) {
+    const x = v.extensions && v.extensions[EXT]; let d;
+    if (x) { d = new Uint8Array(x.count * x.byteStride); MeshoptDecoder.decodeGltfBuffer(d, x.count, x.byteStride, bin.subarray(x.byteOffset || 0, (x.byteOffset || 0) + x.byteLength), x.mode, x.filter); delete v.extensions; } else d = bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength);
+    parts.push([size, d]); v.buffer = 0; v.byteOffset = size; v.byteLength = d.length; size += Math.ceil(d.length / 4) * 4;
+  }
+  const out = Buffer.alloc(size); for (const [o, d] of parts) out.set(d, o);
+  json.buffers = [{ byteLength: size }]; for (const k of ['extensionsUsed', 'extensionsRequired']) if (json[k]) { json[k] = json[k].filter((e) => e !== EXT); if (!json[k].length) delete json[k]; }
+  return out;
 }
 
 export function accessor(g, i) {

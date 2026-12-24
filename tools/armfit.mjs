@@ -1,6 +1,6 @@
 // Solves the arm turn-out table (js/sim/armfit.js): how far each character's upper arms must be turned outwards, per clip, so that the forearms and hands hang
 // outside the hips, skirts, kilts and coats instead of inside them. See bodyfit.js (armProbe / armClip) for the measuring stick and for what the bake does.
-//   node tools/armfit.mjs [--write] [--chars a,b] [--base URL] [--cap 16.5] [--bag-cap 21] [--drop-cm 4]
+//   node tools/armfit.mjs [--write] [--chars a,b: only these people's rows] [--view: from people_view.html, faster to start] [--base URL] [--cap 16.5] [--bag-cap 21] [--drop-cm 4]
 // Without --write it only prints the table; with --write it rewrites js/sim/armfit.js (always solved from the SHARED originals, so it is safe to re-run).
 // Needs Playwright (require('playwright')). Serves the repo root with python3 -m http.server unless --base is given.
 //
@@ -28,17 +28,22 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 try {
   const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
   page.on('pageerror', (e) => console.log('pageerror', e.message));
-  await page.goto(`${BASE}/glasgow-subway/tools/test_sim.html?pr=1&aa=0&mode=explore&q=high&line=outer&station=ibrox`);
-  await page.waitForFunction(() => window.__sim, null, { timeout: 300000 });
-  await page.waitForFunction(() => __sim.mode(), null, { timeout: 300000 });
-  await page.evaluate(() => __sim.sim.peopleFull);   // the crowd is built from people_lod.glb; the full people.glb is attached after the first frame
-  let ids = await page.evaluate(() => __sim.sim.crowd.chars.map((c) => c.id));
+  if (process.argv.includes('--view')) {   // the same crowd in tools/people_view.html, without the game round it: ready in a quarter of the time
+    await page.goto(`${BASE}/glasgow-subway/tools/people_view.html?tint=0&luggage=0&lodfirst=1`); await page.waitForFunction(() => window.__ready, null, { timeout: 300000 }); await page.evaluate(() => { window.__crowdFit = window.__crowd; });
+  } else {
+    await page.goto(`${BASE}/glasgow-subway/tools/test_sim.html?pr=1&aa=0&mode=explore&q=high&line=outer&station=ibrox`);
+    await page.waitForFunction(() => window.__sim, null, { timeout: 300000 });
+    await page.waitForFunction(() => __sim.mode(), null, { timeout: 300000 });
+    await page.evaluate(() => __sim.sim.peopleFull);   // the crowd is built from people_lod.glb; the full people.glb is attached after the first frame
+    await page.evaluate(() => { window.__crowdFit = __sim.sim.crowd; });
+  }
+  let ids = await page.evaluate(() => __crowdFit.chars.map((c) => c.id));
   const only = arg('--chars', null); if (only) ids = ids.filter((i) => only.split(',').includes(i));
   const out = {};
   for (const id of ids) {
     const t0 = Date.now();
     out[id] = await page.evaluate(({ id, P }) => {
-      const crowd = __sim.sim.crowd, kit = crowd.armKit(), ch = crowd.chars.find((c) => c.id === id), rows = {}, deg = Math.PI / 180;
+      const crowd = __crowdFit, kit = crowd.armKit(), ch = crowd.chars.find((c) => c.id === id), rows = {}, deg = Math.PI / 180;
       const probes = [kit.probe(ch, false), kit.probe(ch, true)];
       for (const [cat, list] of Object.entries(ch.pools0)) {
         if (P.SKIP.includes(cat)) continue;
@@ -87,7 +92,12 @@ try {
     `export const ARM_DROP = {\n${drops}};\n`;
   console.log(`\n${n} clip entries; clips played: median residual burial ${residual[Math.floor(residual.length / 2)].toFixed(1)} cm, worst ${residual[residual.length - 1].toFixed(1)} cm; dropped:\n${drops || '  (none)\n'}`);
   if (process.argv.includes('--write')) {
-    if (only) console.log('--chars given: not writing a partial table');
-    else { fs.writeFileSync(path.join(root, 'glasgow-subway/js/sim/armfit.js'), src); console.log('wrote glasgow-subway/js/sim/armfit.js'); }
+    const file = path.join(root, 'glasgow-subway/js/sim/armfit.js'); let txt = src;
+    if (only) {   // --chars: those people's rows are put in, everybody else's stay as they are
+      const rowsOf = (t, name) => new Map([...t.slice(t.indexOf(`export const ${name} = {`)).split('\n};')[0].matchAll(/^  (\w+): .*$/gm)].map((m) => [m[1], m[0]]));
+      const old = fs.readFileSync(file, 'utf8'), put = (name) => { const a = rowsOf(old, name); for (const id of Object.keys(out)) a.delete(id); for (const [k, v] of rowsOf(src, name)) a.set(k, v); return [...a.keys()].sort().map((k) => a.get(k) + '\n').join(''); };
+      txt = src.replace(`{\n${table}}`, () => `{\n${put('ARM_OUT')}}`).replace(`ARM_DROP = {\n${drops}}`, () => `ARM_DROP = {\n${put('ARM_DROP')}}`);
+    }
+    fs.writeFileSync(file, txt); console.log('wrote glasgow-subway/js/sim/armfit.js');
   } else console.log('(dry run: add --write to rewrite js/sim/armfit.js)');
 } finally { await browser.close(); if (server) server.kill(); }

@@ -24,6 +24,81 @@ const pole = (kind, side, r, u, f) => (kind === 'call'
   ? G.add(G.add(G.mul(u, -0.7), G.mul(f, 0.45)), G.mul(r, 0.3 * side))
   : G.add(G.add(G.mul(u, -1), G.mul(r, 0.35 * side)), G.mul(f, -0.25)));
 
+/** The piper's arms: the right hand on the top of the chanter, the left arm round the bag with the hand on its front. The pipes are rigid on the chest (spine_03), so the wrists are placed in that
+ *  bone's frame, from where the pipes were built in the rest pose (tools/assets_people_mpfb.py, build_pipes; metres, x = the person's right, y up, z back, soles at 0). The clips swing both arms free,
+ *  and the pipes hung on the shoulder held by nothing (blind reviews r265, r266). ok is false on a skeleton without the bones. */
+const PIPES = { r: { O: [0.075, 0.875, -0.225], Y: [-0.93, 0.05, -0.12], Z: [-0.12, -0.1, 1] }, l: { O: [-0.235, 0.955, -0.165], Y: [0.86, 0.12, -0.32], Z: [0.3, 0.05, 1] } };
+/* the blowpipe was built to stop at the collar and the chanter ran down inside the kilt ("the blowpipe ends in mid-chest, nowhere near his mouth", "his hands hold no chanter" - blind reviews r137): both are
+ *  drawn here instead, in the frame of the rest pose. The blowpipe follows the mouth as the head turns; the chanter hangs from its stock, out in front, under the hands */
+const BLOW = { stock: [-0.036, 1.098, -0.142], mouth: [-0.004, 1.326, -0.139], box: [[-0.08, 1.09, -0.19], [0, 1.21, -0.12]] };
+const CHANT = { top: [-0.060, 0.850, -0.150], foot: [-0.012, 0.585, -0.285], boxes: [[[-0.09, 0.54, -0.23], [0.02, 0.853, -0.13]]] };
+/** a mesh's faces whose three corners all lie in one of these boxes, left out (once: the geometry is shared by every copy of the piper) */
+function dropBoxes(m, boxes, tag) {
+  const g = m.geometry; if (g.userData[tag] || !g.index) return; g.userData[tag] = true; const P = g.attributes.position, I = g.index.array, keep = [], inside = (i) => boxes.some(([a, b]) => P.getX(i) > a[0] && P.getX(i) < b[0] && P.getY(i) > a[1] && P.getY(i) < b[1] && P.getZ(i) > a[2] && P.getZ(i) < b[2]);
+  for (let t = 0; t < I.length; t += 3) if (!(inside(I[t]) && inside(I[t + 1]) && inside(I[t + 2]))) keep.push(I[t], I[t + 1], I[t + 2]); g.setIndex(keep);
+}
+/** a turned pipe along +y from 0 to 1 (its length is set by scale): [t, radius] stations */
+function turned(THREE, st) { return new THREE.LatheGeometry(st.map(([t, r]) => new THREE.Vector2(r, t)), 16); }
+export class PipeRig {
+  constructor(THREE, obj) {
+    this.obj = obj; this.q = new THREE.Quaternion(); const by = {}; obj.traverse((b) => { if (b.isBone) by[b.name] = b; }); this.ok = [...NEEDED, 'spine_03'].every((n) => by[n]); if (!this.ok) return;
+    this.sp = by.spine_03; this.arm = {}; for (const s of SIDES) this.arm[s] = { clav: by['clavicle_' + s], up: by['upperarm_' + s], lo: by['lowerarm_' + s], hand: by['hand_' + s], L1: by['lowerarm_' + s].position.length(), L2: by['hand_' + s].position.length() };
+    this.bones = [this.arm.r.up, this.arm.r.lo, this.arm.r.hand, this.arm.l.up, this.arm.l.lo, this.arm.l.hand]; this.saved = this.bones.map(() => new THREE.Quaternion()); this.applied = false;
+    /* the chest in the rest pose, from the bind matrices: the frame the pipes were built in */
+    let sk = null; obj.traverse((o) => { if (o.isSkinnedMesh && !sk && o.skeleton.bones.includes(this.sp)) sk = o; }); this.ok = !!sk; if (!sk) return;
+    const M = new THREE.Matrix4().copy(sk.skeleton.boneInverses[sk.skeleton.bones.indexOf(this.sp)]), at = (v) => new THREE.Vector3(...v).applyMatrix4(M).toArray(), dir = (v) => new THREE.Vector3(...v).transformDirection(M).toArray();   /* rest space to the chest's own */
+    this.at = {}; for (const s of SIDES) { const P = PIPES[s], Y = G.nrm(P.Y), Z = G.nrm(G.sub(P.Z, G.mul(Y, G.dot(P.Z, Y)))); this.at[s] = { O: at(P.O), Y: dir(Y), Z: dir(Z), pole: dir(s === 'r' ? [0.75, -0.6, 0.35] : [-0.9, -0.3, 0.5]) }; }
+    /* the two pipes the hands and the mouth are on */
+    let wood = null, ivory = null; obj.traverse((o) => { if (o.isSkinnedMesh && o.material) { if (o.material.name === 'pipes_wood') wood = o; else if (o.material.name === 'pipes_ivory') ivory = o; } }); this.head = by.head;
+    if (wood && ivory && by.head) {
+      dropBoxes(wood, [BLOW.box, ...CHANT.boxes], 'pipesOff'); dropBoxes(ivory, CHANT.boxes, 'pipesOff'); const Mh = new THREE.Matrix4().copy(sk.skeleton.boneInverses[sk.skeleton.bones.indexOf(by.head)]);
+      const pipe = (nm, a, b, inHead, wst, ist) => { let g = obj.getObjectByName(nm); if (!g) { g = new THREE.Group(); g.name = nm; for (const [st, m] of [[wst, wood.material], [ist, ivory.material]]) { const q = new THREE.Mesh(turned(THREE, st), m); q.castShadow = wood.castShadow; q.receiveShadow = wood.receiveShadow; g.add(q); } obj.add(g); } return { g, a: at(a), b: inHead ? new THREE.Vector3(...b).applyMatrix4(Mh).toArray() : at(b), inHead }; };
+      this.pipes = [pipe('blowpipe', BLOW.stock, BLOW.mouth, true, [[-0.02, 0.0001], [-0.02, 0.0105], [0.10, 0.0105], [0.12, 0.0085], [0.74, 0.0075], [0.76, 0.0001]], [[0.72, 0.0001], [0.72, 0.0098], [0.755, 0.0105], [0.79, 0.0085], [0.97, 0.0058], [1.03, 0.0050], [1.035, 0.0001]]),
+        pipe('chanter', CHANT.top, CHANT.foot, false, [[-0.03, 0.0001], [-0.03, 0.0125], [0.05, 0.0125], [0.07, 0.0092], [0.60, 0.0105], [0.92, 0.0135], [0.93, 0.0001]], [[0.91, 0.0001], [0.91, 0.0150], [0.93, 0.0215], [0.965, 0.0235], [0.99, 0.0205], [1.0, 0.0120], [1.0, 0.0001]])];
+    }
+  }
+  /** lay the two pipes where the chest and the head are now */
+  lay() {
+    if (!this.pipes) return; const c = this.worldOf(this.sp), h = this.worldOf(this.head);
+    for (const { g, a, b, inHead } of this.pipes) { const A = G.add(c.p, G.qrot(c.q, a)), k = inHead ? h : c, B = G.add(k.p, G.qrot(k.q, b)), d = G.sub(B, A), L = G.len(d), y = G.mul(d, 1 / L), t = G.nrm(G.cross(UP, y)), w = Math.acos(Math.max(-1, Math.min(1, y[1]))) / 2, s = Math.sin(w); g.position.set(A[0], A[1], A[2]); g.quaternion.set(t[0] * s, t[1] * s, t[2] * s, Math.cos(w)); g.scale.set(1, L, 1); }
+  }
+  worldOf(b) { return HoldRig.prototype.worldOf.call(this, b); }
+  /** busy: the hand ('l' or 'r') that is on a grab pole and stays there, or null */
+  apply(busy = null) {
+    if (!this.ok || this.applied) return; this.bones.forEach((b, i) => this.saved[i].copy(b.quaternion)); this.applied = true; this.busy = busy; const c = this.worldOf(this.sp);
+    for (const s of SIDES) { if (s === busy) continue; const A = this.arm[s], T = this.at[s], rot = (v) => G.qrot(c.q, v), Y = rot(T.Y), Z = rot(T.Z), hand = { O: G.add(c.p, rot(T.O)), X: G.cross(Y, Z), Y, Z }, cl = this.worldOf(A.clav), up = this.worldOf(A.up), sol = solveArm(up.p, A.L1, A.L2, hand, rot(T.pole), KTW);
+      const set = (b, k) => b.quaternion.set(k[0], k[1], k[2], k[3]); set(A.up, G.qmul(G.qinv(cl.q), sol.qu)); set(A.lo, G.qmul(G.qinv(sol.qu), sol.ql)); set(A.hand, G.qmul(G.qinv(sol.ql), sol.qh)); (this.dbg || (this.dbg = {}))[s] = sol.reach; }
+  }
+  restore() { if (!this.ok || !this.applied) return; this.bones.forEach((b, i) => { if (this.busy !== (i < 3 ? 'r' : 'l')) b.quaternion.copy(this.saved[i]); }); this.applied = false; }
+}
+
+/** A rider's hand on a grab pole. The clip holds the hand up near the pole and the body sways under it: the fingers curled on air beside it ("his hand hovers beside the pole without gripping it", blind
+ *  reviews r137, both). The wrist is put where the pole runs through the closed hand - across the palm, in the crook of the fingers - and the arm is solved to it, so the hand stays on the pole and the body
+ *  moves. Everything in the clone's own frame. */
+export class GripRig {
+  constructor(THREE, obj) {
+    this.obj = obj; const by = {}; obj.traverse((b) => { if (b.isBone) by[b.name] = b; }); this.ok = NEEDED.every((n) => by[n]) && !!by.middle_01_l && !!by.middle_01_r; if (!this.ok) return;
+    this.arm = {}; for (const s of SIDES) this.arm[s] = { clav: by['clavicle_' + s], up: by['upperarm_' + s], lo: by['lowerarm_' + s], hand: by['hand_' + s], L1: by['lowerarm_' + s].position.length(), L2: by['hand_' + s].position.length(), palm: by['middle_01_' + s].position.length() };
+    this.saved = [0, 1, 2].map(() => new THREE.Quaternion()); this.applied = null;
+  }
+  worldOf(b) { return HoldRig.prototype.worldOf.call(this, b); }
+  /** s: the hand; Q: a point of the pole, a: the pole's direction there (up); r: its radius; w: how far the hand has gone from the clip's place to the pole's */
+  apply(s, Q, a, r, w) {
+    if (!this.ok || this.applied) return; const A = this.arm[s], B = [A.up, A.lo, A.hand]; B.forEach((b, i) => this.saved[i].copy(b.quaternion)); this.applied = B;
+    const cl = this.worldOf(A.clav), up = this.worldOf(A.up), h0 = this.worldOf(A.hand), sg = s === 'r' ? 1 : -1; let d = G.sub(Q, up.p); d = G.nrm(G.sub(d, G.mul(a, G.dot(d, a))));
+    const Y = G.nrm(G.add(d, G.mul(a, 0.42))), X = G.nrm(G.sub(G.mul(a, sg), G.mul(Y, G.dot(G.mul(a, sg), Y)))), Z = G.cross(X, Y);   /* fingers on past the pole and a little up it, the palm turned in to it, the thumb's side up */
+    let O = G.sub(G.sub(Q, G.mul(Y, A.palm * 0.90)), G.mul(Z, r + 0.013)), m = [X, Y, Z];
+    if (w < 1) { const e = w * w * (3 - 2 * w), ax = (v) => G.qrot(h0.q, v); O = G.add(G.mul(h0.p, 1 - e), G.mul(O, e)); const y = G.nrm(G.add(G.mul(ax([0, 1, 0]), 1 - e), G.mul(Y, e))), x0 = G.add(G.mul(ax([1, 0, 0]), 1 - e), G.mul(X, e)), x = G.nrm(G.sub(x0, G.mul(y, G.dot(x0, y)))); m = [x, y, G.cross(x, y)]; }
+    const sol = solveArm(up.p, A.L1, A.L2, { O, X: m[0], Y: m[1], Z: m[2] }, [0.55 * sg, -1, 0.1], KTW), set = (b, k) => b.quaternion.set(k[0], k[1], k[2], k[3]);
+    set(A.up, G.qmul(G.qinv(cl.q), sol.qu)); set(A.lo, G.qmul(G.qinv(sol.qu), sol.ql)); set(A.hand, G.qmul(G.qinv(sol.ql), sol.qh)); this.reach = sol.reach;
+  }
+  /** the height on the pole for this hand: where the clip has it, brought within reach of the arm */
+  height(s, pole, floor, want) {
+    const A = this.arm[s], S = this.worldOf(A.up).p, L = (A.L1 + A.L2) * 0.93 + A.palm * 0.6; for (let h = want; h > 0.9; h -= 0.03) { const Q = pole(h); if (Math.hypot(Q[0] - S[0], Q[1] - S[1], Q[2] - S[2]) < L) return h; } return null;
+  }
+  restore() { if (!this.applied) return; this.applied.forEach((b, i) => b.quaternion.copy(this.saved[i])); this.applied = null; }
+}
+
 /** The hold on ONE clone's skeleton (a level-of-detail swap makes a new clone, hence a new HoldRig; who is holding what lives on in people.js). */
 export class HoldRig {
   constructor(THREE, obj, variant = 0) {

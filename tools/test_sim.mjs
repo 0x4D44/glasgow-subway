@@ -401,7 +401,9 @@ try {
   // people: real skinned-vertex audit (soles on the floor / seat, heads under the curved ceiling, inside the walls, no overlaps) + scale + eye height
   const au1 = await ev(p, () => { __sim.render(); __sim.render(); return __sim.peopleAudit(); });
   ok('saloon people: feet on floor/seat, heads below the ceiling profile, inside the walls, no overlaps', au1.checked >= 5 && au1.bad.length === 0, JSON.stringify(au1));
-  const pi = await ev(p, () => { const w = __sim.walker(); w.sit = false; w.sitK = 0; w.place(0, w.z, 0); return __sim.peopleInfo(); });
+  // (on the full model: the far model's simplified hair stands ~1 cm taller - adult_camo_cap 1.896 m against 1.884 - and this ran before or after people.glb arrived by chance, review 82)
+  const pi = await ev(p, async () => { const c = __sim.sim.crowd; for (let i = 0; i < 600 && c && !c.chars.every((x) => x.node); i++) await new Promise((r) => setTimeout(r, 200));
+    const w = __sim.walker(); w.sit = false; w.sitK = 0; w.place(0, w.z, 0); return __sim.peopleInfo(); });
   // (2026-11-15: 1.80 -> 1.86 m. People review 1 found nobody over 1.80 m; tall people are real, and in the low Glasgow car they only stand where the ceiling
   //  profile clears every vertex of their clips (AnimCrowd._fitsStandAt) - the saloon audit above checks the heads.)
   ok('people scale: every character <= 1.86 m (+3 cm for hair/arms), clips shared (idle/walk/sit/phone/talk/pole)', pi.maxH <= 1.89 && pi.chars >= 10 && ['idle', 'walk', 'sit', 'phone', 'talk', 'pole'].every((k) => pi.clips.includes(k)), JSON.stringify(pi));
@@ -415,7 +417,9 @@ try {
     pf && pf.rows.length >= 9 && pf.rows.every((r) => r.g >= 1 && r.gLod >= 1 && r.thigh >= 0.05 && r.thigh <= 0.14) && pf.rows.filter((r) => r.slim > 0).length >= 8 && pf.k1 === 1 && pf.k0 === 0 && pf.kEnd === 1 && pf.web === 0, JSON.stringify(pf));
   const af = await ev(p, () => __sim.armFit(3)), afWorst = af ? af.map((r) => r.worst).sort((a, b) => a - b) : [0];
   ok('arms hang outside the hips, skirts and coats: every character has turned-out arm clips (names and lengths unchanged), no clip the crowd plays buries a hand more than 4.5 cm (median < 1 cm; the unturned idle clip of the kilt / skirt wearers is 8+ cm deep), kid_bounce is not played',
-    af && af.length >= 20 && af.every((r) => r.baked >= 6 && r.same && r.worst <= 4.5 && !r.names.includes('kid_bounce')) && afWorst[Math.floor(afWorst.length / 2)] < 1 &&
+    /* the three men in kilts hung for standing are measured in every clip but the sitting ones; nobody else is let off those, and the crowd must refuse all three a seat */
+    af && af.filter((r) => r.stands).map((r) => r.id).sort().join() === 'adult_piper,man_highland,man_kilt_casual' && af.every((r) => !r.seatable) &&
+    af.length >= 20 && af.every((r) => r.baked >= 6 && r.same && r.worst <= 4.5 && !r.names.includes('kid_bounce')) && afWorst[Math.floor(afWorst.length / 2)] < 1 &&
     ['girl_school_kilt', 'boy_kilt', 'teen_skirt', 'woman_mini'].every((id) => { const r = af.find((x) => x.id === id); return r && r.base >= 8; }), JSON.stringify(af && af.map((r) => r.id + ':' + r.baked + '/' + r.worst + '(' + r.base + ')')));
   ok('user eye height is 1.50-1.55 m standing', pi.eye >= 1.49 && pi.eye <= 1.555, 'eye=' + pi.eye.toFixed(3));
   const sitT = await ev(p, () => { const s = __sim, sim = s.sim, w = s.walker(), tv = sim.trainView; const rg = sim.walkable.cars[1].benchZRanges[0];
@@ -436,6 +440,7 @@ try {
   await ev(p, () => { __sim.ff(1, 0.1); __sim.render(); __sim.render(); });
   const cl0 = await ev(p, () => __sim.crowdClearance());
   ok('explore start: no one spawns within 2.5 m or in the near view cone of the walker', cl0.n > 5 && cl0.d >= 2.4 && cl0.front >= 3.4, JSON.stringify(cl0));
+  await p.close();   // (left open, the Partick page took 3 GB through the busiest part of the test, which then ran out of memory in a 14.3 GB container)
   p = await open(browser, 'mode=explore&station=buchanan-street');
   const portals = await ev(p, async () => {
     const s = __sim, out = [], stairs = [];
@@ -497,8 +502,9 @@ try {
     s.keys.delete('w'); out.maxY = maxY; out.top = pt.stair.yTop; out.fade = s.fadeLock; out.t = n * 0.033; return out;
   });
   ok('walking up the stairs reaches the top and hands over to the ticket hall (and a flight is offered 1 m before its foot)', climb.fade && climb.maxY > climb.top - 0.3 && climb.ctxFoot === 'portal', JSON.stringify(climb));
-  await p.waitForTimeout(1200);
-  const down = await ev(p, async () => { const s = __sim.sim; for (let i = 0; i < 10; i++) { s.tick(0.033); s.sync(0.033); } const a = { x: s.walker.x, y: s.walker.y }; await __sim.platform(); await new Promise((r) => setTimeout(r, 900)); for (let i = 0; i < 10; i++) { s.tick(0.033); s.sync(0.033); } const w = s.walker, pt = s.activeStation.anchors.portals[0]; return { access: a, x: w.x, z: w.z, y: w.y, pt: [pt.x, pt.z], PY: s.activeStation.info.PY }; });
+  /* wait for the hand-over itself, not a fixed 1.2 s: on a loaded machine the 420 ms fade's timer fired late, __sim.platform() was refused under fadeLock, and the walker was left in the hall */
+  await p.waitForFunction(() => !__sim.sim.fadeLock, null, { timeout: 20000 }).catch(() => {});
+  const down = await ev(p, async () => { const s = __sim.sim, idle = async () => { for (let i = 0; i < 400 && s.fadeLock; i++) await new Promise((r) => setTimeout(r, 50)); }; for (let i = 0; i < 10; i++) { s.tick(0.033); s.sync(0.033); } const a = { x: s.walker.x, y: s.walker.y }; await idle(); await __sim.platform(); await idle(); for (let i = 0; i < 10; i++) { s.tick(0.033); s.sync(0.033); } const w = s.walker, pt = s.activeStation.anchors.portals[0]; return { access: a, x: w.x, z: w.z, y: w.y, pt: [pt.x, pt.z], PY: s.activeStation.info.PY }; });
   ok('coming back down from the ticket hall lands on the platform beside the foot of the stairs, facing away', Math.abs(down.y - down.PY) < 0.02 && Math.abs(down.x - down.pt[0]) < 0.3 && Math.abs(down.z - down.pt[1]) < 3, JSON.stringify(down));
   await ev(p, () => { const s = __sim.sim, pt = s.activeStation.anchors.portals[0], yaw = pt.stair.dir > 0 ? Math.PI : 0; s.walker.place(pt.x, pt.z - pt.stair.dir * 3.2, yaw); s.look.yaw = yaw; s.look.pitch = 0.12; s.tick(0.033); s.sync(0.033); });
   await shot(p, '24_stairs_platform');
@@ -632,6 +638,22 @@ try {
       if (r) r.mesh.traverse((o) => { if (o.isMesh) out.parts++; }); c._bagSet(q, was); return out; });
     ok('luggage from models/luggage.glb: two wheeled cases with their pull handles, a holdall, handbag, shopper, satchel and two rucksacks; a case stands on the floor by its owner',
       ba && ba.luggage.length === 10 && ['trolley_cabin', 'trolley_cabin_handle', 'trolley_large', 'holdall', 'handbag', 'shopper', 'satchel', 'ruck_day', 'ruck_hike'].every((n) => ba.luggage.includes(n)) && lg && lg.ok && lg.where === 'floor' && lg.y >= 0 && lg.y < 0.1 && lg.parts >= 6 && lg.handle != null, JSON.stringify({ luggage: ba && ba.luggage, lg }));
+    // the full model streams in after the crowd is built (attachFull): it must get the same material fixes as the far model - the colourings that tell look-alikes apart,
+    // feathered hair cards, blended brows (review 82: none of them reached it, in every build)
+    const mf = await ev(p, async () => { const c = __sim.sim.crowd; for (let i = 0; i < 600 && !c.chars.every((x) => x.node); i++) await new Promise((r) => setTimeout(r, 200));
+      const o = { full: c.chars.every((x) => x.node), untinted: [], hard: 0, brows: 0, hair: 0, soft: 0, stiff: 0 };
+      for (const x of c.chars) { if (!x.node) continue; let t = 0; x.node.traverse((m) => { const mt = m.isMesh && m.material; if (!mt) return; if (mt.userData.tintOf === x.id) t++;
+        if (/^alpha_hair/.test(mt.name || '') && mt.alphaTest > 0) { o.hair++; if (!mt.alphaToCoverage) o.hard++; } if (m.userData.isFringe) { o.soft++; if (!mt.transparent || mt.alphaToCoverage) o.stiff++; } if (/^alpha_(brows|lashes)/.test(mt.name || '')) { o.brows++; if (!mt.userData.soft) o.hard++; } });
+        let tl = 0; if (x.lodNode) x.lodNode.traverse((m) => { if (m.isMesh && m.material && m.material.userData.tintOf === x.id) tl++; }); if (tl && !t) o.untinted.push(x.id); }
+      return o; });
+    ok('the streamed full model wears the far model\'s material fixes: every tinted character tinted, hair cards feathered and their soft edge layer blended, brows and lashes blended',
+      mf && mf.full && mf.untinted.length === 0 && mf.hard === 0 && mf.hair > 50 && mf.brows > 50 && mf.soft > 50 && mf.stiff === 0, JSON.stringify(mf));
+    // a garment trimmed away whole leaves its wearer bare (adult_heel_boots, close up, until 2026-12-23). woman_sash's tartan is a sash of 8 triangles
+    const bare = await ev(p, () => { const out = []; for (const x of __sim.sim.crowd.chars) for (const n of [x.node, x.lodNode]) if (n) n.traverse((m) => { if (m.isSkinnedMesh && /^cloth_/.test((m.material && m.material.name) || '') && m.geometry.index && m.geometry.index.count < 24) out.push(x.id + ' ' + m.material.name); }); return out; });
+    ok('nobody is left bare: every garment still has cloth after the fits, near and far', bare.length === 0, bare.join(', '));
+    // a skin without its own ear and face values is drawn with whatever WebGL has left over: the kilt wearers' far models had black faces (until 2026-12-24)
+    const stray = await ev(p, () => { const out = []; for (const x of __sim.sim.crowd.chars) for (const n of [x.node, x.lodNode]) if (n) n.traverse((m) => { if (m.isMesh && /^(skin_|legs_skin_)/.test((m.material && m.material.name) || '') && !(m.geometry.attributes.aEar && m.geometry.attributes.aFace)) out.push(x.id + ' ' + m.material.name); }); return out; });
+    ok('no face is black: every skin carries its own ear and face values, near and far', stray.length === 0, stray.join(', '));
     const sa = await ev(p, () => __sim.smileAudit());
     ok('people can smile: every full-detail character has the smile fitted to its own mouth, and whoever the player walks up to smiles (or laughs)',
       wa && wa.near && wa.near.smiled > 0.25 && sa && (sa.chars === 0 || (sa.rigs === sa.chars && sa.minMoved > 40 && sa.found >= 0.7 * sa.chars && sa.yMin > 0.95 && sa.yMax < 1.5)) && (!wa.near.face || wa.near.faceW > 0.2), JSON.stringify({ sa, near: wa.near }));

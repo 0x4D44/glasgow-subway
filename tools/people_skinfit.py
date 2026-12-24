@@ -65,7 +65,9 @@ class Glb:
         while off < len(d):
             n, t = struct.unpack_from('<II', d, off)
             chunk = d[off + 8:off + 8 + n]; off += 8 + n
-            if t == 0x4E4F534A: self.j = json.loads(chunk)
+            if t == 0x4E4F534A:
+                self.j = json.loads(chunk)
+                if 'EXT_meshopt_compression' in self.j.get('extensionsUsed', []): raise SystemExit('packed file: tools/people_pack.mjs --unpack it first, and pack it again after')
             elif t == 0x004E4942: self.bin = bytearray(chunk)
 
     def acc(self, i):

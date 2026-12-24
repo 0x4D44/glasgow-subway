@@ -94,9 +94,39 @@ def tex_flags(n=512, seed=2):
         x, y, r = rng.integers(0, n), rng.integers(0, n), rng.integers(2, 4)
         m = (np.hypot(((xs - x + n // 2) % n) - n // 2, ((ys - y + n // 2) % n) - n // 2) < r)
         alb[m] -= 0.18
-    alb = np.where(j, 0.38 + pn * 0.3, alb)
+    alb = grime(np.where(j, 0.30 + pn * 0.3, alb), seed, gum=0)
     h = np.where(j, 0.0, 0.7 + pn * 0.6 + speck)
     return save('flags', grey3(alb)), save('n_flags', normalmap(h, 2.0))
+
+def grime(alb, seed, grout=None, gum=30):
+    """Foot-traffic wear on a floor albedo (tileable): broad blotches, scuffs, gum; `grout` (mask) darkened with dirt. Graphics review r0: floors too clean."""
+    n = alb.shape[0]; rng = np.random.default_rng(seed + 500)
+    ys, xs = np.mgrid[0:n, 0:n]
+    alb = alb - np.clip(pnoise(n, n, 3, seed + 501, 3), -0.2, 1) * 0.09 - np.clip(pnoise(n, n, 12, seed + 502, 2), 0, 1) * 0.05
+    for _ in range(26):   # scuffs: short dark streaks along a random heading
+        x, y, L, a = rng.integers(0, n), rng.integers(0, n), rng.integers(6, 22), rng.random() * np.pi
+        dx, dy = ((xs - x + n // 2) % n) - n // 2, ((ys - y + n // 2) % n) - n // 2
+        u, v = dx * np.cos(a) + dy * np.sin(a), -dx * np.sin(a) + dy * np.cos(a)
+        alb = alb - np.clip(1 - (u / L) ** 2 - (v / 1.6) ** 2, 0, 1) * (0.05 + rng.random() * 0.06)
+    for _ in range(gum):
+        x, y, r = rng.integers(0, n), rng.integers(0, n), rng.integers(2, 4)
+        m = np.hypot(((xs - x + n // 2) % n) - n // 2, ((ys - y + n // 2) % n) - n // 2) < r
+        alb = np.where(m, alb - 0.16, alb)
+    if grout is not None: alb = np.where(grout, alb * 0.62, alb)
+    return alb
+
+def tex_floor_brick(n=512, seed=21):
+    """The bonded floor tile with dirt in the joints and wear - a floor's own texture, the wall tiles keep tile_brick."""
+    tw, th = 128, 64; ys, xs = np.mgrid[0:n, 0:n]; row = ys // th
+    xo = (xs + np.where(row % 2 == 1, tw // 2, 0)) % n; cx, cy = xo % tw, ys % th
+    gro = 3; inside = (cx >= gro) & (cy >= gro)
+    d = np.minimum(np.minimum(cx - gro, tw - 1 - cx), np.minimum(cy - gro, th - 1 - cy)).clip(0, None); bev = np.clip(d / 4.0, 0, 1)
+    rng = np.random.default_rng(seed); tid = (row * 97 + (xo // tw) * 31) % 251
+    tone = (rng.random(256)[tid] - 0.5) * 0.08; pn = pnoise(n, n, 6, seed, 3) * 0.04
+    alb = np.where(inside, 0.86 + tone + pn - (1 - bev) * 0.05, 0.40 + pn * 0.5)
+    alb = grime(alb, seed, grout=~inside)
+    h = np.where(inside, 0.6 + 0.4 * bev, 0.0)
+    return save('floor_brick', grey3(alb)), save('n_floor_brick', normalmap(h, 3.0))
 
 def tex_tactile(n=256):
     ys, xs = np.mgrid[0:n, 0:n]
@@ -186,7 +216,7 @@ def tex_moquette(n=256, seed=11):
     alb = 0.78 + weave + dia * -0.28 + dot * 0.12 + pnoise(n, n, 20, seed, 3) * 0.04
     return save('moquette', grey3(alb)), save('n_moquette', normalmap(weave * 3 + dia * 0.5, 2.0))
 
-def tex_moquette_ring(n=256, seed=13):
+def tex_moquette_ring(n=512, seed=13):
     """Colour seat moquette per research: charcoal ground, overlapping lavender/grey ring motifs, small orange rings. Tileable."""
     rng = np.random.default_rng(seed)
     S = n * 2
@@ -195,11 +225,11 @@ def tex_moquette_ring(n=256, seed=13):
         for ox in (-S, 0, S):
             for oy in (-S, 0, S):
                 d.ellipse((cx + ox - r, cy + oy - r, cx + ox + r, cy + oy + r), outline=col, width=w)
-    for i in range(40):
+    for i in range(160):
         ring(rng.integers(0, S), rng.integers(0, S), int(rng.integers(12, 24)), 3, (169, 167, 194) if i % 3 else (199, 199, 214))
-    for i in range(28):
+    for i in range(112):
         ring(rng.integers(0, S), rng.integers(0, S), int(rng.integers(14, 26)), 3, (52, 55, 62))
-    for i in range(44):
+    for i in range(176):
         ring(rng.integers(0, S), rng.integers(0, S), int(rng.integers(4, 7)), 3, (242, 140, 27))
     a = np.array(im.resize((n, n), Image.LANCZOS)).astype(float) / 255
     ys, xs = np.mgrid[0:n, 0:n]
@@ -317,11 +347,22 @@ def tex_ring(kind='concrete', w=1024, h=128, seed=30):
     rng = np.random.default_rng(seed)
     ys, xs = np.mgrid[0:h, 0:w]
     u = xs / w; v = ys / h
+    # pnoise puts the same number of cycles across each axis, so on this 12.25 m x 0.61 m texture its blotches were ~20x longer round the bore than along it
+    # and read as wood grain. This noise is filtered in cycles per metre instead, so it is round on the wall.
+    UM, VM = 12.25, 0.61
+    def wnoise(cyc_m, sd, octs, gain=0.5):
+        r_ = np.random.default_rng(sd); out = np.zeros((h, w)); amp = 1.0; tot = 0
+        ky = np.fft.fftfreq(h)[:, None] * h / VM; kx = np.fft.fftfreq(w)[None, :] * w / UM; k = np.sqrt(kx ** 2 + ky ** 2)
+        for o in range(octs):
+            c = cyc_m * (2 ** o); filt = np.exp(-(k / c) ** 2) * (k > 0)
+            n = np.real(np.fft.ifft2(np.fft.fft2(r_.standard_normal((h, w))) * filt)); n /= (np.abs(n).max() + 1e-9)
+            out += n * amp; tot += amp; amp *= gain
+        return out / tot
     if kind == 'concrete':
-        base = 0.62 + pnoise(h, w, 24, seed, 5) * 0.10
+        base = 0.62 + wnoise(1.5, seed, 5) * 0.10 + (rng.random((h, w)) - 0.5) * 0.07   # cloudy mottle plus aggregate speckle
         col = np.stack([base, base, base * 0.97], -1)
     else:
-        base = 0.34 + pnoise(h, w, 30, seed, 5) * 0.07
+        base = 0.34 + wnoise(1.5, seed, 5) * 0.07 + (rng.random((h, w)) - 0.5) * 0.05
         col = np.stack([base * 1.05, base, base * 0.95], -1)
     hgt = np.zeros((h, w))
     # segment joints
@@ -334,14 +375,14 @@ def tex_ring(kind='concrete', w=1024, h=128, seed=30):
         hgt[fl] += 0.3
         # bolts: 3 along joint
         for vb in (0.18, 0.5, 0.82):
-            m = np.hypot((u - uj) * w, (v - vb) * h * 1.6) < 3.0
+            m = np.hypot((u - uj) * w, (v - vb) * h * 0.4) < 2.2   # round in metres
             col[m] = col[m] * 0.6 + 0.12; hgt[m] += 0.8
         # vertical staining streak per joint
         sw = 0.008 + rng.random() * 0.01
-        st = np.exp(-((u - uj) / sw) ** 2) * (0.5 + 0.5 * pnoise(h, w, 4, seed + k, 2))
+        st = np.exp(-((u - uj) / sw) ** 2) * (0.5 + 0.5 * wnoise(3.0, seed + k, 2))
         col *= (1 - 0.25 * st[..., None])
         if kind == 'iron' or rng.random() < 0.4:
-            rust = np.exp(-((u - uj - 0.004) / 0.004) ** 2) * (0.3 + 0.7 * pnoise(h, w, 3, seed + 40 + k, 2).clip(0, 1))
+            rust = np.exp(-((u - uj - 0.004) / 0.004) ** 2) * (0.3 + 0.7 * wnoise(4.0, seed + 40 + k, 2).clip(0, 1))
             col[..., 0] += rust * 0.25; col[..., 1] += rust * 0.08; col[..., 2] -= rust * 0.1
     # flange end band (v at bottom)
     fb = v < 0.09
@@ -349,12 +390,12 @@ def tex_ring(kind='concrete', w=1024, h=128, seed=30):
     # grout/lifting holes mid-segment
     for k in range(seg):
         uc = k / seg
-        m = np.hypot((u - uc) * w, (v - 0.5) * h * 1.6) < 4.5
-        col[m] *= 0.35; hgt[m] -= 0.7
+        m = np.hypot((u - uc) * w, (v - 0.5) * h * 0.4) < 1.6   # small round grout plug (pixels are 2.5x wider than tall in metres), not a dark knot
+        col[m] *= 0.7; hgt[m] -= 0.4
     # soot gradient: darker toward crown (u ~ 0.5) ; tide-line near floor ends
     soot = np.exp(-((u - 0.5) / 0.28) ** 2) * 0.28
     col *= (1 - soot[..., None])
-    col *= (1 - 0.15 * np.clip(pnoise(h, w, 3, seed + 90, 3), 0, 1)[..., None])
+    col *= (1 - 0.15 * np.clip(wnoise(0.6, seed + 90, 3), 0, 1)[..., None])
     return save(f'ring_{kind}', col, q=88), save(f'n_ring_{kind}', normalmap(hgt, 2.5))
 
 def tex_grooves(n=256):
@@ -395,7 +436,7 @@ def tex_timber(n=256, seed=41):
 def tex_danger(w=1024, h=64):
     im = Image.new('RGB', (w, h), (36, 36, 38)); d = ImageDraw.Draw(im)
     for k in range(2):
-        _txt(d, (w * (0.25 + 0.5 * k), h / 2), 'DANGER  4  LIVE RAIL  4', font(34), (232, 190, 20))
+        _txt(d, (w * (0.25 + 0.5 * k), h / 2), 'DANGER      LIVE RAIL      ', font(34), (232, 190, 20))   # bolts are drawn at runtime (hall.js dangerStencil): no font here has one, and '4' read as a typo
     p = os.path.join(TEX, 'danger.jpg'); im.save(p, quality=90); return p
 
 def tex_mesh(n=128):
@@ -492,6 +533,36 @@ def tex_signal_boards():
     _txt(d, (128, 44), 'DATUM', font(40), (30, 30, 30)); _txt(d, (128, 92), 'CH 1840', font(36), (30, 30, 30)); save_im('plate_datum', im)
     return out
 
+def tex_cab_panel(w=1024, h=256, seed=41):
+    """Driver's desk top, 1.76 x 0.42 m: u = driver's left -> right, v = driver's edge (top of the image) -> windscreen edge.
+    Matt blue-grey GRP with recessed sub-panels, screw heads and engraved labels placed under the controls built in assets_train.build_cab."""
+    a = 0.20 + pnoise(h, w, 10, seed, 4) * 0.015
+    im = Image.fromarray((np.stack([a * 0.92, a * 0.98, a * 1.08], -1).clip(0, 1) * 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    U = lambda u: int(u * w); V = lambda v: int(v * h)
+    def sub(u0, u1, v0, v1, fill=(40, 45, 52)):
+        d.rectangle((U(u0), V(v0), U(u1), V(v1)), fill=fill, outline=(78, 84, 92), width=2)
+        d.line((U(u0) + 2, V(v1) - 1, U(u1) - 1, V(v1) - 1), fill=(22, 25, 29), width=2)
+        for uu, vv in ((u0, v0), (u1, v0), (u0, v1), (u1, v1)):
+            cx, cy = U(uu) + (6 if uu == u0 else -6), V(vv) + (6 if vv == v0 else -6)
+            d.ellipse((cx - 3, cy - 3, cx + 3, cy + 3), fill=(110, 114, 120)); d.line((cx - 2, cy, cx + 2, cy), fill=(50, 52, 56))
+    f = font(15); fs = font(12)
+    def lab(u, v, t, fnt=None, col=(196, 200, 206)):
+        fnt = fnt or f; bb = d.textbbox((0, 0), t, font=fnt); d.text((U(u) - (bb[2] - bb[0]) / 2, V(v)), t, font=fnt, fill=col)
+    sub(0.035, 0.300, 0.10, 0.86)                     # traction / brake controller well
+    lab(0.10, 0.62, 'POWER'); lab(0.10, 0.72, 'OFF', fs); lab(0.235, 0.62, 'BRAKE'); lab(0.235, 0.72, 'EMER', fs, (230, 90, 70))
+    for k in range(6): d.line((U(0.06), V(0.18 + k * 0.05), U(0.075), V(0.18 + k * 0.05)), fill=(170, 174, 180), width=2)
+    sub(0.315, 0.545, 0.06, 0.92, (30, 34, 40))       # display bezel
+    sub(0.545, 0.755, 0.18, 0.80)                       # door / mode buttons
+    for uu, t in ((0.574, 'DOORS'), (0.625, 'DOORS'), (0.676, 'CLOSE'), (0.727, 'HORN')): lab(uu, 0.62, t, fs)
+    for uu, t in ((0.574, 'LEFT'), (0.625, 'RIGHT')): lab(uu, 0.70, t, fs)
+    sub(0.80, 0.97, 0.12, 0.88)                       # emergency + radio
+    d.ellipse((U(0.895) - 30, V(0.43) - 30, U(0.895) + 30, V(0.43) + 30), fill=(214, 168, 24), outline=(60, 50, 10), width=2)
+    lab(0.895, 0.70, 'EMERGENCY', fs, (232, 200, 80))
+    for k in range(5): d.line((U(0.815), V(0.20 + k * 0.035), U(0.85), V(0.20 + k * 0.035)), fill=(25, 28, 32), width=2)
+    lab(0.84, 0.36, 'RADIO', fs)
+    d.rectangle((0, 0, w - 1, 5), fill=(26, 29, 34))  # rounded nosing shadow at the driver's edge
+    return save('cab_panel', np.array(im).astype(float) / 255)
+
 _done = {}
 def build_all():
     if _done: return _done
@@ -499,6 +570,7 @@ def build_all():
     t['tile'], t['n_tile'] = tex_tile(512, 64, 64, False, 1, 'tile')
     t['tile_brick'], t['n_tile_brick'] = tex_tile(512, 128, 64, True, 2, 'tile_brick')
     t['flags'], t['n_flags'] = tex_flags()
+    t['floor_brick'], t['n_floor_brick'] = tex_floor_brick()
     t['tactile'], t['n_tactile'] = tex_tactile()
     t['concrete'], t['n_concrete'] = tex_concrete()
     t['brick'], t['n_brick'] = tex_brick()
@@ -511,7 +583,7 @@ def build_all():
     t['ring_concrete'], t['n_ring_concrete'] = tex_ring('concrete')
     t['ring_iron'], t['n_ring_iron'] = tex_ring('iron', seed=31)
     t['enamel'], t['n_enamel'] = tex_enamel(); t['lozenge'], t['n_lozenge'] = tex_lozenge(); t['timber'] = tex_timber()
-    t.update(tex_signal_boards()); t['dest'] = tex_dest(); t['danger'] = tex_danger(); t['mesh'] = tex_mesh(); t.update(tex_art())
+    t.update(tex_signal_boards()); t['dest'] = tex_dest(); t['danger'] = tex_danger(); t['mesh'] = tex_mesh(); t.update(tex_art()); t['cab_panel'] = tex_cab_panel()
     _done.update(t)
     return t
 

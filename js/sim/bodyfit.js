@@ -126,22 +126,27 @@ const LEG_STATIONS = 8;   // radius stations along each capsule, t = k / (LEG_ST
 const LEG_PARS = `
 #ifdef USE_SKINNING
 attribute vec4 aLegRest;
+attribute vec4 aLegSide;
 uniform vec4 uLegBone;
 uniform vec3 uLegJ[6];
 uniform float uLegR[${4 * LEG_STATIONS}];
 uniform float uLegM;
 uniform float uLegK;
+uniform vec2 uLegSeat;
 float legRadius( int base, float t ) {
 	float x = clamp( t, 0.0, 1.0 ) * ${(LEG_STATIONS - 1).toFixed(1)}, k = min( floor( x ), ${(LEG_STATIONS - 2).toFixed(1)} );
 	int i = base + int( k );
 	return mix( uLegR[ i ], uLegR[ i + 1 ], x - k );
 }
-vec3 legCapsule( vec3 p, vec3 a, vec3 b, int base, float rest ) {
+vec3 legCapsule( vec3 p, vec3 a, vec3 b, int base, float rest, float side, float hang ) {
 	vec3 ab = b - a;
 	float t = clamp( dot( p - a, ab ) / max( dot( ab, ab ), 1e-8 ), 0.0, 1.0 );
-	vec3 dv = p - ( a + ab * t );
-	float d = length( dv ), need = min( rest, legRadius( base, t ) + uLegM );
-	return ( d < need && d > 1e-5 ) ? p + dv * ( ( need - d ) / d ) : p;
+	vec3 q = a + ab * t, dv = p - q;
+	float d = length( dv ), R = legRadius( base, t ), need = min( rest, R + uLegM );
+	vec3 o = ( d < need && d > 1e-5 ) ? p + dv * ( ( need - d ) / d ) : p;
+	if ( hang > 0.0 && side != 0.0 && d > 1e-5 && d < R + 0.09 && side * dv.z < -0.35 * d ) return mix( o, q - dv * ( need / d ), hang );   /* cloth that sat in front of (or behind) this leg in the bind pose and has the leg now on its far side: the knee swung through it. Pushed straight out it went out of the back, and the leg showed through the kilt (blind reviews r205) - so it goes round to its own side.
+		Only while the skirt hangs (hang, below): on a seat the lap's cloth lies above the thigh and behind the knee, and was sent over the knee and down the shin in shreds */
+	return o;
 }
 #endif
 `;
@@ -152,13 +157,20 @@ if ( uLegK > 0.0 ) {
 	mat4 legT1 = bindMatrixInverse * getBoneMatrix( uLegBone.z ) * bindMatrix, legC1 = bindMatrixInverse * getBoneMatrix( uLegBone.w ) * bindMatrix;
 	vec3 hip0 = ( legT0 * vec4( uLegJ[0], 1.0 ) ).xyz, knee0 = ( legC0 * vec4( uLegJ[1], 1.0 ) ).xyz, ank0 = ( legC0 * vec4( uLegJ[2], 1.0 ) ).xyz;
 	vec3 hip1 = ( legT1 * vec4( uLegJ[3], 1.0 ) ).xyz, knee1 = ( legC1 * vec4( uLegJ[4], 1.0 ) ).xyz, ank1 = ( legC1 * vec4( uLegJ[5], 1.0 ) ).xyz;
+	/* how far each thigh still points down: 1 through a walk or up a stair, 0 with the thigh raised level to sit */
+	float hang0 = smoothstep( 0.3, 0.6, ( hip0.y - knee0.y ) / max( distance( hip0, knee0 ), 1e-5 ) ), hang1 = smoothstep( 0.3, 0.6, ( hip1.y - knee1.y ) / max( distance( hip1, knee1 ), 1e-5 ) );
 	vec3 legP = transformed;
 	for ( int it = 0; it < 2; it ++ ) {
-		legP = legCapsule( legP, hip0, knee0, 0, aLegRest.x );
-		legP = legCapsule( legP, knee0, ank0, ${LEG_STATIONS}, aLegRest.y );
-		legP = legCapsule( legP, hip1, knee1, ${2 * LEG_STATIONS}, aLegRest.z );
-		legP = legCapsule( legP, knee1, ank1, ${3 * LEG_STATIONS}, aLegRest.w );
+		legP = legCapsule( legP, hip0, knee0, 0, aLegRest.x, aLegSide.x, hang0 );
+		legP = legCapsule( legP, knee0, ank0, ${LEG_STATIONS}, aLegRest.y, aLegSide.y, hang0 );
+		legP = legCapsule( legP, hip1, knee1, ${2 * LEG_STATIONS}, aLegRest.z, aLegSide.z, hang1 );
+		legP = legCapsule( legP, knee1, ank1, ${3 * LEG_STATIONS}, aLegRest.w, aLegSide.w, hang1 );
 	}
+	/* on a seat the cloth under the thighs lies on the cushion as far as its front edge (uLegSeat: the cushion's height and how far it reaches in front of the hips): sunk through it with the thighs,
+	   it came out again under the edge of the seat, and the seat's cover showed between the lap and the hem */
+	float fwd = sign( knee0.z + knee1.z - hip0.z - hip1.z ), sat = 1.0 - max( hang0, hang1 );
+	float over = max( ( legP.z - 0.5 * ( hip0.z + hip1.z ) ) * fwd - uLegSeat.y - 0.01, 0.0 );   /* (past the edge it may hang, the lower the further out: let go at once, the small girl's hem went through the corner of the seat in spikes) */
+	legP.y += max( uLegSeat.x + 0.006 - 1.2 * over - legP.y, 0.0 ) * sat;
 	transformed = mix( transformed, legP, uLegK );
 }
 #endif
@@ -272,16 +284,16 @@ export function fitLegs(THREE, root, o = {}) {
   if (hang.length && slim > 0) stats.slim = slimThighs(THREE, skin, srig, hem, slim, { cap: o.slimCap, ramp: o.slimRamp });   // the skin is slimmed AFTER its radii are taken: the cloth is still held off the real legs
   for (const { m, rig } of hang) {
     const g = m.geometry, P = g.attributes.position, n = P.count;
-    const rest = new Float32Array(n * 4);   // bind-pose distance of every vertex to the four capsule axes
-    for (let i = 0; i < n; i++) for (let s = 0; s < 4; s++) { const k = Math.floor(s / 2) * 3 + (s % 2); rest[i * 4 + s] = segDist(P.getX(i), P.getY(i), P.getZ(i), rig.J[k], rig.J[k + 1], tmp); }
-    g.setAttribute('aLegRest', new THREE.BufferAttribute(rest, 4)); g.userData.legFit = true;
-    const U = { uLegBone: { value: new THREE.Vector4(...rig.bone) }, uLegJ: { value: rig.J }, uLegR: { value: radii.flat() }, uLegM: { value: margin }, uLegK: legFit.k };
+    const rest = new Float32Array(n * 4), side = new Float32Array(n * 4);   // bind-pose distance of every vertex to the four capsule axes, and whether it is in front of the axis (+1), behind it (-1) or beside it (0)
+    for (let i = 0; i < n; i++) for (let s = 0; s < 4; s++) { const k = Math.floor(s / 2) * 3 + (s % 2), d = segDist(P.getX(i), P.getY(i), P.getZ(i), rig.J[k], rig.J[k + 1], tmp); rest[i * 4 + s] = d; side[i * 4 + s] = d > 1e-5 && Math.abs(tmp.dz) > 0.6 * d ? Math.sign(tmp.dz) : 0; }
+    g.setAttribute('aLegRest', new THREE.BufferAttribute(rest, 4)); g.setAttribute('aLegSide', new THREE.BufferAttribute(side, 4)); g.userData.legFit = true;
+    const U = { uLegBone: { value: new THREE.Vector4(...rig.bone) }, uLegJ: { value: rig.J }, uLegR: { value: radii.flat() }, uLegM: { value: margin }, uLegK: legFit.k, uLegSeat: { value: new THREE.Vector2(-1e3, 0) } };   // (uLegSeat: set by people.js _seatCloth)
     const mat = m.material.clone(); mat.userData = Object.assign({}, mat.userData, { legFit: U });   // the uniforms, for the tests
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + LEG_PARS).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + LEG_MAIN);
     };
-    mat.customProgramCacheKey = () => 'legfit2';
+    mat.customProgramCacheKey = () => 'legfit5';
     m.material = mat; stats.garments++; stats.verts += n;
   }
   skin.userData.legFitStats = stats;
@@ -355,7 +367,7 @@ export function fitHoseLegs(THREE, root) {
     const hip = rig.J[L * 3], knee = rig.J[L * 3 + 1], ank = rig.J[L * 3 + 2], R = rh[L], t0 = Math.min(0.3, Math.max(0.03, top[L]));
     const sock = [[t0 - 0.006, 0.9, sockCol], [t0, 1.01, sockCol], [0.32, 1, sockCol], [0.47, 1, sockCol], [0.62, 1, sockCol], [0.78, 1, sockCol], [0.9, 1, sockCol], [0.98, 1, sockCol]].filter((e, i) => i < 2 || e[0] > t0 + 0.05);
     const cuff = cuffCol ? [[t0 - 0.008, 0.9, cuffCol], [t0 - 0.004, 1.07, cuffCol], [t0 + 0.085, 1.07, cuffCol], [t0 + 0.088, 1.0, cuffCol]] : [];
-    for (const part of [st.map((e) => [e[0], e[1], e[2], e[3], 0, skinCol]), sock.map((e) => [1, e[0], 0, 1, e[1], e[2]]), cuff.map((e) => [1, e[0], 0, 1, e[1], e[2]])]) {
+    for (const part of [st.filter((e) => !e[0] || e[1] <= t0 + 0.1).map((e) => [e[0], e[1], e[2], e[3], 0, skinCol]), sock.map((e) => [1, e[0], 0, 1, e[1], e[2]]), cuff.map((e) => [1, e[0], 0, 1, e[1], e[2]])]) {
     if (!part.length) continue; const base = pos.length / 3;
     for (const [s, t, wt, wc, k0, cc] of part) {
       const a = s ? knee : hip, b = s ? ank : knee, ax = new T.Vector3().subVectors(b, a).normalize(), c = new T.Vector3().lerpVectors(a, b, t);
@@ -369,11 +381,20 @@ export function fitHoseLegs(THREE, root) {
   }
   const tg = new T.BufferGeometry(); tg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); tg.setAttribute('color', new T.Float32BufferAttribute(colr, 3)); tg.setAttribute('skinIndex', new T.Uint16BufferAttribute(si, 4)); tg.setAttribute('skinWeight', new T.Float32BufferAttribute(sw, 4));
   tg.setIndex(ind); tg.computeVertexNormals(); tg.computeBoundingSphere(); tg.computeBoundingBox();
-  const col = skinCol;
+  const col = skinCol, ankles = [];
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: skin.material.roughness != null ? skin.material.roughness : 0.7, metalness: 0, side: T.DoubleSide }); mat.name = 'legs_' + (skin.material.name || '');
   const mesh = new T.SkinnedMesh(tg, mat); mesh.name = 'hose_legs'; mesh.position.copy(skin.position); mesh.quaternion.copy(skin.quaternion); mesh.scale.copy(skin.scale);
   mesh.frustumCulled = skin.frustumCulled; mesh.castShadow = false; mesh.receiveShadow = skin.receiveShadow;
   skin.parent.add(mesh); mesh.bind(skin.skeleton, skin.bindMatrix);
+  // the shoe's own short sock, from its opening up to the hose: painted white and dyed with the shoe, it was a ragged brown frill between the two (shot 01, reviews r136). It is a patch
+  // of its own in the shoes' pictures: those triangles are drawn as hose instead
+  root.traverse((m) => { const n = (m.isSkinnedMesh && m.material && m.material.name) || '', box = /Monk_Strap/.test(n) ? [0.015, 0.585, 0.585, 0.945] : /Shoes_Oxford/.test(n) ? [0.76, 0.99, 0.07, 0.445] : null, sg = m.geometry; if (!box || !sg.index || !sg.attributes.uv || sg.userData.ownSock != null) return;
+    const UV = sg.attributes.uv, SX = sg.index, on = (i) => UV.getX(i) > box[0] && UV.getX(i) < box[1] && UV.getY(i) > box[2] && UV.getY(i) < box[3], kp = [], own = [];
+    for (let t = 0; t < SX.count; t += 3) { const a = SX.getX(t), b = SX.getX(t + 1), c = SX.getX(t + 2); (on(a) && on(b) && on(c) ? own : kp).push(a, b, c); }
+    sg.userData.ownSock = own.length / 3; if (!own.length) return; sg.setIndex(kp); ankles.push([m, own]); });
+  for (const [m, own] of ankles) { const ag = new T.BufferGeometry(), n = m.geometry.attributes.position.count, C = new Float32Array(n * 3); for (let i = 0; i < n; i++) C.set([sockCol.r, sockCol.g, sockCol.b], i * 3);
+    for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) if (m.geometry.attributes[k]) ag.setAttribute(k, m.geometry.attributes[k]); ag.setAttribute('color', new T.Float32BufferAttribute(C, 3)); ag.setIndex(own);
+    const am = new T.SkinnedMesh(ag, mat); am.name = 'hose_ankles'; am.position.copy(m.position); am.quaternion.copy(m.quaternion); am.scale.copy(m.scale); am.frustumCulled = m.frustumCulled; am.castShadow = false; am.receiveShadow = m.receiveShadow; m.parent.add(am); am.bind(m.skeleton, m.bindMatrix); }
   return (g.userData.hoseLegs = { tris: ind.length / 3, dropped, strips, socks: gone.length, rh: rh.map((x) => +x.toFixed(4)), top: top.map((x) => +x.toFixed(3)), radii, color: '#' + col.getHexString() });
 }
 
@@ -391,6 +412,58 @@ function skinColour(THREE, skin, rig) {
     void rig; hit = k > 20 ? col.multiply(new THREE.Color().setRGB(r / k / 255, gg / k / 255, b / k / 255, THREE.SRGBColorSpace)) : dflt;
   } catch (e) { hit = dflt; }
   SKINCOL.set(skin.geometry, hit); return hit.clone();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Shorts under a skirt.
+// The people in skirts and dresses had bare skin under them. From the seat opposite one looks straight under the hem of a seated wearer, and where the lap folds at the hip
+// the cloth opens in slits. They wear short, close shorts there now, in the garment's own colour: the body's own surface from the waist to part way down the thighs, drawn
+// just in front of the skin (4 mm out, they came through a dress that is close at the waist), cut off level by the shader (cut along the body's triangles, the legs of the shorts were saw-toothed).
+export const SHORTS = { up: 0.46, down: 0.65, hem: 0.1, waist: 0.03 };   // of the thigh's length: above the hip joints, below them, clear of the hem; and below a waistband, in metres
+
+/** Dress a skirt wearer's hips (after every other fit: it copies the skin as they leave it). Adds a skinned mesh 'under_shorts' beside the skin, once per template.
+ *  Returns { tris, lo, hi, color } or null (no skirt, or no skin under it). */
+export function underShorts(THREE, root) {
+  const T = THREE, H = SHORTS, skirts = []; let skin = null, had = null;
+  root.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !m.geometry) return; if (m.name === 'under_shorts') had = m; const n = m.material.name || '';
+    if (/^skin_/i.test(n)) { if (!skin || m.geometry.attributes.position.count > skin.geometry.attributes.position.count) skin = m; } else if (/^cloth_/i.test(n) && !LEG_SKIP.test(n)) skirts.push(m); });
+  if (had) return had.userData.shorts; if (!skin || !skin.geometry.index) return null;
+  const rig = legRig(T, skin); if (!rig) return null;
+  const hipY = (rig.J[0].y + rig.J[3].y) / 2, len = hipY - (rig.J[1].y + rig.J[4].y) / 2; let hem = Infinity, waist = Infinity, of = null;
+  for (const m of skirts) { const P = m.geometry.attributes.position; let a = Infinity, b = -Infinity; for (let i = 0; i < P.count; i++) { a = Math.min(a, P.getY(i)); b = Math.max(b, P.getY(i)); }
+    if (a > hipY - 0.15 * len || b < hipY) continue; if (a < hem) { hem = a; of = m; } waist = Math.min(waist, b); }
+  if (!of) return null;
+  const lo = Math.max(hipY - H.down * len, hem + H.hem * len), hi = Math.min(hipY + H.up * len, waist - H.waist); if (!(hi > lo)) return null;
+  const g = skin.geometry, P = g.attributes.position, N = g.attributes.normal, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, I = g.index, arm = skin.skeleton.bones.map((b) => NOTLEG.test(b.name)); if (!N || !SI) return null;
+  const isArm = (i) => { let w = 0; for (let c = 0; c < 4; c++) if (arm[SI.getComponent(i, c)]) w += SW.getComponent(i, c); return w > 0.1; };
+  const at = new Map(), pos = [], nor = [], si = [], sw = [], ind = [];
+  for (let t = 0; t < I.count; t += 3) {
+    const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)], y = v.map((i) => P.getY(i)); if (Math.max(...y) < lo || Math.min(...y) > hi || v.some(isArm)) continue;
+    for (const i of v) { let k = at.get(i); if (k == null) { at.set(i, k = pos.length / 3); pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); for (let c = 0; c < 4; c++) { si.push(SI.getComponent(i, c)); sw.push(SW.getComponent(i, c)); } } ind.push(k); }
+  }
+  if (!ind.length) return null;
+  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); sg.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  sg.setAttribute('skinIndex', new T.Uint16BufferAttribute(si, 4)); sg.setAttribute('skinWeight', new T.Float32BufferAttribute(sw, 4)); sg.setIndex(ind); sg.computeBoundingSphere(); sg.computeBoundingBox();
+  const col = clothColour(T, of, hipY), mat = new T.MeshStandardMaterial({ color: col, roughness: 0.9, metalness: 0, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), cut = { value: new T.Vector2(lo, hi) }; mat.name = 'under_shorts';
+  mat.onBeforeCompile = (sh) => { sh.uniforms.uCut = cut;
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying float vMadeY;\nvoid main() {\n\tvMadeY = position.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform vec2 uCut;\nvarying float vMadeY;\nvoid main() {\n\tif ( vMadeY < uCut.x || vMadeY > uCut.y ) discard;'); };
+  mat.customProgramCacheKey = () => 'undershorts1';
+  const mesh = new T.SkinnedMesh(sg, mat); mesh.name = 'under_shorts'; mesh.position.copy(skin.position); mesh.quaternion.copy(skin.quaternion); mesh.scale.copy(skin.scale);
+  mesh.frustumCulled = skin.frustumCulled; mesh.castShadow = false; mesh.receiveShadow = skin.receiveShadow; skin.parent.add(mesh); mesh.bind(skin.skeleton, skin.bindMatrix);
+  return (mesh.userData.shorts = { tris: ind.length / 3, lo: +lo.toFixed(3), hi: +hi.toFixed(3), hem: +hem.toFixed(3), color: '#' + col.getHexString() });
+}
+
+/** the colour of a garment below the hips, on the whole: the mean of its picture there, a little darker (it is seen in the shade of the skirt) */
+function clothColour(THREE, m, hipY) {
+  const col = m.material.color ? m.material.color.clone() : new THREE.Color(0xffffff), img = m.material.map && m.material.map.image, uv = m.geometry.attributes.uv, P = m.geometry.attributes.position;
+  if (!img || !uv || typeof document === 'undefined') return img ? new THREE.Color(0x2a2a2e) : col.multiplyScalar(0.8);
+  try {
+    const cv = document.createElement('canvas'), w = cv.width = cv.height = 128, x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, w); const px = x.getImageData(0, 0, w, w).data, c = new THREE.Color(); let r = 0, g = 0, b = 0, k = 0;
+    for (let i = 0; i < uv.count; i++) { if (P.getY(i) > hipY) continue; const u = uv.getX(i), v = m.material.map.flipY ? 1 - uv.getY(i) : uv.getY(i), j = (Math.min(w - 1, Math.floor((v - Math.floor(v)) * w)) * w + Math.min(w - 1, Math.floor((u - Math.floor(u)) * w))) * 4;
+      if (px[j + 3] < 128) continue; c.setRGB(px[j] / 255, px[j + 1] / 255, px[j + 2] / 255, THREE.SRGBColorSpace); r += c.r; g += c.g; b += c.b; k++; }
+    return k ? col.multiply(new THREE.Color(r / k, g / k, b / k)).multiplyScalar(0.8) : col.multiplyScalar(0.8);
+  } catch (e) { return new THREE.Color(0x2a2a2e); }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -537,6 +610,39 @@ export function countWebbing(m) {
   const of = webKind(m); let n = 0;
   for (let t = 0; t < idx.count; t += 3) if ((of(idx.getX(t)) | of(idx.getX(t + 1)) | of(idx.getX(t + 2))) === 3) n++;   // 1 | 2 = a hand and a leg in one triangle
   return n;
+}
+
+/** Close the pinholes in the garments: small open loops in a garment's mesh - the holes left where a belt loop or a rivet was cut out of a pair of jeans -
+ *  through which the skin, or nothing, showed as specks (adult_baggy_knit's hips, tools/people_gaps.mjs). Every open loop of at most maxN corners, and less
+ *  than maxD across, is filled with a fan of triangles, wound as the faces round it are. The waistband, the cuffs, a neckline, a pocket mouth are all bigger, and
+ *  stay open. Patches each shared geometry once. Returns the number of holes filled. */
+export function fillPinholes(THREE, root, maxD = 0.015, maxN = 8) {
+  let filled = 0;
+  root.traverse((m) => {
+    if (!m.isMesh || !m.material || !/^cloth_/i.test(m.material.name || '') || !m.geometry.index) return;
+    const g = m.geometry; if (g.userData.pinholes != null) { filled += g.userData.pinholes; return; }
+    const P = g.attributes.position, I = g.index, key = (i) => P.getX(i).toFixed(5) + ',' + P.getY(i).toFixed(5) + ',' + P.getZ(i).toFixed(5), canon = new Map(), cid = new Int32Array(P.count);
+    for (let i = 0; i < P.count; i++) { const k = key(i); if (!canon.has(k)) canon.set(k, i); cid[i] = canon.get(k); }
+    const E = new Map();   // an undirected edge -> [the count of faces on it, the directed a->b of the last face, a vertex of that face's own]
+    for (let t = 0; t < I.count; t += 3) for (let j = 0; j < 3; j++) { const ra = I.getX(t + j), rb = I.getX(t + (j + 1) % 3), a = cid[ra], b = cid[rb], k = a < b ? a + '_' + b : b + '_' + a, e = E.get(k); if (e) e[0]++; else E.set(k, [1, ra, rb]); }
+    const next = new Map();   // along the open edges, the way the faces run: a hole's fill runs the other way
+    for (const [, e] of E) if (e[0] === 1) { const a = cid[e[1]]; if (next.has(a)) next.set(a, -1); else next.set(a, e); }
+    const add = [], done = new Set();
+    for (const [s, e0] of next) {
+      if (done.has(s) || e0 === -1) continue; const loop = []; let a = s, ok = true;
+      while (true) { const e = next.get(a); if (!e || e === -1 || loop.length > maxN) { ok = false; break; } loop.push(e[1]); done.add(a); a = cid[e[2]]; if (a === s) break; if (done.has(a)) { ok = false; break; } }
+      if (!ok || loop.length < 3) continue;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for (const i of loop) { x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i)); y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i)); z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); }
+      if (Math.hypot(x1 - x0, y1 - y0, z1 - z0) > maxD) continue;
+      for (let k = 1; k + 1 < loop.length; k++) add.push(loop[0], loop[k + 1], loop[k]);   // (reversed: the faces round the hole run a->b along its rim)
+      filled++; g.userData.pinholes = (g.userData.pinholes || 0) + 1;
+    }
+    if (g.userData.pinholes == null) { g.userData.pinholes = 0; return; }
+    const old = I.array, arr = new (old.constructor === Uint16Array && P.count < 65536 ? Uint16Array : Uint32Array)(old.length + add.length); arr.set(old); arr.set(add, old.length);
+    const n0 = old.length; g.setIndex(new THREE.BufferAttribute(arr, 1));
+    for (const gr of g.groups) if (gr.start + gr.count === n0) gr.count += add.length;
+  });
+  return filled;
 }
 
 /** Drop every triangle that has a corner whose heaviest bone is a hand / finger and another whose heaviest bone is a thigh / calf / pelvis / foot. Patches each
@@ -710,8 +816,39 @@ export function armProbe(THREE, obj) {
 // the hair, as a thin cap on the skin: a gap in the hair now shows hair-coloured roots. The cap uses the skin's own vertices (no new geometry, same bones).
 // Which skin is "under the hair": seen from the middle of the head, some hair lies in that direction, near the skin. Small holes in that cover are closed up
 // (they are the very patches this is for); the face, the ears and the neck are never included.
-const SCALP = { near: 0.6, under: 0.07, ang: 0.07, close: 0.34, sparse: 0.6, brow: 0.92, ear: 0.2, front: 0.3, back: 0.7, nape: 1.0, minTris: 12, smooth: 3 };   // lengths in eye-to-eye distances
+const SCALP = { topUp: 1.5, topFw: 1.0, lineUp: 0.35, near: 0.6, under: 0.07, ang: 0.07, close: 0.34, sparse: 0.6, brow: 0.92, ear: 0.2, front: 0.3, back: 0.7, nape: 1.0, minTris: 12, smooth: 3 };   // lengths in eye-to-eye distances
 
+/** The hair models are 850 triangles a head and their outline showed it: "faceted silhouette", "chiselled helmet" (every round to r140). Every edge that bends is split, twice over, and the new
+ *  point lifted on to the curve the normals at its two ends imply (the midpoint of a curved PN triangle). An edge's fate is settled by its two positions alone, so both sides of a seam split alike
+ *  and nothing opens. Creases, and sheets lying back to back, are left. Returns the triangles added */
+export function roundHair(THREE, root, o = {}) {
+  let added = 0, ey = 0, en = 0; root.traverse((m) => { if (m.isSkinnedMesh && m.material && /^eye_/.test(m.material.name || '')) { const E = m.geometry.attributes.position; for (let i = 0; i < E.count; i++) { ey += E.getY(i); en++; } } }); if (en) ey /= en;
+  root.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !/^alpha_hair/.test(m.material.name || '') || m.geometry.userData.rounded) return; m.geometry.userData.rounded = true; for (let k = 0; k < (o.levels || 2); k++) added += roundOnce(THREE, m.geometry, o.bend || 0.00045);
+    /* (how far this is hairline, over the forehead and temples, and not the hanging ends of a bob: the shader breaks the one into strands and leaves the other) */
+    if (en) { const P = m.geometry.attributes.position, U = new Float32Array(P.count); for (let i = 0; i < P.count; i++) { const t = Math.min(1, Math.max(0, (P.getY(i) - ey + 0.035) / 0.03)); U[i] = t * t * (3 - 2 * t); } m.geometry.setAttribute('aHairUp', new THREE.BufferAttribute(U, 1)); } }); return added;
+}
+function roundOnce(THREE, g, bend) {
+  const P = g.attributes.position, N = g.attributes.normal, n = P.count; if (!N || n > 30000) return 0; const src = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
+  const id = new Int32Array(n), byPos = new Map(); for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4); let a = byPos.get(k); if (!a) byPos.set(k, a = []); a.push(i); id[i] = a[0]; }
+  /* one normal for all the corners that meet at a point and face the same way */
+  const W = new Float32Array(n * 3); for (const a of byPos.values()) for (const i of a) { let x = 0, y = 0, z = 0; const ax = N.getX(i), ay = N.getY(i), az = N.getZ(i); for (const j of a) { const bx = N.getX(j), by = N.getY(j), bz = N.getZ(j); if (ax * bx + ay * by + az * bz > 0.3) { x += bx; y += by; z += bz; } } const l = Math.hypot(x, y, z) || 1; W[i * 3] = x / l; W[i * 3 + 1] = y / l; W[i * 3 + 2] = z / l; }
+  const names = Object.keys(g.attributes), add = {}; for (const k of names) add[k] = []; let next = n; const made = new Map();
+  const split = (a, b) => { if (id[a] === id[b]) return -1; const k = a < b ? a * 1e6 + b : b * 1e6 + a; const had = made.get(k); if (had !== undefined) return had;
+    const ex = P.getX(b) - P.getX(a), ey = P.getY(b) - P.getY(a), ez = P.getZ(b) - P.getZ(a), L = Math.hypot(ex, ey, ez), A = a * 3, B = b * 3, dt = W[A] * W[B] + W[A + 1] * W[B + 1] + W[A + 2] * W[B + 2];
+    if (dt < 0.25 || L * Math.acos(Math.min(1, dt)) / 8 < bend) { made.set(k, -1); return -1; }
+    const da = 0.125 * (ex * W[A] + ey * W[A + 1] + ez * W[A + 2]), db = -0.125 * (ex * W[B] + ey * W[B + 1] + ez * W[B + 2]); let dx = -(da * W[A] + db * W[B]), dy = -(da * W[A + 1] + db * W[B + 1]), dz = -(da * W[A + 2] + db * W[B + 2]); const dl = Math.hypot(dx, dy, dz), cap = Math.min(0.16 * L, 0.006); if (dl > cap) { dx *= cap / dl; dy *= cap / dl; dz *= cap / dl; }
+    for (const nm of names) { const T = g.attributes[nm], out = add[nm], it = T.itemSize; if (nm === 'position') out.push(P.getX(a) + ex / 2 + dx, P.getY(a) + ey / 2 + dy, P.getZ(a) + ez / 2 + dz);
+      else if (nm === 'normal') { const x = W[A] + W[B], y = W[A + 1] + W[B + 1], z = W[A + 2] + W[B + 2], l = Math.hypot(x, y, z) || 1; out.push(x / l, y / l, z / l); }
+      else if (nm === 'skinIndex') { const w = g.attributes.skinWeight, mix = new Map(); for (const v of [a, b]) for (let c = 0; c < 4; c++) { const q = w.getComponent(v, c); if (q > 0) mix.set(T.getComponent(v, c), (mix.get(T.getComponent(v, c)) || 0) + q / 2); } const top = [...mix].sort((p, q) => q[1] - p[1]).slice(0, 4), s = top.reduce((p, q) => p + q[1], 0) || 1; for (let c = 0; c < 4; c++) { out.push(top[c] ? top[c][0] : 0); add.skinWeight.push(top[c] ? top[c][1] / s : 0); } }
+      else if (nm !== 'skinWeight') for (let c = 0; c < it; c++) out.push((T.getComponent(a, c) + T.getComponent(b, c)) / 2); }
+    made.set(k, next); return next++; };
+  const ix = []; for (let t = 0; t < src.length; t += 3) { const a = src[t], b = src[t + 1], c = src[t + 2], x = split(a, b), y = split(b, c), z = split(c, a), s = (x >= 0) + (y >= 0) + (z >= 0);
+    if (s === 0) ix.push(a, b, c); else if (s === 3) ix.push(a, x, z, x, b, y, z, y, c, x, y, z);
+    else { const V = x >= 0 && z < 0 ? [a, b, c, x, y] : y >= 0 && x < 0 ? [b, c, a, y, z] : [c, a, b, z, x], [p, q, r, u, v] = V; if (v >= 0) ix.push(u, q, v, p, u, v, p, v, r); else ix.push(p, u, r, u, q, r); } }   /* (turned so that the first edge, p to q, is split, and the third is not) */
+  if (next === n) return 0;
+  for (const nm of names) { const T = g.attributes[nm], it = T.itemSize, Arr = nm === 'skinIndex' ? Uint16Array : Float32Array, arr = new Arr(next * it); for (let i = 0; i < n; i++) for (let c = 0; c < it; c++) arr[i * it + c] = nm === 'normal' && c < 3 ? W[i * 3 + c] : T.getComponent(i, c); arr.set(add[nm], n * it); g.setAttribute(nm, new THREE.BufferAttribute(arr, it)); }
+  g.setIndex(ix); if (g.morphAttributes) for (const k of Object.keys(g.morphAttributes)) delete g.morphAttributes[k]; g.computeBoundingSphere(); g.computeBoundingBox(); return (ix.length - src.length) / 3;
+}
 /** Give a character a hair-coloured scalp under its hair. root: the character's node (bind pose). Returns { tris, verts, covered, filled, color } or null
  *  (no hair, no eyes, no head, or nothing of the scalp is under hair). Runs once per skin geometry; a second call returns the first result. */
 export function fitScalp(THREE, root, o = {}) {
@@ -748,6 +885,10 @@ export function fitScalp(THREE, root, o = {}) {
     look: for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) { const A = dirs.get(key(ux + a * cell, uy + b * cell, uz + e * cell)); if (!A) continue;
       for (let j = 0; j < A.length; j += 4) if (A[j + 3] > r - S.under * d && A[j + 3] < r + S.near * d && (A[j] - ux) ** 2 + (A[j + 1] - uy) ** 2 + (A[j + 2] - uz) ** 2 < cell * cell) { cov[i] = 1; ncov++; break look; } }
   }
+  // the top of the skull, behind the forehead, is hair wherever there is hair at all: strands drawn back tight over it (a ponytail, a bun) lie in the skin, or above
+  // it further than the test allows, and left it bare skin between them in patches (user report: missing patches of hair at the crown; tools/people_gaps.mjs)
+  if (S.topUp != null) for (let i = 0; i < n; i++) if (cand[i] && !cov[i]) { const up = (P.getY(i) - ey) / d, fw = ((P.getX(i) - cx) * fx + (P.getZ(i) - cz) * fz) / d; if (up > S.topUp && fw < S.topFw) { cov[i] = 1; ncov++; } }
+  if (S.crown != null) for (let i = 0; i < n; i++) if (cand[i] && !cov[i] && (P.getY(i) - ey) / d > S.crown) { cov[i] = 1; ncov++; }   /* (crown: the top of the head counts as covered - a parting the strands leave open showed skin at the crown, review 82; the shader still cuts the front hairline) */
   if (!ncov) return null;
   // close the small holes: grow the cover by a little, then shrink it back by as much
   const R = S.close * d, gc = R, gk = (x, y, z) => (Math.floor(x / gc) + 512) * 1048576 + (Math.floor(y / gc) + 512) * 1024 + (Math.floor(z / gc) + 512), grid = new Map();
@@ -778,10 +919,12 @@ export function fitScalp(THREE, root, o = {}) {
   // the cap: the same vertices, its own triangles, the colour of the hair
   const cg = new T.BufferGeometry(); for (const a of ['position', 'normal', 'skinIndex', 'skinWeight']) if (g.attributes[a]) cg.setAttribute(a, g.attributes[a]);
   cg.setIndex(out); if (g.boundingSphere) cg.boundingSphere = g.boundingSphere.clone(); if (g.boundingBox) cg.boundingBox = g.boundingBox.clone();
-  const hm = hair[0].material, col = hairColour(T, hm);
+  const hm = hair[0].material, col = S.col ? new T.Color(S.col) : hairColour(T, hm).multiplyScalar(S.dim || 1);   /* (col: sRGB, read off the lit strands where the texture's mean is far darker than they render - review 82) */   /* (dim: the texture's mean under a light dyed tint reads lighter and flatter than the shaded strands - a wedge at the parting, review 81) */
   const mat = new T.MeshStandardMaterial({ color: col, roughness: Math.max(0.92, hm.roughness != null ? hm.roughness : 0), metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); mat.name = 'scalp_' + (hm.name || '');
   if (!sparse) {   // the edge of the cap is cut across its outermost triangles, half way between a covered vertex and a bare one, so the hairline is a smooth line and not the saw-teeth of the mesh
-    // ...and at the front it stops at a rounded hairline set back from the brow and curving down to the ears (people review 2: the hair's see-through wisps at the
+    // (low: behind the ears - not at the nape, between them - the cap stops this far below the eyes, in eye widths. Hair drawn up into a ponytail ends there in
+  // see-through tips, and a cap reaching as far as the hair mesh showed under them as flat hair-coloured shapes: user report, a dark mark behind ya_winter's ear)
+  // ...and at the front it stops at a rounded hairline set back from the brow and curving down to the ears (people review 2: the hair's see-through wisps at the
     // temples were filled with flat hair colour, a square notch at each side of the forehead). Behind the temples the covered cut alone decides.
     cg.setAttribute('aScCov', new T.BufferAttribute(cv, 1));
     const U = { uScC: { value: new T.Vector3(cx, ey, cz) }, uScF: { value: new T.Vector2(fx, fz) }, uScD: { value: d } };
@@ -791,8 +934,9 @@ export function fitScalp(THREE, root, o = {}) {
 void main() {
 \tif (vScCov < 0.5) discard;
 \tvec2 scq = vScRest.xz - uScC.xz; float scf = dot(scq, uScF), scs = abs(dot(scq, vec2(uScF.y, -uScF.x))), sct = atan(scs, scf);
-\tif (sct < 1.6 && (vScRest.y - uScC.y) / uScD < mix(${(S.brow + 1.3).toFixed(3)}, ${S.ear.toFixed(3)}, smoothstep(1.0, 1.8, sct))) discard;`); };
-    mat.customProgramCacheKey = () => 'scalpedge3';
+\tif (sct < 1.6 && (vScRest.y - uScC.y) / uScD < mix(${(S.brow + S.lineUp).toFixed(3)}, ${S.ear.toFixed(3)}, smoothstep(1.0, 1.8, sct))) discard;${S.low != null ? `
+\tif ((vScRest.y - uScC.y) / uScD < mix(-9.0, ${S.low.toFixed(3)}, smoothstep(1.4, 1.7, sct) * (1.0 - smoothstep(2.5, 2.8, sct)))) discard;` : ''}`); };
+    mat.customProgramCacheKey = () => 'scalpedge5:' + (S.brow + S.lineUp).toFixed(3) + ':' + S.ear.toFixed(3) + ':' + (S.low != null ? S.low.toFixed(3) : '-');   /* (the numbers are in the shader text: under one key every cap drew with the first one compiled, and sum_crop_bike's brow never reached the GPU - review 83) */
   }
 
   if (sparse) {   // the hairline, in the head's own (bind) space: high over the brow, down past the temple to just over the ear, down again to the nape behind it
@@ -804,7 +948,7 @@ void main() {
 \tvec2 scq = vScRest.xz - uScC.xz; float scf = dot(scq, uScF), scs = abs(dot(scq, vec2(uScF.y, -uScF.x))), sct = atan(scs, scf);
 \tfloat scl = mix(${(S.brow - 0.1).toFixed(3)}, ${S.ear.toFixed(3)}, smoothstep(0.85, 1.5, sct)); scl = mix(scl, ${(-S.nape + 0.1).toFixed(3)}, smoothstep(2.0, 2.5, sct));
 \tif ((vScRest.y - uScC.y) / uScD < scl) discard;`); };
-    mat.customProgramCacheKey = () => 'scalpline1';
+    mat.customProgramCacheKey = () => 'scalpline1:' + S.brow.toFixed(3) + ':' + S.ear.toFixed(3) + ':' + S.nape.toFixed(3);
   }
   const cap = new T.SkinnedMesh(cg, mat); cap.name = 'scalp_cap'; cap.position.copy(skin.position); cap.quaternion.copy(skin.quaternion); cap.scale.copy(skin.scale);
   cap.frustumCulled = skin.frustumCulled; cap.castShadow = false; cap.receiveShadow = skin.receiveShadow; cap.renderOrder = skin.renderOrder;

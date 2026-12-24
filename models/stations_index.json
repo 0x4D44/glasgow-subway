@@ -23,7 +23,18 @@
    "ceilingY": 3.895,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_bridge-street_lm.jpg",
+    "scale": 0.14579,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls"
+    ]
+   }
   },
   "buchanan-street": {
    "hall": "station_buchanan-street.glb",
@@ -51,7 +62,18 @@
    "ceilingY": 3.795,
    "coved": false,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_buchanan-street_lm.jpg",
+    "scale": 0.28477,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls"
+    ]
+   }
   },
   "cessnock": {
    "hall": "station_cessnock.glb",
@@ -75,7 +97,19 @@
    "ceilingY": 3.895,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_cessnock_lm.jpg",
+    "scale": 0.12488,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls",
+     "hall_art"
+    ]
+   }
   },
   "cowcaddens": {
    "hall": "station_cowcaddens.glb",
@@ -99,7 +133,18 @@
    "ceilingY": 3.895,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_cowcaddens_lm.jpg",
+    "scale": 0.14272,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls"
+    ]
+   }
   },
   "govan": {
    "hall": "station_govan.glb",
@@ -127,7 +172,19 @@
    "ceilingY": 4.095,
    "coved": false,
    "psd": true,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_govan_lm.jpg",
+    "scale": 0.56477,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls",
+     "hall_art"
+    ]
+   }
   },
   "hillhead": {
    "hall": "station_hillhead.glb",
@@ -155,7 +212,19 @@
    "ceilingY": 3.895,
    "coved": false,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_hillhead_lm.jpg",
+    "scale": 0.25644,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls",
+     "hall_art"
+    ]
+   }
   },
   "ibrox": {
    "hall": "station_ibrox.glb",
@@ -183,7 +252,19 @@
    "ceilingY": 3.995,
    "coved": false,
    "psd": true,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_ibrox_lm.jpg",
+    "scale": 0.59656,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls",
+     "hall_art"
+    ]
+   }
   },
   "kelvinbridge": {
    "hall": "station_kelvinbridge.glb",
@@ -207,7 +288,18 @@
    "ceilingY": 3.995,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_kelvinbridge_lm.jpg",
+    "scale": 0.13876,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls"
+    ]
+   }
   },
   "kelvinhall": {
    "hall": "station_kelvinhall.glb",
@@ -231,7 +323,19 @@
    "ceilingY": 3.795,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_kelvinhall_lm.jpg",
+    "scale": 0.15122,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls",
+     "hall_art"
+    ]
+   }
   },
   "kinning-park": {
    "hall": "station_kinning-park.glb",
@@ -255,7 +359,18 @@
    "ceilingY": 3.695,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_kinning-park_lm.jpg",
+    "scale": 0.16408,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls"
+    ]
+   }
   },
   "partick": {
    "hall": "station_partick.glb",
@@ -283,7 +398,19 @@
    "ceilingY": 4.095,
    "coved": false,
    "psd": true,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_partick_lm.jpg",
+    "scale": 0.5528,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls",
+     "hall_art"
+    ]
+   }
   },
   "shields-road": {
    "hall": "station_shields-road.glb",
@@ -307,7 +434,19 @@
    "ceilingY": 3.895,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_shields-road_lm.jpg",
+    "scale": 0.14483,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls",
+     "hall_art"
+    ]
+   }
   },
   "st-enoch": {
    "hall": "station_st-enoch.glb",
@@ -335,7 +474,18 @@
    "ceilingY": 4.295,
    "coved": false,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_st-enoch_lm.jpg",
+    "scale": 0.51635,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls"
+    ]
+   }
   },
   "st-georges-cross": {
    "hall": "station_st-georges-cross.glb",
@@ -359,7 +509,18 @@
    "ceilingY": 3.895,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_st-georges-cross_lm.jpg",
+    "scale": 0.14057,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls"
+    ]
+   }
   },
   "west-street": {
    "hall": "station_west-street.glb",
@@ -383,7 +544,18 @@
    "ceilingY": 3.895,
    "coved": true,
    "psd": false,
-   "platformTopY": 0.695
+   "platformTopY": 0.695,
+   "lightmap": {
+    "file": "station_west-street_lm.jpg",
+    "scale": 0.12049,
+    "objects": [
+     "hall_shell",
+     "hall_trim",
+     "hall_signs",
+     "hall_furniture",
+     "end_walls"
+    ]
+   }
   }
  }
 }

@@ -4,11 +4,36 @@
 // Origin = platform centre on the (straightened) track. Group is rotated/positioned into the world.
 // Also returns walker zones / obstacles (in x_l, z_l) and interaction anchors.
 import { GeoBuilder, canvasTex, tileTexture, nameSignTexture, infoPanelTexture, styleFor, drawRoundel, wrapText, drawIndicator } from './gfx.js';
-import { hallPosterZone, ceilingAtHallX, hallWallClutter } from './hall.js';
+import { hallPosterZone, ceilingAtHallX, hallWallClutter, contactShade, quadGroups } from './hall.js';
 import { hashStr, mulberry32, clamp } from './util.js';
 import { kitParts, instanceKit, placeMatrix } from './kit.js';
 import { buildStairs, stairZ, STAIR } from './stairs.js';
 import { advertOrder, cellRect } from './adverts.js';
+
+/** the next-train boards' bloom layer: blur in glow-canvas px (320 x 112 over a 288 x 80 face) and its strength */
+/** A ceiling strip light that runs through a departure board (they hang at z = +-5.5) stops short of it instead, with its glow: at +-5.5 m one ran into the back of the board and out of the front
+ *  (graphics reviews r137). Its faces used to be dropped where they met the board; every strip has long faces and two ends, so what was left was two end caps and a halo round bare ceiling, over
+ *  the board in all fifteen halls ("the fitting nearest the camera is an empty frame, yet throws a halo" - blind reviews r267, both). hg: this hall's copy; toL: hall x, z to the group's; at: the board. */
+export function shortenStrips(THREE, hg, toL, at, gap = 0.2) {
+  const inv = new THREE.Matrix4().copy(hg.matrixWorld).invert(), M = new THREE.Matrix4(), v = new THREE.Vector3(), cuts = [];
+  const each = (m, P, fn) => { M.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); const l = toL(v.x, v.z); fn(i, l[0], v.y, l[1]); } };
+  const strips = [], halos = []; hg.traverse((m) => { if (!m.isMesh || !m.material) return; if (m.material.name === 'strip_light') strips.push(m); else if (m.name === 'light_halo') halos.push(m); });
+  for (const m of strips) { const P = m.geometry.attributes.position, L = []; each(m, P, (i, x, y, z) => { L[i] = [x, y, z]; });
+    for (const q of quadGroups(m.geometry)) { const b = [Infinity, -Infinity, Infinity, -Infinity, 0]; for (const i of q) { const [x, y, z] = L[i]; b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], z); b[4] += y / q.length; }
+      if (!(b[1] > at.x0 && b[0] < at.x1 && b[4] > at.y)) continue;
+      for (const zz of [-5.5, 5.5]) { if (!(b[2] < zz + 0.15 && b[3] > zz - 0.15) || b[3] - b[2] < 0.6) continue; const up = b[3] - zz > zz - b[2], end = up ? b[2] : b[3], to = up ? zz + gap : zz - gap, far = up ? b[3] : b[2];
+        if (!cuts.some((c) => Math.abs(c.end - end) < 0.01 && Math.abs(c.x - (b[0] + b[1]) / 2) < 0.12)) cuts.push({ x: (b[0] + b[1]) / 2, w: (b[1] - b[0]) / 2, end, to, far }); } } }
+  if (!cuts.length) return 0;
+  const back = new THREE.Matrix4();
+  for (const m of [...strips, ...halos]) { let g = m.geometry, own = false; const ring = m.name === 'light_halo', P0 = g.attributes.position, moves = [], sizes = [];
+    each(m, P0, (i, x, y, z) => { for (const c of cuts) { if (Math.abs(x - c.x) > 0.12 + (ring ? 0.2 : 0)) continue; const lo = Math.min(c.end, c.far) - 0.08, hi = Math.max(c.end, c.far) + 0.08; if (z < lo || z > hi) continue;
+      if (Math.abs(z - c.end) < 0.08) moves.push([i, c.to - c.end]); if (!ring) sizes.push([i, Math.abs(c.far - c.to) / 2]); break; } });
+    if (!moves.length) continue; own = true; g = m.geometry = g.clone(); const P = g.attributes.position; back.multiplyMatrices(inv, m.matrixWorld); const imw = back.clone().invert(), s = toL(0, 1)[1] - toL(0, 0)[1];   /* (the template's geometry is shared: this hall's copy only) */
+    for (const [i, d] of moves) { v.fromBufferAttribute(P, i).applyMatrix4(back); v.z += d * s; v.applyMatrix4(imw); P.setXYZ(i, v.x, v.y, v.z); } P.needsUpdate = own;
+    const sp = g.attributes.stripP, sh = g.attributes.stripH; if (sp && sh) for (const [i, h] of sizes) { sp.setY(i, Math.sign(sp.getY(i)) * h); sh.setY(i, h); } }
+  return cuts.length;
+}
+export const BOARD_GLOW = { blur: 4, opacity: 0.55 };
 
 export const PY = 0.695;           // platform surface above rail head
 export const EDGE = 1.5;          // track centre to platform edge
@@ -139,6 +164,7 @@ export function buildStation(THREE, o) {
     // ---- A3 per-station hall (models/station_<id>.glb): placed so the own track sits at x=0, train centred on z=0
     const hg = hall.tpl.clone(true); hg.name = 'hall';
     hg.updateMatrixWorld(true);
+    try { contactShade(THREE, hg, hall.info); } catch (e) { console.warn('[sim] contact shade', e && e.message); }
     // bore stubs at the hall ends: the lit-concrete lining read as a glaring white ring against the unlit tunnel; fade it toward the dark bore
     { const dm = new Map(); hg.traverse((m) => { if (m.isMesh && /^end_walls/.test(m.name) && m.material && m.material.name === 'ring_concrete') { if (!dm.has(m.material)) { const c = m.material.clone(); c.color.multiplyScalar(0.4); dm.set(m.material, c); } m.material = dm.get(m.material); } }); }
     const sg = HL.sg, own = HL.ownX, toL = (x, z) => [sg * (x - own), sg * z];
@@ -169,7 +195,7 @@ export function buildStation(THREE, o) {
     // lights (hall empties light_k_j) and exit markers
     const portals = [];
     hg.traverse((n) => {
-      if (/^light_\d+_\d+$/.test(n.name)) { const [lx, lz] = toL(n.position.x, n.position.z); lights.push({ x: lx, y: n.position.y - 0.1, z: lz, c: hall.hints.light, i: 6, d: 16 }); }
+      if (/^light_\d+_\d+$/.test(n.name)) { const [lx, lz] = toL(n.position.x, n.position.z); lights.push({ x: lx, y: n.position.y - 0.7, z: lz, c: hall.hints.light, i: 6, d: 16 }); }
       else if (/^exit_marker/.test(n.name)) { const [lx, lz] = toL(n.position.x, n.position.z); portals.push({ x: lx, z: lz, y: PY }); }
     });
     for (const pl of HL.platLocal) zones.push({ kind: 'flat', x0: pl.x0, x1: pl.x1, z0: -PL, z1: PL, y: PY, name: 'platform' });
@@ -179,13 +205,20 @@ export function buildStation(THREE, o) {
       (hi.platforms || []).forEach(([a, b]) => {
         const lines = []; if (tx[1] != null && Math.min(Math.abs(a - tx[1]), Math.abs(b - tx[1])) < 2.4) lines.push('outer'); if (tx[0] != null && Math.min(Math.abs(a - tx[0]), Math.abs(b - tx[0])) < 2.4) lines.push('inner');
         if (!lines.length) return;
-        const xcH = (a + b) / 2, xl = HL.sg * (xcH - HL.ownX), ceil = ceilingAtHallX(hi, xcH), top = ceil - 0.12;
-        let h = 0.72; if (top - h < 2.8) h = Math.max(0.5, top - 2.8); const w = h * 640 / 192;
+        const xcH = (a + b) / 2, xl = HL.sg * (xcH - HL.ownX), ceil = ceilingAtHallX(hi, xcH), top = Math.min(ceil - 0.12, Math.min(ceilingAtHallX(hi, xcH - 0.76), ceilingAtHallX(hi, xcH + 0.76)) - 0.05);   /* (both its top corners clear of the vault too) */
+        let h = 0.42; if (top - h < 2.8) h = Math.max(0.34, top - 2.8); const w = h * 640 / 192;   // a slim LED board (~1.4 m), not a billboard
         const tex = canvasTex(THREE, 640, 192, (g, cw, ch) => drawIndicator(g, cw, ch, lines.map((l) => ({ line: l, name: l === 'outer' ? 'OUTER' : 'INNER', sub: l === 'outer' ? 'clockwise' : 'anticlockwise', eta: '-' }))));
         const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }); ownMats.push(mat);
-        const ind = { tex, lines, draw: (rows) => { const g = tex.image.getContext('2d'); drawIndicator(g, 640, 192, rows); tex.needsUpdate = true; }, key: '' }; indicators.push(ind);
+        /* the LEDs' own bloom: a blurred copy of the face, added over it and a little past its edges (blind review r176: the boards had "no glow or bloom, so
+           they read as printed panels rather than lit LEDs") */
+        const glowTex = canvasTex(THREE, 320, 112, () => {}), glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: BOARD_GLOW.opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); ownMats.push(glowMat);
+        const glow = () => { const gc = glowTex.image, gg = gc.getContext('2d'); gg.clearRect(0, 0, gc.width, gc.height); gg.filter = 'blur(' + BOARD_GLOW.blur + 'px)'; gg.drawImage(tex.image, 16, 16, gc.width - 32, gc.height - 32); gg.filter = 'none'; glowTex.needsUpdate = true; };
+        if (typeof document !== 'undefined' && tex.image && tex.image.getContext) glow();
+        const ind = { tex, lines, draw: (rows) => { const g = tex.image.getContext('2d'); drawIndicator(g, 640, 192, rows); tex.needsUpdate = true; if (glowTex.image && glowTex.image.getContext) glow(); }, key: '' }; indicators.push(ind);
+        shortenStrips(THREE, hg, toL, { x0: xl - w / 2 - 0.1, x1: xl + w / 2 + 0.1, y: top - 0.3 });
         for (const zz of [-5.5, 5.5]) {
           for (const fs of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(xl, top - h / 2, zz + fs * 0.03); if (fs < 0) m.rotation.y = Math.PI; group.add(m); }
+          for (const fs of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 320 / 288, h * 112 / 80), glowMat); m.position.set(xl, top - h / 2, zz + fs * 0.036); if (fs < 0) m.rotation.y = Math.PI; m.renderOrder = 2; m.name = 'board_glow'; group.add(m); }
           for (const rx of [-0.45, 0.45]) { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, ceil + 0.05 - top, 6), mBlack); rod.position.set(xl + rx * w, (top + ceil + 0.05) / 2, zz); group.add(rod); }
           const box = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, h + 0.06, 0.04), mBlack); box.position.set(xl, top - h / 2, zz); group.add(box);
         }
@@ -301,7 +334,8 @@ export function buildStation(THREE, o) {
     const z = useHall ? slots[i] : -PL + 8 + i * ((2 * PL - 16) / Math.max(1, nPanels - 1)) * (nPanels > 1 ? 1 : 0);
     if (useHall) {
       const cy = py0 + ph / 2, fr = new THREE.Mesh(new THREE.BoxGeometry(0.03, ph + 0.08, pw + 0.08), mFrame); fr.position.set(wx - S * 0.015, cy, z); group.add(fr);
-      plane(wx - S * 0.032, cy, z, -S, 0, pw, ph, mat);       // 3 cm proud of the wall, on a dark frame
+      mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;   /* (2 mm in front of the frame box, the frame won the depth test at the panel's far end and cut off the ends of the lines - blind reviews r162, both: "runs off the panel's right edge, 2008 cut off") */
+      plane(wx - S * 0.042, cy, z, -S, 0, pw, ph, mat);       // 4 cm proud of the wall, 1 cm clear of its dark frame
     } else plane(wx - S * 0.04, 1.55, z + 0.0, -S, 0, 0.95, 1.2, mat);
     panelPos.push({ z, x: wx, title: st.name, body });
     infoMats.push(mat);
@@ -423,7 +457,7 @@ export function buildStation(THREE, o) {
       const sp = specs.reduce((b, q) => (!b || Math.hypot(q.x - hx, q.d * STAIR.foot - hz) < Math.hypot(b.x - hx, b.d * STAIR.foot - hz) ? q : b), null);
       if (!sp || Math.hypot(sp.x - hx, sp.d * 21 - hz) > 1.5) {         // no stair for this marker: keep the old floor disc
         const ring = new THREE.Mesh(new THREE.CircleGeometry(0.7, 24), new THREE.MeshBasicMaterial({ color: 0x2bd47a, transparent: true, opacity: 0.35, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(pt.x, PY + 0.02, pt.z); group.add(ring);
-        for (const f of [1, -1]) plane(pt.x, 2.9, pt.z + f * 0.05, 0, f, 1.6, 0.4, signMat);
+        for (const f of [1, -1]) plane(pt.x, 2.9, pt.z + f * 0.05, 0, f, 2.2, 0.55, signMat);
         continue;
       }
       const dado = hallMat.dado ? hallMat.dado.clone() : null, wallM = hallMat.wall ? hallMat.wall.clone() : null; if (dado) ownMats.push(dado); if (wallM) ownMats.push(wallM);
@@ -443,7 +477,7 @@ export function buildStation(THREE, o) {
       anchors.stairs.push(pt.stair);
       // way-out sign hung over the foot, both faces, on two rods from the ceiling
       const sz = sgn * stairZ(sp, -0.35), top = sp.ceilMin, sx = pt.x;
-      for (const f of [1, -1]) plane(sx, 2.85, sz + f * 0.05, 0, f, 1.6, 0.4, signMat);
+      for (const f of [1, -1]) plane(sx, 2.85, sz + f * 0.05, 0, f, 2.2, 0.55, signMat);   /* (2.2 x 0.55 m, from 1.6 x 0.4: "tiny and unreadable even at mid distance" - blind review r199) */
       for (const rx of [-0.7, 0.7]) { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, top - 3.05, 6), rodMat); rod.position.set(sx + rx, (top + 3.05) / 2, sz); group.add(rod); }
     }
   }

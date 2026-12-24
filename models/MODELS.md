@@ -1,5 +1,7 @@
 # models/ - Glasgow Subway 3D assets (A3)
 
+> **PEOPLE FILES ARE PACKED** (`tools/people_pack.mjs`): shapes with EXT_meshopt_compression, pictures as WebP. A plain `GLTFLoader` cannot open them: give it three's `MeshoptDecoder` (`setMeshoptDecoder`). Before running a tool that edits one (`people_skinfit.py`, `people_lodhair.py`, `people_drop.mjs`, `people_rehair.mjs`), unpack it with `--unpack`; pack a new or edited file before committing it.
+
 > **SIGNALS (REVISION 6)**: `signal.glb` (post-mounted, 1.8 m), `signal_wall.glb` (tunnel-wall bracket) - root node `signal` (origin = foot of post / wall plate), `signal_housing`, lens meshes **`lamp_red`** and **`lamp_green`** (each with its OWN emissive material `lens_red` / `lens_green`: set `material.emissiveIntensity = 0` for OFF, ~4 for ON), empties `lamp_red_anchor`/`lamp_green_anchor` (point-light spots). Lenses face glTF +Z (towards trains travelling -Z); rotate 180 deg about Y for the other direction. `signal_boards.glb`: `board_trainstop`, `board_station_stop` ("STOP HERE"), `board_speed` (25 km/h ring; replace the map for other numbers), `plate_datum` (wall RFID/chainage plate) - all at the origin, post-mounted except the plate, front face toward +Z. Research says CBTC needs no lineside signals and a small green lamp at tunnel mouths is only a harmless cue.
 > **PEOPLE (REVISION 7)** `people.glb` (3.6 MB) + `people_meta.json`: 21 smooth, textured, rigged people (3.4-4.3k tris each), ONE 1024 atlas material `people_atlas` (faces with eyes/brows/nose/mouth, swatches). Variants: man_commuter, man_hoodie, man_longcoat, man_elder, man_puffer, man_beard, staff_hivis, man_student, woman_coat, woman_puffer, woman_dress, woman_elder, woman_student, woman_scarf, woman_bob, teen_boy, teen_girl, boy, boy_small, girl, girl_small. Nodes: armature root `person_<id>` + `person_<id>_mesh`; origin exactly at the soles, faces glTF -Z. REPLACES revision 6: old `person_0..`, `person_man_*` ids with per-person clips `<id>__walk` etc. are GONE.
 > True heights (m): adults 1.54-1.78 (tallest man_student 1.779, all <= 1.80), teens 1.56-1.66, boys 1.36/1.19, girls 1.28/1.10. Headroom rule: train interior is 1.88 m at the centreline and 1.68 m above bench fronts, so every standing adult fits; do not scale people up. Per-person heightM, shoulderWidthM, eyeHeightM, seatRootDropM, seatedEyeHeightM, seatedHeadTopM, hipHeightM, walkSpeedMps (walk) / walkFastSpeedMps, tris and clips[] are in `people_meta.json`.
@@ -466,6 +468,11 @@ Armfit, legradii and the skin budgets re-derived from the rebuilt files.
 - This answers the scowl (`woman_midi`, `ya_smile_halter`) and the crooked pout (`adult_smile_blouse`) that review 46 found.
 - `man_longcoat`'s eyes are brown (the pale blue-green read as washed out at every distance).
 - Rebuilt both files. The post-build chain ran as usual and the skin budgets were re-derived.
+
+## car.glb (the street's parked cars)
+- Made by `tools/make_car.py` with numpy alone: `python -I tools/make_car.py models/car.glb`. (The first version, a hatchback built in Blender, was opaque and boxy; it was replaced in round r266.)
+- Two bodies, `car_hatch` and `car_estate`, about 37,000 triangles each, with a light version of each for the distance, `car_hatch_far` and `car_estate_far`, about 9,000.
+- 4.1 m long along +x (the front), 1.78 m wide, standing on y = 0. `streetdress.js` stretches each to its car's length, swaps `mat_carpaint` and `mat_carglass` for its own materials, and adds the number plates' lettering (year codes that have never been issued).
 
 ## Known gaps / TODO
 Nose shape is faceted; no door hinge animations on saloon end doors; vertex AO not baked; station tile texture density 0.125 m; escalator/stairs simplified.

@@ -87,11 +87,13 @@ export function tileTexture(THREE, base, grout = '#c9c3b2', rows = 8, seed = 1, 
 }
 
 /** SPT-style roundel (orange circle, white bar) */
+/** The Subway's mark: a white S on an orange disc inside a thin white ring (the bar-through-a-ring roundel read as "a London Underground pastiche, not Glasgow Subway branding" - blind review r156). */
 export function drawRoundel(g, cx, cy, r, accent = '#f08a1c') {
+  g.save();
   g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = accent; g.fill();
-  g.beginPath(); g.arc(cx, cy, r * 0.72, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
-  g.beginPath(); g.arc(cx, cy, r * 0.5, 0, Math.PI * 2); g.fillStyle = accent; g.fill();
-  g.fillStyle = '#fff'; g.fillRect(cx - r * 1.18, cy - r * 0.14, r * 2.36, r * 0.28);
+  g.beginPath(); g.arc(cx, cy, r * 0.86, 0, Math.PI * 2); g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, r * 0.07); g.stroke();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(r * 1.3)}px Arial, Helvetica, sans-serif`; g.fillText('S', cx, cy + r * 0.06);
+  g.restore();
 }
 
 export function nameSignTexture(THREE, name, style, opts = {}) {
@@ -141,11 +143,11 @@ export function infoPanelTexture(THREE, title, body, style, opts = {}) {
     let ts = 58; g.font = `700 ${ts}px Arial`; while (g.measureText(title).width > w - 170 && ts > 28) { ts -= 2; g.font = `700 ${ts}px Arial`; }
     g.fillText(title, 138, 66);
     g.fillStyle = '#1a1a1a'; g.textBaseline = 'alphabetic';
-    const top = 172, bottom = h - 46, maxW = w - 88;
-    let size = 56, lines = [];
-    for (; size >= 26; size -= 2) { g.font = `${size}px Georgia, serif`; lines = wrapLines(g, body, maxW); if (lines.length * size * 1.28 <= bottom - top) break; }
-    const lh = size * 1.28; g.font = `${size}px Georgia, serif`;
-    lines.forEach((l, i) => g.fillText(l, 44, top + size * 0.82 + i * lh));
+    const top = 172, bottom = h - 46, maxW = w - 150;   /* (from w - 88: the frame lies over the canvas's edges and cut the longest lines' last words - blind reviews r167, r168: "beneath", "2008." clipped) */
+    let size = 72, lines = [];   /* (from 56, and the block centred below: two short facts sat in the top third over an empty cream sheet - blind review r156) */
+    for (; size >= 26; size -= 2) { g.font = `500 ${size}px Arial, Helvetica, sans-serif`; lines = wrapLines(g, body, maxW); if (lines.length * size * 1.28 <= bottom - top) break; }
+    const lh = size * 1.28; g.font = `500 ${size}px Arial, Helvetica, sans-serif`;   /* (Georgia, absent on many machines, fell back to a default Times: "a browser fallback font, not a designed transit poster" - blind review r128) */
+    const y0 = top + Math.max(0, (bottom - top - lines.length * lh) / 2); lines.forEach((l, i) => g.fillText(l, 64, y0 + size * 0.82 + i * lh));
     g.fillStyle = style.trim; g.fillRect(0, h - 22, w, 22);
   });
   return canvasTex(THREE, 512, 640, (g, w, h) => {
@@ -153,28 +155,45 @@ export function infoPanelTexture(THREE, title, body, style, opts = {}) {
     g.fillStyle = style.dado; g.fillRect(0, 0, w, 86);
     drawRoundel(g, 54, 43, 26, style.accent);
     g.fillStyle = '#fff'; g.font = '600 34px Arial'; g.textBaseline = 'middle'; g.fillText(title, 100, 46);
-    g.fillStyle = '#1a1a1a'; g.textBaseline = 'alphabetic'; g.font = '30px Georgia, serif';
+    g.fillStyle = '#1a1a1a'; g.textBaseline = 'alphabetic'; g.font = '500 30px Arial, Helvetica, sans-serif';
     wrapText(g, body, 34, 150, w - 68, 42);
     g.fillStyle = style.trim; g.fillRect(0, h - 14, w, 14);
   });
 }
 
-/** Dot-matrix style "next train" board: rows = [{ name, sub, eta, unit? }] (eta already formatted: 'Due', '2 min', 'In station', '-'; unit = the fleet number of that train, shown beside the time). */
-export function drawIndicator(g, w, h, rows) {
-  g.fillStyle = '#07090b'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = '#2a2f36'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
-  const n = Math.max(1, rows.length), rh = (h - 16) / n;
+/** Lay the rows out as text on a small canvas: one canvas pixel = one LED (drawIndicator turns it into dots). */
+function layoutIndicator(g, w, h, rows) {
+  g.clearRect(0, 0, w, h);
+  const n = Math.max(1, rows.length), rh = (h - 2) / n, F = (px, wt) => `${wt} ${Math.max(5, Math.round(px))}px Arial, Helvetica, sans-serif`;
   rows.forEach((r, i) => {
-    const y0 = 8 + i * rh, cy = y0 + rh / 2;
-    g.textBaseline = 'middle'; g.textAlign = 'left';
+    const y0 = 1 + i * rh, cy = y0 + rh / 2;
+    /* the name and the time on one baseline, 'clockwise' and the unit on another: each was centred on a height of its own (review r138) */
+    const two = r.unit != null && r.eta !== '-', b1 = Math.round(cy + rh * 0.02), b2 = Math.round(cy + rh * 0.385); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     g.fillStyle = r.line === 'inner' ? '#7fd4ff' : '#ffb02e';
-    g.font = `700 ${Math.round(rh * 0.40)}px "Courier New", monospace`; g.fillText(r.name, 22, cy - rh * 0.12);
-    g.fillStyle = '#8a8f96'; g.font = `600 ${Math.round(rh * 0.22)}px "Courier New", monospace`; g.fillText(r.sub, 24, cy + rh * 0.26);
-    g.textAlign = 'right'; g.fillStyle = r.eta === 'Due' || r.eta === 'In station' ? '#ffffff' : '#ffb02e';
-    g.font = `700 ${Math.round(rh * 0.52)}px "Courier New", monospace`; g.fillText(r.eta, w - 24, cy);
-    if (r.unit != null && r.eta !== '-') {   // which train: dim, right-aligned just left of the time
-      const etaW = g.measureText(r.eta).width; g.fillStyle = '#9aa1a9'; g.font = `600 ${Math.round(rh * 0.30)}px "Courier New", monospace`; g.fillText(`unit ${r.unit}`, w - 24 - etaW - 20, cy);
-    }
-    if (i < n - 1) { g.fillStyle = '#1b1f24'; g.fillRect(14, y0 + rh - 1, w - 28, 2); }
+    g.font = F(rh * 0.47, 700); g.fillText(r.name, 5, b1);
+    g.fillStyle = '#c8822a'; g.font = F(rh * 0.29, 400); { let x = 5; for (const ch of r.sub) { g.fillText(ch, x, b2); x += Math.max(2, Math.ceil(g.measureText(ch).width + 0.35)); } }   /* (letter by letter on whole dots: spaced by the font at 6 dots high, the c ran into the l - reviews r139) */
+    g.textAlign = 'right'; g.fillStyle = r.eta === 'Due' || r.eta === 'In station' ? '#fff1c8' : '#ffb02e';
+    g.font = F(rh * 0.47, 700); const room = w - 14 - g.measureText(r.name).width;   /* the time shrinks to the space the line name leaves: 'In station' at full size ran into 'OUTER' (blind reviews r134, both: "garbled, overlapping glyphs") */
+    let ep = rh * 0.47; g.font = F(ep, 700); const ew = g.measureText(r.eta).width; if (ew > room) { ep *= room / ew; g.font = F(ep, 700); }
+    g.fillText(r.eta, w - 5, two ? b1 : Math.round(cy + rh * 0.17));
+    if (two) { g.fillStyle = '#c8822a'; g.font = F(rh * 0.29, 400); g.fillText(`unit ${r.unit}`, w - 5, b2); }   // which train: small, under the time (never across the name: Hillhead)
   });
+}
+
+let _ledBuf = null;
+/** Dot-matrix "next train" board: rows = [{ name, sub, eta, unit? }] (eta already formatted: 'Due', '2 min', 'In station', '-'; unit = the fleet number of that train, shown under the time). Drawn as round LEDs, 4 canvas px each, unlit ones faintly visible. */
+export function drawIndicator(g, w, h, rows) {
+  const P = 4, cw = Math.floor(w / P), ch = Math.floor(h / P);
+  if (!_ledBuf || _ledBuf.width !== cw || _ledBuf.height !== ch) { _ledBuf = document.createElement('canvas'); _ledBuf.width = cw; _ledBuf.height = ch; }
+  const b = _ledBuf.getContext('2d', { willReadFrequently: true }); layoutIndicator(b, cw, ch, rows);
+  const px = b.getImageData(0, 0, cw, ch).data;
+  g.fillStyle = '#050607'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const k = (y * cw + x) * 4, a = px[k + 3] / 255, cx = x * P + P / 2, cy = y * P + P / 2;
+    if (a > 0.42) {   // lit: a soft halo, then the bright dot
+      g.fillStyle = `rgba(${px[k]},${px[k + 1]},${px[k + 2]},0.22)`; g.beginPath(); g.arc(cx, cy, P * 0.62, 0, 6.2832); g.fill();
+      g.fillStyle = `rgb(${px[k]},${px[k + 1]},${px[k + 2]})`; g.beginPath(); g.arc(cx, cy, P * 0.38, 0, 6.2832); g.fill();
+    } else { g.fillStyle = '#17130e'; g.beginPath(); g.arc(cx, cy, P * 0.3, 0, 6.2832); g.fill(); }
+  }
+  g.strokeStyle = '#2a2f36'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
 }

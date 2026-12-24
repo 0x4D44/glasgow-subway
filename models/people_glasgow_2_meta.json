@@ -1,0 +1,47 @@
+{
+ "note": "Three adults who are nobody, made by tools/people_glasgow; written by tools/people_clachan.mjs, never by hand.",
+ "people": [
+  {
+   "id": "minh",
+   "kind": "man",
+   "outfit": "shorts",
+   "wears": "sport_shorts hoodie",
+   "made": "clachan",
+   "heightM": 1.719,
+   "shoulderWidthM": 0.474,
+   "eyeHeightM": 1.619,
+   "hipHeightM": 0.937,
+   "walkSpeedMps": 1.353,
+   "walkFastSpeedMps": 1.978,
+   "tris": 49970
+  },
+  {
+   "id": "lewis",
+   "kind": "man",
+   "outfit": "shorts",
+   "wears": "sport_shorts sweatshirt",
+   "made": "clachan",
+   "heightM": 1.769,
+   "shoulderWidthM": 0.466,
+   "eyeHeightM": 1.663,
+   "hipHeightM": 0.975,
+   "walkSpeedMps": 1.408,
+   "walkFastSpeedMps": 2.058,
+   "tris": 48333
+  },
+  {
+   "id": "isla",
+   "kind": "woman",
+   "outfit": "leggings",
+   "wears": "leggings running_jumper gilet_vest",
+   "made": "clachan",
+   "heightM": 1.693,
+   "shoulderWidthM": 0.406,
+   "eyeHeightM": 1.577,
+   "hipHeightM": 0.878,
+   "walkSpeedMps": 1.268,
+   "walkFastSpeedMps": 1.853,
+   "tris": 63283
+  }
+ ]
+}

@@ -5,6 +5,27 @@ Only CC0 and CC-BY assets are used (no AGPL, NC or share-alike).
 ## Attribution
 People in `people.glb` / `people_lod.glb` were generated with MPFB2 (MakeHuman Plugin For Blender, GPL code used as a tool) from the CC0 MakeHuman base mesh, targets, skins, hair, eyes and clothes, plus CC-BY clothes and hair by culturalibre, DredNicolson, Elvaerwyn, Mindfront (Sweden), MTKnife and punkduck, all from the MakeHuman community asset repository (https://static.makehumancommunity.org/assets.html). CC-BY items: (c) the authors named below, licensed CC BY (3.0 / 4.0), https://creativecommons.org/licenses/by/4.0/ ; textures were resized and re-compressed, meshes decimated and fitted. Tartan kilts, skirts, hose, sporran, sash, trews and all other models are our own work (generic setts, no official clan tartan is claimed).
 
+## The Clachan people
+The twelve adults in `people_clachan.glb` / `people_clachan_lod.glb` are from the `clachan` repository (`art/people`, its commit 6bbe811), converted by `tools/people_clachan.mjs`. They are nobody real. From its `art/README.md`:
+- **ICT Face Model Light** (ICT-FaceKit) by Ruilong Li, Karl Bladin, Yajie Zhao, Chinmay Chinara, Owen Ingraham, Pengda Xiang, Xinglei Ren, Pratusha Prasad, Bipin Kishore, Jun Xing and Hao Li, copyright 2020 USC Institute for Creative Technologies, MIT licence (below), https://github.com/ICT-VGL/ICT-FaceKit: the heads and the face shapes.
+- **MakeHuman** base mesh, targets, rig, weights, system skins and shoes, CC0: the bodies.
+- **Shoes**, refitted, thinned, recoloured, prints and badges removed: `punkduck_tennis_shoes`, `punkduck_running_shoes_01`, `punkduck_comfortable_sneakers` by punkduck (CC BY 3.0; http://www.makehumancommunity.org/node/748, /570, /438), `elvs_zombie_killer_sneakers` by Elvaerwyn (CC BY; node/2687), `toigo_ballet_flats` by MargaretToigo (CC0; node/1734).
+- **Z-Image-Turbo** by Tongyi-MAI, Apache 2.0, used as a tool on renders of these people to paint their skin.
+
+## The second twelve
+The twelve adults in `people_glasgow.glb` / `people_glasgow_lod.glb` were made for this repository with clachan's tools (`tools/people_glasgow`; their recipes are in clachan since 24 December 2026), and are nobody real; so were the three in `people_glasgow_2.glb` / `people_glasgow_2_lod.glb`. Their clothes and hair are our own work, made by code, and so is the hair of two of the children (`girl_small`, `girl_school_kilt`: `tools/people_rehair.mjs`). The rest is from:
+- **ICT Face Model Light**, as above (MIT licence, below): the heads and the face shapes.
+- **MakeHuman** base mesh, targets, rig, weights, system skins and shoes (`shoes01`, `shoes04`), CC0; arm and cheek shapes by Mindfront and Elvaerwyn (asset packs `arms01`, `cheek01`), CC0: the bodies.
+- **Shoes**, refitted, thinned, recoloured, prints and badges removed: those named above, and `mindfront_shoes_biker_boots_male` by Mindfront (Sweden) (CC BY 4.0; http://www.makehumancommunity.org/node/624), `toigo_ankle_boots_male` by MargaretToigo (CC0; node/1743).
+
+ICT-FaceKit's licence:
+
+> MIT License. Copyright (c) 2020 USC Institute for Creative Technologies
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> The Software is provided "as is", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. In no event shall the authors or copyright holders be liable for any claim, damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in connection with the Software or the use or other dealings in the Software.
+
 ## Assets
 | asset | author | licence |
 |---|---|---|
@@ -164,3 +185,5 @@ People in `people.glb` / `people_lod.glb` were generated with MPFB2 (MakeHuman P
 Station and in-train adverts in `adverts.jpg`, `adverts_land.jpg` and `adverts_cards.jpg` were generated with OpenAI image generation (via the Codex CLI) from our own briefs (`tools/adverts_prompts.md`). Every product, brand, book, author and charity in them is fictional.
 
 The T-shirt chest prints in `tee_prints.png` were generated the same way from our own briefs (`tools/tee_prompts.md`) and keyed and packed by `tools/build_tee_prints.py`. Every name, brand and logo on them is fictional or one of this site's own documents.
+
+`tunic_linen.jpg` is our own drawing: `tools/make_tunic_tex.py` paints it from the rest-pose shape of one tunic in `people.glb`. It takes the place of that garment's own picture when the model loads.
