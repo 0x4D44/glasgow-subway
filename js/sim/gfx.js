@@ -6,7 +6,7 @@ export function canvasTex(THREE, w, h, draw, opts = {}) {
   const g = c.getContext('2d'); draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = opts.aniso || 4;
+  t.anisotropy = opts.aniso || 16;   /* (at 4, a sign seen along the platform was read at the size of its narrow side and blurred; the driver caps it at what the card has) */
   if (opts.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   t.userData.canvas = c;
   return t;
@@ -87,12 +87,20 @@ export function tileTexture(THREE, base, grout = '#c9c3b2', rows = 8, seed = 1, 
 }
 
 /** SPT-style roundel (orange circle, white bar) */
+/** The lettering of every sign, one family: the name boards are baked in Inter and the rest were drawn in whatever stood in for Arial (both reviews r153: "mismatched typefaces"). fonts/: a Latin subset, SIL Open Font License.
+ *  Waited for before anything is drawn on a canvas; if it cannot be had the lettering falls back to Arial. */
+export async function loadSignFont(url) {
+  if (typeof FontFace === 'undefined' || typeof document === 'undefined' || !document.fonts) return 0; let n = 0;
+  await Promise.all([[400, 'Regular'], [500, 'Medium'], [600, 'SemiBold'], [700, 'Bold']].map(async ([weight, f]) => { try { const q = new FontFace('Subway Sans', `url(${url('fonts/inter-' + f + '.woff2')})`, { weight: String(weight) }); await q.load(); document.fonts.add(q); n++; } catch (e) { console.warn('[sim] sign font', f, e && e.message); } }));
+  return n;
+}
+
 /** The Subway's mark: a white S on an orange disc inside a thin white ring (the bar-through-a-ring roundel read as "a London Underground pastiche, not Glasgow Subway branding" - blind review r156). */
 export function drawRoundel(g, cx, cy, r, accent = '#f08a1c') {
   g.save();
-  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = accent; g.fill();
-  g.beginPath(); g.arc(cx, cy, r * 0.86, 0, Math.PI * 2); g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, r * 0.07); g.stroke();
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(r * 1.3)}px Arial, Helvetica, sans-serif`; g.fillText('S', cx, cy + r * 0.06);
+  /* the mark of the platform name boards (hall.js boardRoundels), the same on every sign: an orange ring, a white one, and the S on slate. In each station's own accent it came out yellow at one and red at the next (graphics round r153) */
+  for (const [k, c] of [[1, '#f06218'], [0.8, '#f6f6f2'], [0.66, '#343840']]) { g.beginPath(); g.arc(cx, cy, r * k, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(r * 1.1)}px "Subway Sans", Arial, Helvetica, sans-serif`; g.fillText('S', cx, cy + r * 0.06);
   g.restore();
 }
 
@@ -103,10 +111,10 @@ export function nameSignTexture(THREE, name, style, opts = {}) {
     g.fillStyle = style.trim; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
     drawRoundel(g, h * 0.5, h * 0.5, h * 0.3, style.accent);
     g.fillStyle = '#fff'; g.textBaseline = 'middle';
-    let size = h * 0.42; g.font = `600 ${size}px "Helvetica Neue", Arial, sans-serif`;
-    while (g.measureText(name).width > w - h * 1.25 && size > 20) { size -= 4; g.font = `600 ${size}px "Helvetica Neue", Arial, sans-serif`; }
+    let size = h * 0.42; g.font = `600 ${size}px "Subway Sans", "Helvetica Neue", Arial, sans-serif`;
+    while (g.measureText(name).width > w - h * 1.25 && size > 20) { size -= 4; g.font = `600 ${size}px "Subway Sans", "Helvetica Neue", Arial, sans-serif`; }
     g.fillText(name, h * 0.95, h * 0.5 + 2);
-    if (opts.sub) { g.font = `400 ${h * 0.13}px Arial`; g.fillStyle = '#ffd89a'; g.fillText(opts.sub, h * 0.97, h * 0.88); }
+    if (opts.sub) { g.font = `400 ${h * 0.13}px "Subway Sans", Arial`; g.fillStyle = '#ffd89a'; g.fillText(opts.sub, h * 0.97, h * 0.88); }
   });
 }
 
@@ -140,13 +148,13 @@ export function infoPanelTexture(THREE, title, body, style, opts = {}) {
     g.fillStyle = style.dado; g.fillRect(0, 0, w, 124);
     drawRoundel(g, 76, 62, 38, style.accent);
     g.fillStyle = '#fff'; g.textBaseline = 'middle';
-    let ts = 58; g.font = `700 ${ts}px Arial`; while (g.measureText(title).width > w - 170 && ts > 28) { ts -= 2; g.font = `700 ${ts}px Arial`; }
+    let ts = 58; g.font = `700 ${ts}px "Subway Sans", Arial`; while (g.measureText(title).width > w - 170 && ts > 28) { ts -= 2; g.font = `700 ${ts}px "Subway Sans", Arial`; }
     g.fillText(title, 138, 66);
     g.fillStyle = '#1a1a1a'; g.textBaseline = 'alphabetic';
     const top = 172, bottom = h - 46, maxW = w - 150;   /* (from w - 88: the frame lies over the canvas's edges and cut the longest lines' last words - blind reviews r167, r168: "beneath", "2008." clipped) */
     let size = 72, lines = [];   /* (from 56, and the block centred below: two short facts sat in the top third over an empty cream sheet - blind review r156) */
-    for (; size >= 26; size -= 2) { g.font = `500 ${size}px Arial, Helvetica, sans-serif`; lines = wrapLines(g, body, maxW); if (lines.length * size * 1.28 <= bottom - top) break; }
-    const lh = size * 1.28; g.font = `500 ${size}px Arial, Helvetica, sans-serif`;   /* (Georgia, absent on many machines, fell back to a default Times: "a browser fallback font, not a designed transit poster" - blind review r128) */
+    for (; size >= 26; size -= 2) { g.font = `500 ${size}px "Subway Sans", Arial, Helvetica, sans-serif`; lines = wrapLines(g, body, maxW); if (lines.length * size * 1.28 <= bottom - top) break; }
+    const lh = size * 1.28; g.font = `500 ${size}px "Subway Sans", Arial, Helvetica, sans-serif`;   /* (Georgia, absent on many machines, fell back to a default Times: "a browser fallback font, not a designed transit poster" - blind review r128) */
     const y0 = top + Math.max(0, (bottom - top - lines.length * lh) / 2); lines.forEach((l, i) => g.fillText(l, 64, y0 + size * 0.82 + i * lh));
     g.fillStyle = style.trim; g.fillRect(0, h - 22, w, 22);
   });
@@ -154,11 +162,21 @@ export function infoPanelTexture(THREE, title, body, style, opts = {}) {
     g.fillStyle = '#f4efe3'; g.fillRect(0, 0, w, h);
     g.fillStyle = style.dado; g.fillRect(0, 0, w, 86);
     drawRoundel(g, 54, 43, 26, style.accent);
-    g.fillStyle = '#fff'; g.font = '600 34px Arial'; g.textBaseline = 'middle'; g.fillText(title, 100, 46);
-    g.fillStyle = '#1a1a1a'; g.textBaseline = 'alphabetic'; g.font = '500 30px Arial, Helvetica, sans-serif';
+    g.fillStyle = '#fff'; g.font = '600 34px "Subway Sans", Arial'; g.textBaseline = 'middle'; g.fillText(title, 100, 46);
+    g.fillStyle = '#1a1a1a'; g.textBaseline = 'alphabetic'; g.font = '500 30px "Subway Sans", Arial, Helvetica, sans-serif';
     wrapText(g, body, 34, 150, w - 68, 42);
     g.fillStyle = style.trim; g.fillRect(0, h - 14, w, 14);
   });
+}
+
+/** A 5 x 7 dot face for the board's second line. Two trains share an island platform's board, so its small text is 7 dots high, and a drawn typeface cut to whole dots at that size lost its strokes:
+ *  "unit" and "anticlockwise" were unreadable at eleven of the fifteen stations. Rows top to bottom, five bits each. */
+const DOTS = { a: [0, 0, 14, 1, 15, 17, 15], c: [0, 0, 14, 17, 16, 17, 14], e: [0, 0, 14, 17, 31, 16, 14], i: [4, 0, 12, 4, 4, 4, 14], k: [16, 16, 18, 20, 24, 20, 18], l: [12, 4, 4, 4, 4, 4, 14], n: [0, 0, 22, 25, 17, 17, 17], o: [0, 0, 14, 17, 17, 17, 14], s: [0, 0, 15, 16, 14, 1, 30], t: [8, 8, 28, 8, 8, 9, 6], u: [0, 0, 17, 17, 17, 19, 13], w: [0, 0, 17, 17, 21, 21, 10], ' ': [0, 0, 0, 0, 0, 0, 0],
+  0: [14, 17, 19, 21, 25, 17, 14], 1: [4, 12, 4, 4, 4, 4, 14], 2: [14, 17, 1, 2, 4, 8, 31], 3: [31, 2, 4, 2, 1, 17, 14], 4: [2, 6, 10, 18, 31, 2, 2], 5: [31, 16, 30, 1, 1, 17, 14], 6: [6, 8, 16, 30, 17, 17, 14], 7: [31, 1, 2, 4, 8, 8, 8], 8: [14, 17, 17, 14, 17, 17, 14], 9: [14, 17, 17, 15, 1, 2, 12] };
+/** t in the dot face, its feet on row `base`; right: x is its right-hand edge. false if it has a letter the face lacks */
+function dotText(g, t, x, base, right) {
+  t = String(t); for (const ch of t) if (!DOTS[ch]) return false; if (right) x -= t.length * 6 - 1;
+  for (const ch of t) { DOTS[ch].forEach((r, y) => { for (let c = 0; c < 5; c++) if (r & (16 >> c)) g.fillRect(x + c, base - 7 + y, 1, 1); }); x += 6; } return true;
 }
 
 /** Lay the rows out as text on a small canvas: one canvas pixel = one LED (drawIndicator turns it into dots). */
@@ -168,32 +186,40 @@ function layoutIndicator(g, w, h, rows) {
   rows.forEach((r, i) => {
     const y0 = 1 + i * rh, cy = y0 + rh / 2;
     /* the name and the time on one baseline, 'clockwise' and the unit on another: each was centred on a height of its own (review r138) */
-    const two = r.unit != null && r.eta !== '-', b1 = Math.round(cy + rh * 0.02), b2 = Math.round(cy + rh * 0.385); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const small = rh * 0.29 < 9, big = rh * (small ? 0.52 : 0.47), two = r.unit != null && r.eta !== '-', b1 = Math.round(cy + rh * 0.02), b2 = Math.round(cy + rh * 0.385); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     g.fillStyle = r.line === 'inner' ? '#7fd4ff' : '#ffb02e';
-    g.font = F(rh * 0.47, 700); g.fillText(r.name, 5, b1);
-    g.fillStyle = '#c8822a'; g.font = F(rh * 0.29, 400); { let x = 5; for (const ch of r.sub) { g.fillText(ch, x, b2); x += Math.max(2, Math.ceil(g.measureText(ch).width + 0.35)); } }   /* (letter by letter on whole dots: spaced by the font at 6 dots high, the c ran into the l - reviews r139) */
+    g.font = F(big, 700); g.fillText(r.name, 5, b1);
+    g.fillStyle = small ? '#e0932e' : '#c8822a'; g.font = F(rh * 0.29, 400); if (!small || !dotText(g, r.sub, 5, b2, false)) { let x = 5; for (const ch of r.sub) { g.fillText(ch, x, b2); x += Math.max(2, Math.ceil(g.measureText(ch).width + 0.35)); } }   /* (letter by letter on whole dots: spaced by the font at 6 dots high, the c ran into the l - reviews r139) */
     g.textAlign = 'right'; g.fillStyle = r.eta === 'Due' || r.eta === 'In station' ? '#fff1c8' : '#ffb02e';
-    g.font = F(rh * 0.47, 700); const room = w - 14 - g.measureText(r.name).width;   /* the time shrinks to the space the line name leaves: 'In station' at full size ran into 'OUTER' (blind reviews r134, both: "garbled, overlapping glyphs") */
-    let ep = rh * 0.47; g.font = F(ep, 700); const ew = g.measureText(r.eta).width; if (ew > room) { ep *= room / ew; g.font = F(ep, 700); }
+    g.font = F(big, 700); const room = w - 14 - g.measureText(r.name).width;   /* the time shrinks to the space the line name leaves: 'In station' at full size ran into 'OUTER' (blind reviews r134, both: "garbled, overlapping glyphs") */
+    let ep = big; g.font = F(ep, 700); const ew = g.measureText(r.eta).width; if (ew > room) { ep *= room / ew; g.font = F(ep, 700); }
     g.fillText(r.eta, w - 5, two ? b1 : Math.round(cy + rh * 0.17));
-    if (two) { g.fillStyle = '#c8822a'; g.font = F(rh * 0.29, 400); g.fillText(`unit ${r.unit}`, w - 5, b2); }   // which train: small, under the time (never across the name: Hillhead)
+    if (two) { g.fillStyle = small ? '#e0932e' : '#c8822a'; g.font = F(rh * 0.29, 400); if (!small || !dotText(g, `unit ${r.unit}`, w - 5, b2, true)) g.fillText(`unit ${r.unit}`, w - 5, b2); }   // which train: small, under the time (never across the name: Hillhead)
   });
 }
 
-let _ledBuf = null;
-/** Dot-matrix "next train" board: rows = [{ name, sub, eta, unit? }] (eta already formatted: 'Due', '2 min', 'In station', '-'; unit = the fleet number of that train, shown under the time). Drawn as round LEDs, 4 canvas px each, unlit ones faintly visible. */
+let _ledBuf = null, _ledOff = null;
+const _ledOn = new Map();
+/** one lit LED, 8 x 8 canvas px: a round lens, its middle nearly white, a soft spill round it that meets its neighbours' */
+function ledDot(r, gn, b) {
+  const key = r << 16 | gn << 8 | b; let c = _ledOn.get(key); if (c) return c; if (_ledOn.size > 40) _ledOn.clear();
+  c = document.createElement('canvas'); c.width = c.height = 12; const g = c.getContext('2d'), up = (v, k) => Math.round(v + (255 - v) * k), gr = g.createRadialGradient(6, 6, 0, 6, 6, 6);
+  gr.addColorStop(0, `rgb(${up(r, 0.4)},${up(gn, 0.3)},${up(b, 0.2)})`); gr.addColorStop(0.28, `rgb(${up(r, 0.12)},${up(gn, 0.08)},${up(b, 0.03)})`); gr.addColorStop(0.5, `rgb(${r},${gn},${b})`); gr.addColorStop(0.62, `rgba(${r},${gn},${b},0.5)`); gr.addColorStop(0.72, `rgba(${r},${gn},${b},0.24)`); gr.addColorStop(1, `rgba(${r},${gn},${b},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 12, 12); _ledOn.set(key, c); return c;
+}
+/** Dot-matrix "next train" board: rows = [{ name, sub, eta, unit? }] (eta already formatted: 'Due', '2 min', 'In station', '-'; unit = the fleet number of that train, shown under the time). Drawn as round LEDs, unlit ones faintly visible.
+ *  w x h is the board's nominal size, 4 px to an LED; the canvas is taken to twice that, for at 4 px a dot has no room to be round and the lit strokes read as brickwork from under the board. */
 export function drawIndicator(g, w, h, rows) {
-  const P = 4, cw = Math.floor(w / P), ch = Math.floor(h / P);
-  if (!_ledBuf || _ledBuf.width !== cw || _ledBuf.height !== ch) { _ledBuf = document.createElement('canvas'); _ledBuf.width = cw; _ledBuf.height = ch; }
+  const cw = Math.floor(w / 4), ch = Math.floor(h / 4), P = 8, W = cw * P, H = ch * P;
+  if (g.canvas.width !== W || g.canvas.height !== H) { g.canvas.width = W; g.canvas.height = H; }
+  if (!_ledBuf || _ledBuf.width !== cw || _ledBuf.height !== ch) { _ledBuf = document.createElement('canvas'); _ledBuf.width = cw; _ledBuf.height = ch; _ledOff = null; }
+  if (!_ledOff) {   // the board unlit: black louvre, a row of dead lenses each with a glint of the lamps on its upper edge
+    _ledOff = document.createElement('canvas'); _ledOff.width = W; _ledOff.height = H; const o = _ledOff.getContext('2d'); o.fillStyle = '#060607'; o.fillRect(0, 0, W, H);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const cx = x * P + 4, cy = y * P + 4; o.fillStyle = '#1a150f'; o.beginPath(); o.arc(cx, cy, 2.7, 0, 6.2832); o.fill(); o.fillStyle = '#2b241b'; o.beginPath(); o.arc(cx, cy - 1, 1.2, 0, 6.2832); o.fill(); }
+  }
   const b = _ledBuf.getContext('2d', { willReadFrequently: true }); layoutIndicator(b, cw, ch, rows);
   const px = b.getImageData(0, 0, cw, ch).data;
-  g.fillStyle = '#050607'; g.fillRect(0, 0, w, h);
-  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-    const k = (y * cw + x) * 4, a = px[k + 3] / 255, cx = x * P + P / 2, cy = y * P + P / 2;
-    if (a > 0.42) {   // lit: a soft halo, then the bright dot
-      g.fillStyle = `rgba(${px[k]},${px[k + 1]},${px[k + 2]},0.22)`; g.beginPath(); g.arc(cx, cy, P * 0.62, 0, 6.2832); g.fill();
-      g.fillStyle = `rgb(${px[k]},${px[k + 1]},${px[k + 2]})`; g.beginPath(); g.arc(cx, cy, P * 0.38, 0, 6.2832); g.fill();
-    } else { g.fillStyle = '#17130e'; g.beginPath(); g.arc(cx, cy, P * 0.3, 0, 6.2832); g.fill(); }
-  }
-  g.strokeStyle = '#2a2f36'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+  g.globalCompositeOperation = 'source-over'; g.drawImage(_ledOff, 0, 0); g.globalCompositeOperation = 'lighten';   /* (added together, neighbouring spills turned amber to lemon) */
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const k = (y * cw + x) * 4; if (px[k + 3] / 255 > 0.42) g.drawImage(ledDot(px[k] & 252, px[k + 1] & 252, px[k + 2] & 252), x * P - 2, y * P - 2); }
+  g.globalCompositeOperation = 'source-over'; g.strokeStyle = '#2a2f36'; g.lineWidth = 12; g.strokeRect(6, 6, W - 12, H - 12);
 }

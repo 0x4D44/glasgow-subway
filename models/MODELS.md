@@ -95,6 +95,10 @@ Root `portal_depot`. Origin `portal_mouth` = tunnel portal centre on rail head, 
 See the PEOPLE (REVISION 7) note at the top of this file; the older description was removed.
 
 ### Skin under garments  (people.glb and people_lod.glb, `tools/people_skinfit.py`)
+> **Since the build of 16 December 2026 the committed files are NOT repaired.** The repair no longer helps what the player sees (the game trims skin under clothes at load), so
+> `sim.test.mjs` holds them to budgets re-derived on 25 December and no longer asks for the repair's mark. Numbers: `wrk_docs/2026.12.24 - SUBWAY - seat height.md`. The rest of this
+> section is about the older files.
+
 `tools/assets_people_mpfb.py` decimates every garment hard (a T-shirt ends up ~340 triangles, the body ~4400) and masks the body away under the clothes, but a mask stops at the
 garment's border, so strips of body skin (shoulders, armpits, upper back, waist; calves and knees under a kilt's hose) are left lying just beneath a shirt that cannot follow their
 curve. They showed through as skin-coloured slits and patches - "holes in the grey T-shirt" (`teen_boy`), a sweater's chest and sleeves (`man_student`), bare calves under a kilt.
@@ -126,6 +130,10 @@ rest-pose tuck does not move these (tried at 1.5 cm). They need the garment itse
 pose is excluded (a hand resting on a lap is legitimately skin in front of cloth) and so are the phone and talk poses.
 
 ### LOD hair and eyebrows  (people_lod.glb, `tools/people_lodhair.py`, measured by `tools/people_hair.mjs`)
+> **Since the build of 16 December 2026 this repair is not run.** `tools/assets_people_mpfb.py` leaves hair and brows out of the decimation and seats them on the far head itself, which
+> stands about 8 mm lower than the full one (the old copies sat 9 to 15 mm too high above its eyes). `sim.test.mjs` asks the parts themselves: all the full file's triangles, their
+> shape, the brows' place over the eyes, and at least half of each brow in front of the face. The rest of this section is about the older files.
+
 **What was wrong.** The LOD export decimates every part of every person, and two things did not survive it. They were found on a contact sheet of the people as the game draws them
 (`tools/people_view.html`); none of the skin or motion measures can see them. (1) The `ponytail01` hair (`girl`, `girl_school_kilt`, `teen_girl`, `woman_puffer`) is a thin *open* shell;
 the decimator collapsed it to a few big wedge-shaped triangles (815-1032 -> 367-418), so the cap over the scalp was gone and the LOD person was a bald head with a ponytail hanging off

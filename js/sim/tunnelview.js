@@ -30,7 +30,9 @@ export const CAR_GLOW = { C: { value: new Float32Array(16).fill(-1e4) }, D: { va
 export function setCarGlow(cars, info, k) {
   const C = CAR_GLOW.C.value, D = CAR_GLOW.D.value; CAR_GLOW.k.value = k;
   for (let i = 0; i < 4; i++) { const g = cars[i]; if (!g) { C[4 * i + 1] = -1e4; continue; }
-    const e = g.matrixWorld.elements; for (let a = 0; a < 3; a++) { C[4 * i + a] = e[12 + a]; D[3 * i + a] = e[8 + a]; } C[4 * i + 3] = (info[i] ? info[i].len : 12) / 2; }
+    const e = g.matrixWorld.elements; for (let a = 0; a < 3; a++) { C[4 * i + a] = e[12 + a]; D[3 * i + a] = e[8 + a]; } C[4 * i + 3] = (info[i] ? info[i].len : 12) / 2;
+    /* the end cars less their cabs, which have no lit windows: counted in, they lit the lining beside the driver like a saloon's and the side window looked out on pale plaster */
+    if (i === 0 || i === cars.length - 1) { const q = i === 0 ? 1.2 : -1.2; for (let a = 0; a < 3; a++) C[4 * i + a] += D[3 * i + a] * q; C[4 * i + 3] -= 1.2; } }
 }
 function tunnelGrime(mt) {
   if (!mt || mt.userData.grime || !/^(ring_|cast_iron|steel_dark|concrete_dark|sleeper|cable_run)/.test(mt.name || '')) return; mt.userData.grime = true;
@@ -45,7 +47,7 @@ float gN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(gH(i), gH(i + vec3(1,0,0)), f.x), mix(gH(i + vec3(0,1,0)), gH(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(gH(i + vec3(0,0,1)), gH(i + vec3(1,0,1)), f.x), mix(gH(i + vec3(0,1,1)), gH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-vec3 gTone = vec3(1.0);
+vec3 gTone = vec3(1.0); float gWet = 0.0;
 { float n = gN(vGW * 0.4) * 0.65 + gN(vGW * 2.2) * 0.35, st = smoothstep(0.55, 0.8, gN(vec3(vGW.x * 1.7, vGW.y * 0.25, vGW.z * 1.7)));
   float g = mix(0.45, 1.38, n) * (1.0 - 0.3 * smoothstep(2.0, 2.85, vLY)) * (1.0 - 0.22 * smoothstep(0.7, -0.1, vLY)) * (1.0 - 0.4 * st * smoothstep(0.2, 1.4, vLY));
   /* seepage runs down from the joints as rust-brown streaks, narrow across the bore and long down it (blind reviews r114, r115: "clean, identical rings, no staining or water ingress") */
@@ -54,41 +56,102 @@ vec3 gTone = vec3(1.0);
      narrow across the bore and long down it like the seepage. (A pale lime bloom was tried with it: on the iron it read as metal glints, not lime) */
   float wr = smoothstep(0.6, 0.82, gN(vec3(vGW.x * 3.2 + vGW.z * 0.4, vGW.y * 0.22 + 3.1, vGW.z * 3.2))) * smoothstep(0.42, 0.62, gN(vGW * 0.21 + 5.3)) * smoothstep(0.3, 1.3, vLY);
   rs = max(rs, 0.6 * smoothstep(0.5, 0.7, gN(vec3(vGW.x * 5.0 + vGW.z * 0.2, vGW.y * 0.35, vGW.z * 5.0))) * smoothstep(0.45, 0.62, gN(vGW * 0.3 + 2.0)) * smoothstep(0.4, 1.6, vLY));
+  gWet = max(wr, 0.7 * rs);
   gTone = g * (1.0 - 0.5 * wr) * mix(vec3(1.02, 1.0, 0.95), vec3(1.18, 0.86, 0.6), rs);
   ${bed ? `/* the track bed: grit and fines at a few centimetres, faded out with distance before it can shimmer, and the black oil and brake-dust drip a century
      of trains has laid down the middle and along each rail (blind reviews r249: "thin uniform lines with no ballast or sleeper detail", "no debris on the track bed") */
   { float fd = 1.0 - smoothstep(10.0, 30.0, length(vViewPosition)), gr = gN(vGW * 9.0) * 0.55 + gN(vGW * 23.0) * 0.45;
     float ax = abs(vLX), oil = 0.68 * exp(-(vLX * vLX) / 0.1) * (0.6 + 0.4 * gN(vec3(vGW.x * 4.0, 0.0, vGW.z * 0.5))) + 0.42 * exp(-((ax - 0.61) * (ax - 0.61)) / 0.014);
     gTone *= mix(1.0, mix(0.6, 1.25, gr), fd) * (1.0 - min(oil, 0.75)); }` : ''}
+  ${bed ? '' : `/* close to, from a carriage window half a metre off: the stains above are patches a metre across, and between them the panels were one flat grey (blind reviews r143, both). Grain and
+     pitting, thin drips of rust and of lime down from the joints, and dust lying on whatever faces up; gone by 7 m, before it can shimmer */
+  { float dn = length(vViewPosition), nr = 1.0 - smoothstep(2.5, 7.0, dn); if (nr > 0.0) { vec3 up = inverseTransformDirection(normalize(vNormal), viewMatrix) * (gl_FrontFacing ? 1.0 : -1.0); float pxl = max(fwidth(vGW.y), length(fwidth(vGW.xz)));
+    float g1 = gN(vGW * 13.0), g2 = gN(vGW * 47.0), g3 = mix(0.5, gN(vGW * 170.0), 1.0 - smoothstep(0.002, 0.005, pxl)), run = gN(vec3(vGW.x * 26.0, vGW.y * 1.1, vGW.z * 26.0)), rag = gN(vec3(vGW.x * 9.0, vGW.y * 4.0, vGW.z * 9.0));
+    float where = 0.35 + 0.65 * smoothstep(0.34, 0.54, gN(vGW * 1.3 + 9.0)), dr = smoothstep(0.52, 0.68, run * 0.75 + rag * 0.25) * where, li = smoothstep(0.54, 0.7, gN(vec3(vGW.x * 19.0 + 40.0, vGW.y * 0.9, vGW.z * 19.0)) * 0.8 + rag * 0.2) * (1.0 - 0.7 * dr) * (0.3 + 0.7 * smoothstep(0.38, 0.54, gN(vGW * 0.9 + 21.0))), side = 1.0 - smoothstep(0.45, 0.8, abs(up.y));
+    vec3 t = vec3(0.3 + 0.85 * g1 * (0.55 + 0.9 * rag) + 0.4 * g2 + 0.2 * g3); t *= 1.0 - 0.45 * smoothstep(0.68, 0.82, g2 * 0.7 + g3 * 0.3);
+    t *= mix(vec3(1.0), vec3(0.85, 0.42, 0.2), dr * side * 0.9); t = mix(t, vec3(2.3, 2.2, 2.0), li * side * 0.6); t = mix(t, vec3(1.3, 1.2, 1.05) * (0.85 + 0.3 * g2), smoothstep(0.45, 0.9, up.y) * 0.6);
+    gTone *= mix(vec3(1.0), t, nr); } }`}
   diffuseColor.rgb *= gTone; }`)
+      /* (and the panels are not quite flat: cast, chipped and painted over, they catch the windows' light unevenly) */
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (bed ? '' : `
+{ float nr = 1.0 - smoothstep(2.0, 5.0, length(vViewPosition)); if (nr > 0.0) { float hh = 0.006 * gN(vGW * 9.0) + 0.0022 * gN(vGW * 31.0) + 0.0008 * gN(vGW * 90.0); vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gd = sign(dt) * (dFdx(hh) * r1 + dFdy(hh) * r2);
+  normal = normalize(mix(normal, normalize(abs(dt) * normal + gd), nr)); } }`))
+      /* the damp runs shine under the headlight; the dry lining does not (they were only darker, and read as dirt) */
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.3, 0.8 * gWet);')
       /* and the same on any glow of its own: the far bore is lit mostly by its emissive, which would otherwise wash the grime back out */
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance *= gTone;
 if (uCarK > 0.0) { float lit = 0.0; vec3 wn = inverseTransformDirection(normal, viewMatrix);
   for (int i = 0; i < 4; i++) { vec3 q = vGW - uCarC[i].xyz; float s = dot(q, uCarD[i]), e = uCarC[i].w; if (abs(s) > e + 1.0 || abs(q.y) > 6.0) continue;
     vec3 ax = uCarC[i].xyz + uCarD[i] * s + vec3(0.0, 1.75, 0.0) - vGW; float r2 = max(dot(ax, ax), 0.5);
-    lit += (0.25 + 0.75 * max(dot(wn, normalize(ax)), 0.0)) * smoothstep(e + 0.6, e - 0.9, abs(s)) * smoothstep(0.55, 1.35, q.y) * (1.0 - 0.85 * smoothstep(1.95, 2.6, q.y)) * 3.2 / (r2 + 1.0); }
+    lit += (0.12 + 0.88 * max(dot(wn, normalize(ax)), 0.0)) * smoothstep(e + 0.6, e - 0.9, abs(s)) * smoothstep(0.55, 1.35, q.y) * (1.0 - 0.85 * smoothstep(1.95, 2.6, q.y)) * 3.2 / (r2 + 1.0); }
   totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.96, 0.88) * (uCarK * lit); }`);
   };
-  mt.customProgramCacheKey = () => 'tunnelGrime6' + (/^(concrete_dark|sleeper)/.test(mt.name || '') ? 'b' : ''); mt.needsUpdate = true;
+  mt.customProgramCacheKey = () => 'tunnelGrime10' + (/^(concrete_dark|sleeper)/.test(mt.name || '') ? 'b' : ''); mt.needsUpdate = true;
 }
 
-/* bolt heads on the rings' joint flanges (blind reviews r117, r118: "identical repeated rings with no segment bolts"): the GLB's cast-iron
-   flange stands 6 cm in from the lining (r 1.62 - 1.68) at each end of the ring, faces at z = +-0.275, centred on y 1.2. A hex head every
-   ~0.17 m round each face, none under the track bed; one merged mesh per ring, pooled with the ring so it follows it and hides with it */
-function ringBolts(THREE, tpl) {
-  const iron = (tpl.parts.seg_plain || []).map((x) => x.material).find((m) => m && m.name === 'cast_iron'); if (!iron) return [];
-  const hex = new THREE.CylinderGeometry(0.016, 0.016, 0.022, 6).rotateX(Math.PI / 2).toNonIndexed(), HP = hex.attributes.position, HN = hex.attributes.normal;
-  const pos = [], nor = [], v = new THREE.Vector3(), q = new THREE.Vector3(), M = new THREE.Matrix4(), R = 1.649, n = Math.round(2 * Math.PI * R / 0.17);
-  for (const zs of [-1, 1]) for (let i = 0; i < n; i++) {
-    const a = (i + 0.5) / n * Math.PI * 2, y = 1.2 + Math.sin(a) * R; if (y < 0.05) continue;
-    M.makeRotationZ(a + (zs > 0 ? 0.3 : 0.9)).setPosition(Math.cos(a) * R, y, zs * (0.275 - 0.011));   /* (a turned hex: not every flat lined up) */
-    for (let k = 0; k < HP.count; k++) { v.fromBufferAttribute(HP, k).applyMatrix4(M); q.fromBufferAttribute(HN, k).transformDirection(M); pos.push(v.x, v.y, v.z); nor.push(q.x, q.y, q.z); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  /* (beside the cab they stood sharp in front of the window's blurred wall, hexagons hanging on nothing: none nearer than a metre ahead of the eye - blind reviews r265, both) */
-  const bm = iron.clone(); bm.name = 'cast_iron_bolt'; bm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', 'if (vViewPosition.z < 1.0) discard;\n#include <clipping_planes_fragment>'); }; bm.customProgramCacheKey = () => 'ringBolt1';
-  const m = new THREE.Mesh(g, bm); m.name = 'ring_bolts'; return [m];
+/* what the ring model leaves out, or has wrong, built once and pooled with the rings (one mesh of iron, one of concrete and sleepers, one of polished rail).
+   The model's flange is a thin lip at z 0.275 - 0.305 on ONE end of each ring only, open toward the driver, so the rows of bolts set on both ends had nothing under every second one and hung
+   3 cm out in the air ("hex bolts float off the flange of the lining rings" - blind reviews of the last rounds, all). Here the joint is what a segmental iron lining has: two flanges face to face, a
+   caulked groove between, their inner edges chamfered, and through them bolts with a washer under the head on one face and under the nut on the other.
+   Under the track the rings ran on bare, sleepers and all lying on nothing ("no bed"): now a concrete invert with a drain down the middle, a kerb and a bench up to the lining on each side, the sleepers
+   let into it, and on them baseplates, clips and a rail with a foot, a web and a head (the far track's rails stood on top of the model's, 12 cm above the wheels) */
+const FL_Z = RING / 2, FL_R = 1.615;   // the joint's place along the ring's own z, and the flanges' inner radius about the bore's centre
+function ringKit(THREE) {
+  const BY = 1.225, mk = () => ({ p: [], n: [], c: [] }), iron = mk(), bed = mk(), top = mk();
+  const tri = (m, a, b, c, na, nb, nc, ca, cb, cc) => { m.p.push(...a, ...b, ...c); m.n.push(...na, ...nb, ...nc); m.c.push(...ca, ...(cb || ca), ...(cc || ca)); };
+  /* a, b, c, d round the face, turned to look along n */
+  const quad = (m, a, b, c, d, n, ca, cb, cc, cd) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], x = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2];
+    cb = cb || ca; cc = cc || ca; cd = cd || cb; if (x > 0) { tri(m, a, b, c, n, n, n, ca, cb, cc); tri(m, a, c, d, n, n, n, ca, cc, cd); } else { tri(m, a, c, b, n, n, n, ca, cc, cb); tri(m, a, d, c, n, n, n, ca, cd, cc); } };
+  const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+  /* the two flanges, swept round the bore from bench to bench */
+  const RUST = [0.033, 0.029, 0.026], A0 = Math.asin((0.05 - BY) / 1.66), A1 = Math.PI - A0, NS = 144,   /* (at 45 the pale chamfers were straight lines with corners, close to the cab: review r153) */ z = FL_Z, CH = 0.005;
+  for (const [z0, z1] of [[z - 0.028, z - 0.002], [z + 0.002, z + 0.028]]) {
+    const prof = [[1.69, z1, 0, 1], [FL_R + CH, z1, 0, 1], [FL_R, z1 - CH, 0, 0], [FL_R, z0 + CH, 0, 0], [FL_R + CH, z0, 0, -1], [1.69, z0, 0, -1]];
+    for (let i = 0; i < NS; i++) { const a0 = A0 + (A1 - A0) * i / NS, a1 = A0 + (A1 - A0) * (i + 1) / NS, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1), seg = Math.floor((i / NS) * 9), k = 0.85 + 0.3 * ((seg * 5 + (z0 > z ? 3 : 0)) % 7) / 7;
+      for (let q = 0; q + 1 < prof.length; q++) { const [ra, za] = prof[q], [rb, zb] = prof[q + 1], dr = rb - ra, dz = zb - za, l = Math.hypot(dr, dz), nr = dz / l, nz = -dr / l;   /* (toward the middle of the bore or along it) */
+        const P = (c, s, r, zz) => [c * r, BY + s * r, zz], n0 = [nr * c0, nr * s0, nz], n1 = [nr * c1, nr * s1, nz], t = mul(RUST, k * (q === 1 || q === 3 ? 1.7 : q === 2 ? 1.0 : 1.15)), dk = mul(t, 0.6);   /* (the chamfers, knocked and rubbed clean, paler) */
+        const ca = ra > 1.66 ? dk : t, cb = rb > 1.66 ? dk : t, A = P(c0, s0, ra, za), B = P(c1, s1, ra, za), C = P(c1, s1, rb, zb), D = P(c0, s0, rb, zb);
+        tri(iron, A, B, C, n0, n1, n1, ca, ca, cb); tri(iron, A, C, D, n0, n1, n0, ca, cb, cb); } } }
+  /* bolts: a round washer flat on the flange's outer face, the hexagon on the washer, and on the nut's side the end of the bolt through it. All are measured from the face they stand on */
+  const BR = 1.6485, NB = 45, prism = (cx, cy, z0, h, r0, r1, sides, turn, dir, col, lid) => { const zt = z0 + dir * h; for (let k = 0; k < sides; k++) { const a = turn + k / sides * Math.PI * 2, b = turn + (k + 1) / sides * Math.PI * 2, m = (a + b) / 2;
+    const p0 = [cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, z0], p1 = [cx + Math.cos(b) * r0, cy + Math.sin(b) * r0, z0], p2 = [cx + Math.cos(b) * r1, cy + Math.sin(b) * r1, zt], p3 = [cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, zt];
+    quad(iron, p0, p1, p2, p3, [Math.cos(m), Math.sin(m), 0], col); if (lid) { const n = [0, 0, dir], ctr = [cx, cy, zt]; if (dir > 0) tri(iron, ctr, p3, p2, n, n, n, lid); else tri(iron, ctr, p2, p3, n, n, n, lid); } } };
+  for (let i = 0; i < NB; i++) { const a = (i + 0.5) / NB * Math.PI * 2, x = Math.cos(a) * BR, y = BY + Math.sin(a) * BR; if (y < 0.17) continue;
+    for (const dir of [1, -1]) { const f = z + dir * 0.028, tone = 0.75 + 0.5 * ((i * 7 + (dir > 0 ? 0 : 5)) % 11) / 11, w = mul([0.075, 0.062, 0.05], tone), hx = mul([0.1, 0.075, 0.056], tone);
+      prism(x, y, f, 0.0035, 0.0205, 0.0195, 8, 0, dir, w, w); prism(x, y, f + dir * 0.0035, 0.0125, 0.0142, 0.0132, 6, i * 1.7 + dir, dir, hx, mul(hx, 1.25)); if (dir < 0) prism(x, y, f + dir * 0.016, 0.008, 0.0075, 0.0068, 6, 0, dir, w, w); } }
+  /* the bed: (x, y, tone) across one half, mirrored; darkest in the drain and in the foot of the kerb, where the dirt lies, and against the lining */
+  const Z0 = -RING / 2, Z1 = RING / 2, CON = [0.105, 0.1, 0.092], half = [[0, -0.232, 0.3], [0.105, -0.232, 0.34], [0.128, -0.176, 0.7], [0.14, -0.168, 1.0], [0.36, -0.166, 1.0], [0.8, -0.166, 0.9], [0.985, -0.166, 0.5], [1.012, -0.152, 0.55], [1.026, 0.075, 1.0], [1.04, 0.092, 1.45], [1.075, 0.097, 1.25], [1.17, 0.1, 0.95], [1.265, 0.104, 0.4], [1.7, 0.11, 0.3]];
+  for (const sd of [-1, 1]) for (let i = 0; i + 1 < half.length; i++) { const [xa, ya, ta] = half[i], [xb, yb, tb] = half[i + 1], l = Math.hypot(xb - xa, yb - ya), n = [-(yb - ya) / l * sd, (xb - xa) / l, 0], ca = mul(CON, ta), cb = mul(CON, tb);
+    quad(bed, [sd * xa, ya, Z0], [sd * xb, yb, Z0], [sd * xb, yb, Z1], [sd * xa, ya, Z1], n, ca, cb, cb, ca); }
+  /* a box with its upper edges taken off; the ends paler (sawn, or cast) */
+  const block = (m, x0, x1, y0, y1, z0, z1, b, col, endK = 1) => { const X0 = x0 + b, X1 = x1 - b, W0 = z0 + b, W1 = z1 - b, yb = y1 - b, e = mul(col, endK), s = mul(col, 0.7), h = mul(col, 1.35), r = Math.SQRT1_2;
+    quad(m, [X0, y1, W0], [X1, y1, W0], [X1, y1, W1], [X0, y1, W1], [0, 1, 0], col);
+    quad(m, [x0, y0, z1], [x1, y0, z1], [x1, yb, z1], [x0, yb, z1], [0, 0, 1], s, s, col, col); quad(m, [x0, y0, z0], [x1, y0, z0], [x1, yb, z0], [x0, yb, z0], [0, 0, -1], s, s, col, col);
+    quad(m, [x0, y0, z0], [x0, y0, z1], [x0, yb, z1], [x0, yb, z0], [-1, 0, 0], e); quad(m, [x1, y0, z0], [x1, y0, z1], [x1, yb, z1], [x1, yb, z0], [1, 0, 0], e);
+    if (b > 0) { quad(m, [x0, yb, z1], [x1, yb, z1], [X1, y1, W1], [X0, y1, W1], [0, r, r], h); quad(m, [x0, yb, z0], [x1, yb, z0], [X1, y1, W0], [X0, y1, W0], [0, r, -r], h); quad(m, [x0, yb, z0], [x0, yb, z1], [X0, y1, W1], [X0, y1, W0], [-r, r, 0], h); quad(m, [x1, yb, z0], [x1, yb, z1], [X1, y1, W1], [X1, y1, W0], [r, r, 0], h); } };
+  block(bed, -0.93, 0.93, -0.19, -0.142, -0.118, 0.118, 0.009, [0.062, 0.051, 0.041], 1.5);
+  /* the rails: each course of the section from the foot up, rusty, and the running band left to the polished mesh; baseplates, clips and their bolts */
+  const RC = 0.645, WEB = [0.085, 0.052, 0.034], sec = [[0.065, -0.14, 0.7], [0.065, -0.129, 1.1], [0.012, -0.113, 0.9], [0.0085, -0.104, 0.75], [0.0085, -0.044, 1.0], [0.031, -0.032, 0.6], [0.035, -0.027, 1.0], [0.035, -0.007, 1.5], [0.024, 0, 1.6]];
+  for (const sd of [-1, 1]) { for (const q of [-1, 1]) for (let i = 0; i + 1 < sec.length; i++) { const [xa, ya, ta] = sec[i], [xb, yb, tb] = sec[i + 1], l = Math.hypot(xb - xa, yb - ya), n = [(yb - ya) / l * q, -(xb - xa) / l, 0], X = (x) => sd * RC + q * x; quad(iron, [X(xa), ya, Z0], [X(xb), yb, Z0], [X(xb), yb, Z1], [X(xa), ya, Z1], n, mul(WEB, ta), mul(WEB, tb), mul(WEB, tb), mul(WEB, ta)); }
+    quad(top, [sd * RC - 0.024, 0, Z0], [sd * RC + 0.024, 0, Z0], [sd * RC + 0.024, 0, Z1], [sd * RC - 0.024, 0, Z1], [0, 1, 0], [1, 1, 1]);
+    block(iron, sd * RC - 0.115, sd * RC + 0.115, -0.15, -0.134, -0.078, 0.078, 0.004, [0.07, 0.055, 0.045]);
+    for (const q of [-1, 1]) for (const zz of [-0.034, 0.034]) { const xc = sd * RC + q * 0.076; block(iron, xc - 0.023, xc + 0.023, -0.136, -0.113, zz * q - 0.017, zz * q + 0.017, 0.006, [0.08, 0.06, 0.047]);
+      const hx = xc + q * 0.004; for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, b = (k + 1) / 6 * Math.PI * 2, r = 0.011, P = (t, y) => [hx + Math.cos(t) * r, y, zz * q + Math.sin(t) * r], m = (a + b) / 2; quad(iron, P(a, -0.113), P(b, -0.113), P(b, -0.099), P(a, -0.099), [Math.cos(m), 0, Math.sin(m)], [0.07, 0.056, 0.046]); tri(iron, [hx, -0.099, zz * q], P(b, -0.099), P(a, -0.099), [0, 1, 0], [0, 1, 0], [0, 1, 0], [0.1, 0.08, 0.066]); } } }
+  /* the conductor rails outside them: a squat rusty rail, its top worn bright by the shoes */
+  for (const sd of [-1, 1]) { const xc = sd * 0.92, sc = [[0.034, -0.012, 0.6], [0.034, 0, 1], [0.012, 0.014, 0.8], [0.012, 0.064, 0.9], [0.03, 0.074, 0.6], [0.03, 0.094, 1.2], [0.022, 0.1, 1.3]];
+    for (const q of [-1, 1]) for (let i = 0; i + 1 < sc.length; i++) { const [xa, ya, ta] = sc[i], [xb, yb, tb] = sc[i + 1], l = Math.hypot(xb - xa, yb - ya), n = [(yb - ya) / l * q, -(xb - xa) / l, 0]; quad(iron, [xc + q * xa, ya, Z0], [xc + q * xb, yb, Z0], [xc + q * xb, yb, Z1], [xc + q * xa, ya, Z1], n, mul(WEB, ta), mul(WEB, tb), mul(WEB, tb), mul(WEB, ta)); }
+    quad(top, [xc - 0.022, 0.1, Z0], [xc + 0.022, 0.1, Z0], [xc + 0.022, 0.1, Z1], [xc - 0.022, 0.1, Z1], [0, 1, 0], [0.5, 0.48, 0.46]); }
+  const out = (m, name, o) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(m.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(m.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(m.c, 3));
+    const ms = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ name, vertexColors: true, ...o })); ms.name = name; ms.material.userData.tuned = ms.material.userData.sooted = true; return ms; };
+  return [out(iron, 'cast_iron_joint', { roughness: 0.6, metalness: 0.25 }), out(bed, 'concrete_dark_bed', { roughness: 0.92, metalness: 0 }), out(top, 'rail_head', { roughness: 0.3, metalness: 0.3, color: 0xb4b4b8 })];
+}
+/** the ring model without the parts ringKit stands in for: its half flange, flat bed, sleepers, rails, conductor rails and their feet */
+function stripRing(THREE, meshes) {
+  return meshes.map((m) => { const nm = (m.material && m.material.name) || ''; if (/^(cast_iron|concrete_dark|rail_steel|sleeper|conductor_rail)$/.test(nm)) return null; if (nm !== 'steel_dark' && nm !== 'plastic_black') return m;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P = g.attributes.position, keep = []; for (let t = 0; t < P.count; t += 3) { const x = Math.abs(P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, y = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3; if (!(x < 0.98 && y < 0.1)) keep.push(t, t + 1, t + 2); }
+    const o = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) { const n = at.itemSize, a = new Float32Array(keep.length * n); keep.forEach((v, i) => { for (let e = 0; e < n; e++) a[i * n + e] = at.getComponent(v, e); }); o.setAttribute(k, new THREE.BufferAttribute(a, n)); }
+    const c = new THREE.Mesh(o, m.material); c.name = m.name; c.matrixWorld.copy(m.matrixWorld); c.matrix.copy(m.matrixWorld); c.matrixAutoUpdate = false; c.updateMatrixWorld = () => {}; return c; }).filter(Boolean);
 }
 
 /* the rings' longitudinal joints, split out of the GLB so alternate rings can carry them turned by half a segment (blind reviews r195: "a ribbed
@@ -170,6 +233,21 @@ export async function loadTunnelTemplate(THREE, GLTFLoader, url) {
   }
 }
 
+/* Rings are placed in slots that turn over as the view moves on, and a slot not in use (inside a station's span, a joint of the other kind, a mouth) holds a matrix of zeros: drawn all the
+   same, vertex by vertex, as were the rings behind the camera - a million triangles a frame at a platform that shows two dark mouths. The slots are now kept aside, and only those that can be
+   seen are copied to the mesh (pack). */
+function slotted(im) {
+  const n = im.instanceMatrix.count, slots = im.instanceMatrix.array.slice(); im.userData.slots = slots; im.userData.used = n; im.userData.key = null; im.userData.tones = im.instanceColor ? im.instanceColor.array.slice() : null;
+  im.setMatrixAt = (i, m) => { m.toArray(slots, i * 16); im.userData.key = null; }; return im;
+}
+function packSlots(im, W, eye, dir, back) {
+  const U = im.userData, S = U.slots, A = im.instanceMatrix.array, C = U.tones, D = im.instanceColor && im.instanceColor.array, on = [];
+  for (let i = 0; i < U.used; i++) { const o = i * 16; if (S[o] === 0 && S[o + 1] === 0 && S[o + 2] === 0) continue;
+    if (eye) { const x = S[o + 12], y = S[o + 13], z = S[o + 14], e = W.elements; if ((e[0] * x + e[4] * y + e[8] * z + e[12] - eye.x) * dir.x + (e[1] * x + e[5] * y + e[9] * z + e[13] - eye.y) * dir.y + (e[2] * x + e[6] * y + e[10] * z + e[14] - eye.z) * dir.z < -back) continue; }
+    on.push(i); }
+  im.count = on.length; const key = on.join(); if (key === U.key) return; U.key = key;
+  on.forEach((i, k) => { A.set(S.subarray(i * 16, i * 16 + 16), k * 16); if (C) D.set(C.subarray(i * 3, i * 3 + 3), k * 3); }); im.instanceMatrix.needsUpdate = true; if (C) im.instanceColor.needsUpdate = true;
+}
 export class TunnelView {
   /** How much of the scene's ambient light the tunnel's surfaces take (1 = all of it, in and near a station; ~0.13 in a running tunnel, which has no lighting of its own).
    *  Done on the tunnel's materials - an occlusion map of one black texel, whose strength three.js applies to ambient light only - so the headlight and the lamps still light
@@ -190,10 +268,9 @@ export class TunnelView {
     this.cap = 90; this.capL = Math.ceil(this.cap / LAMP_EVERY) + 4;
     this.N = Math.ceil((this.nearA + this.nearB) / RING) + 4; this.NL = Math.ceil(this.N / LAMP_EVERY) + 3;
     this.group = new THREE.Group(); this.group.name = 'tunnel'; scene.add(this.group);
-    const bolts = this.quality === 'low' ? [] : ringBolts(THREE, tpl);
-    const sj = splitJoints(THREE, tpl.parts.seg_plain);
-    this.plain = this._pool([...sj.rest, ...bolts], this.cap); this.jointA = this._pool(sj.A, this.cap); this.jointB = this._pool(sj.B, this.cap);
-    this.lamp = this._pool([...(tpl.parts.seg_lamp || tpl.parts.seg_iron_lamp || tpl.parts.seg_plain), ...bolts.map((b) => b.clone())], this.capL);
+    const sj = splitJoints(THREE, tpl.parts.seg_plain), kit = tpl.ok ? ringKit(THREE) : [];
+    this.plain = this._pool([...(tpl.ok ? stripRing(THREE, sj.rest) : sj.rest), ...kit], this.cap); this.jointA = this._pool(sj.A, this.cap); this.jointB = this._pool(sj.B, this.cap);
+    this.lamp = this._pool(tpl.parts.seg_lamp || tpl.parts.seg_iron_lamp || tpl.parts.seg_plain, this.capL);
     this.head = -1e9; this.skip = [];
     this.lights = [];
     this.lights = [];   // no lamp lights: the train's headlights light the bore
@@ -208,6 +285,7 @@ export class TunnelView {
          taken into tunnelGrime so each one is stained differently */
       if (mt.name === 'sleeper') mt.color.multiplyScalar(0.55);
       if (mt.name === 'rail_steel') { mt.color.setRGB(0.62, 0.62, 0.64); mt.metalness = 0.85; mt.roughness = 0.26; }
+      else if (mt.name === 'cast_iron') mt.metalness = 0.25;   /* (sooted, not bright metal: with nothing round it to reflect, the joint bars were black slots beside the lit flanges) */
       else if (mt.name === 'conductor_rail') { mt.metalness = 0.6; mt.roughness = 0.4; }
       else if (mt.name === 'rubber_black' || mt.name === 'plastic_black') { mt.roughness = Math.min(mt.roughness ?? 1, 0.45); } }
     this._buildFar();
@@ -243,23 +321,23 @@ export class TunnelView {
       q([x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0], [-1, 0, 0]);
       q([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], [1, 0, 0]);
     };
-    box(-1.0, -0.19, -L / 2, 1.0, -0.17, L / 2, [0.14, 0.14, 0.15]);           // slab
-    /* a centre drain between the rails, a dark channel under a grating with a bar every 0.12 m (blind reviews r118: "no ballast detail, drainage or cable clutter") */
-    box(-0.16, -0.17, -L / 2, 0.16, -0.165, L / 2, [0.07, 0.07, 0.075]);   /* (bars and channel close in tone: at 0.035 against 0.26 the grating aliased into a barcode down the cab view - blind review r121) */
-    for (let k = 0; k < Math.round(L / 0.12); k++) { const z = -L / 2 + 0.06 + k * 0.12; box(-0.17, -0.17, z - 0.012, 0.17, -0.155, z + 0.012, [0.14, 0.135, 0.125]); }
-    box(-0.19, -0.17, -L / 2, -0.16, -0.15, L / 2, [0.22, 0.22, 0.22]); box(0.16, -0.17, -L / 2, 0.19, -0.15, L / 2, [0.22, 0.22, 0.22]);   // its kerbs
-    /* rails: rust-brown web and foot, only the running band polished (blind review r147: "bright light-grey rails pasted onto the dark invert") */
-    box(-0.645, 0, -L / 2, -0.575, 0.12, L / 2, [0.2, 0.15, 0.12]);          // rails (inside the near rails' volume)
-    box(0.575, 0, -L / 2, 0.645, 0.12, L / 2, [0.2, 0.15, 0.12]);
-    box(-0.632, 0.12, -L / 2, -0.588, 0.124, L / 2, [0.5, 0.5, 0.52]); box(0.588, 0.12, -L / 2, 0.632, 0.124, L / 2, [0.5, 0.5, 0.52]);
+    /* the same bed as the near rings' (ringKit), a few millimetres lower so theirs covers it: drain, slab, kerb and bench. (It was one flat slab laid over a grating, under rails standing 12 cm
+       too high, and the lining ran on down past its edges) */
+    { const half = [[0, -0.238, 0.3], [0.105, -0.238, 0.34], [0.14, -0.173, 1.0], [0.8, -0.171, 0.9], [1.0, -0.171, 0.5], [1.03, 0.07, 1.0], [1.04, 0.088, 1.3], [1.17, 0.095, 0.95], [1.265, 0.099, 0.4], [1.9, 0.11, 0.3]], C = [0.105, 0.1, 0.092], cc = (t) => C.map((v) => v * t);
+      for (const sd of [-1, 1]) for (let i = 0; i + 1 < half.length; i++) { const [xa, ya, ta] = half[i], [xb, yb, tb] = half[i + 1], l = Math.hypot(xb - xa, yb - ya), n = [-(yb - ya) / l * sd, (xb - xa) / l, 0], v = [[xa, ya, -L / 2, ta], [xa, ya, L / 2, ta], [xb, yb, L / 2, tb], [xb, yb, -L / 2, tb]].map(([x, y, z, t]) => push(sd * x, y, z, ...n, cc(t))); idx.push(...(sd > 0 ? [v[0], v[1], v[2], v[0], v[2], v[3]] : [v[0], v[2], v[1], v[0], v[3], v[2]])); } }
+    /* rails: rust-brown, only the running band polished (blind review r147: "bright light-grey rails pasted onto the dark invert"); inside the near rails' section */
+    for (const sd of [-1, 1]) { box(sd * 0.645 - 0.03, -0.17, -L / 2, sd * 0.645 + 0.03, -0.006, L / 2, [0.085, 0.052, 0.034]); box(sd * 0.645 - 0.022, -0.006, -L / 2, sd * 0.645 + 0.022, -0.004, L / 2, [0.5, 0.5, 0.52]); box(sd * 0.92 - 0.02, -0.17, -L / 2, sd * 0.92 + 0.02, 0.092, L / 2, [0.06, 0.04, 0.03]); }
+    /* and the conductor rails' feet, a pot insulator every four rings */
+    for (const sd of [-1, 1]) { const y = [-0.17, -0.12, -0.115, -0.07, -0.065, -0.012], r = [0.05, 0.05, 0.036, 0.036, 0.044, 0.044]; for (let i = 0; i + 1 < y.length; i++) for (let k = 0; k < 10; k++) { const A = k / 10 * Math.PI * 2, B = (k + 1) / 10 * Math.PI * 2, xc = sd * 0.92, col = i < 1 ? [0.06, 0.05, 0.045] : [0.17, 0.085, 0.05], q = [[A, i], [B, i], [B, i + 1], [A, i + 1]].map(([t, j]) => push(xc + Math.cos(t) * r[j], y[j], 0.6 + Math.sin(t) * r[j], Math.cos(t), 0, Math.sin(t), col)); idx.push(q[0], q[2], q[1], q[0], q[3], q[2]); } }
     const cpos = [], cnor = [], ccol = [], cidx = [];   /* (a mesh of their own: in the plain matte of the track fittings they took no light and lay on the wall as black tape) */
+    const HANG = [-1.5 * RING, 0.5 * RING];   /* the hangers' places along a far piece: on the ring joints, every second one */
     /* cable runs: three sheathed cables on hangers along each wall, inside the near rings' bore (graphics review r39: "no cables, walkways or signals", every round since r3) */
     for (const sd of [-1, 1]) {
-      [[1.36, 0.05, [0.075, 0.075, 0.08]], [1.48, 0.045, [0.12, 0.058, 0.026]], [1.6, 0.06, [0.058, 0.06, 0.064]]].forEach(([y, r, c]) => {
+      [[1.36, 0.05, [0.075, 0.075, 0.08]], [1.48, 0.045, [0.085, 0.04, 0.02]], [1.6, 0.06, [0.058, 0.06, 0.064]]].forEach(([y, r, c]) => {
         /* each cable sags between its hangers (at -L/4 and L/4, period L/2), a little more on the heavier ones: drawn dead straight, the three read as one
            clean painted stripe down the bore (blind reviews r120: "the cable stripe is too clean and continuous") */
         const x = sd * Math.sqrt(1.52 * 1.52 - (y - 1.225) * (y - 1.225)), sag = 0.004 + r * 0.17 * (sd > 0 ? 1.1 : 0.9), N = 48;   /* (at three times this the foreshortened run was a wave: "wavy flat ribbons", "identical sine-wave black ribbons" - reviews r138) */
-        const dy = (z) => { const u = ((z + L / 4) / (L / 2)) % 1, v = (u < 0 ? u + 1 : u) * 2 - 1; return -sag * (0.5 + 0.5 * Math.cos(Math.PI * v)); };   /* (rounded over the hangers as a stiff cable is: a parabola met itself in a point at every one, "hard kinks" along the run - blind reviews r137) */
+        const dy = (z) => { const u = ((z - HANG[0]) / (L / 2) + 1) % 1, v = u * 2 - 1; return -sag * (0.5 + 0.5 * Math.cos(Math.PI * v)); };   /* (rounded over the hangers as a stiff cable is: a parabola met itself in a point at every one, "hard kinks" along the run - blind reviews r137) */
         /* a round 8-sided sheath swept along the sag, with smooth normals: the sag had been drawn as 24 overlapping boxes, each as tall as its rise, and down
            the bore they read as a jagged stair-stepped band (blind reviews r132: "stair-stepped and jagged", "broken geometry along the whole run") */
         const S = 12, row = [];
@@ -268,14 +346,24 @@ export class TunnelView {
           for (let a = 0; a < S; a++) { const t = (a / S) * Math.PI * 2, cx = Math.cos(t), cy = Math.sin(t); cpos.push(x + cx * r, yc + cy * r, z); cnor.push(cx, cy, 0); ccol.push(...(cy > 0.3 ? ck.map((v) => v * 1.18) : ck)); b.push(cpos.length / 3 - 1); }   /* (the upper face catches dust) */
           row.push(b); }
         for (let k = 0; k < N; k++) for (let a = 0; a < S; a++) { const a1 = (a + 1) % S, p = row[k], q = row[k + 1]; cidx.push(p[a], q[a1], q[a], p[a], p[a1], q[a1]); } });   /* (outward: wound the other way, they were lit as if from behind, and black) */
-      for (const zz of [-L / 4, L / 4]) { const x0 = sd * Math.sqrt(1.52 * 1.52 - 0.0225), x1 = sd * 1.62;
-        box(Math.min(x0, x1) - 0.03, 1.33, zz - 0.015, Math.max(x0, x1), 1.35, zz + 0.015, [0.2, 0.19, 0.17]);
-        box(Math.min(x0, x1) - 0.03, 1.5, zz - 0.015, Math.max(x0, x1), 1.515, zz + 0.015, [0.2, 0.19, 0.17]); }
+      /* what holds them: at every second ring joint a flat steel strap bolted to the flange behind the three, and round each cable a cleat on a stand-off from it (two bare slats lay behind them out of
+         sight, and the runs went by the cab window on nothing: "pipes and cables run with no brackets or clips" - the last blind reviews). In the cables' own mesh, so no more draws */
+      const cq = (a, b, c, d, n, col) => { const i = cpos.length / 3; for (const v of [a, b, c, d]) { cpos.push(...v); cnor.push(...n); ccol.push(...col); } const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], f = (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2]; cidx.push(...(f > 0 ? [i, i + 1, i + 2, i, i + 2, i + 3] : [i, i + 2, i + 1, i, i + 3, i + 2])); };
+      const GAL = [0.075, 0.074, 0.07], wx = (y, r) => sd * Math.sqrt(r * r - (y - 1.225) * (y - 1.225));
+      for (const zz of HANG) {
+        for (let k = 0; k < 6; k++) { const ya = 1.24 + 0.5 * k / 6, yb = 1.24 + 0.5 * (k + 1) / 6, n = [-sd, 0, 0], a0 = wx(ya, 1.597), b0 = wx(yb, 1.597), a1 = wx(ya, 1.62), b1 = wx(yb, 1.62), za = zz - 0.022, zb = zz + 0.022, dim = GAL.map((v) => v * 0.6);
+          cq([a0, ya, za], [a0, ya, zb], [b0, yb, zb], [b0, yb, za], n, GAL); cq([a0, ya, zb], [a1, ya, zb], [b1, yb, zb], [b0, yb, zb], [0, 0, 1], dim); cq([a0, ya, za], [a1, ya, za], [b1, yb, za], [b0, yb, za], [0, 0, -1], dim); }
+        for (const [y, r] of [[1.36, 0.05], [1.48, 0.045], [1.6, 0.06]]) { const x = wx(y, 1.52), R0 = r + 0.007, za = zz - 0.019, zb = zz + 0.019, N = 16;
+          for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2, b = (k + 1) / N * Math.PI * 2, m = (a + b) / 2, P = (t, q, z) => [x + Math.cos(t) * q, y + Math.sin(t) * q, z], ends = GAL.map((v) => v * 1.25); cq(P(a, R0, za), P(b, R0, za), P(b, R0, zb), P(a, R0, zb), [Math.cos(m), Math.sin(m), 0], GAL.map((v) => v * (Math.sin(m) > 0.2 ? 1.1 : 0.85)));
+            cq(P(a, r - 0.004, zb), P(b, r - 0.004, zb), P(b, R0, zb), P(a, R0, zb), [0, 0, 1], ends); cq(P(a, r - 0.004, za), P(b, r - 0.004, za), P(b, R0, za), P(a, R0, za), [0, 0, -1], ends); }
+          /* the cleat's ears, one above and one below, with the bolt through them into the stand-off */
+          for (const e of [-1, 1]) { const yc = y + e * (R0 + 0.011), x0 = x + sd * 0.004, x1 = wx(yc, 1.6), ha = 0.0115, D = GAL.map((v) => v * 0.8); cq([x0, yc - ha, za], [x0, yc - ha, zb], [x0, yc + ha, zb], [x0, yc + ha, za], [-sd, 0, 0], GAL); cq([x0, yc - ha, zb], [x1, yc - ha, zb], [x1, yc + ha, zb], [x0, yc + ha, zb], [0, 0, 1], D); cq([x0, yc - ha, za], [x1, yc - ha, za], [x1, yc + ha, za], [x0, yc + ha, za], [0, 0, -1], D); cq([x0, yc + e * ha, za], [x0, yc + e * ha, zb], [x1, yc + e * ha, zb], [x1, yc + e * ha, za], [0, e, 0], D);
+            const bx = x0 - sd * 0.009; for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, b = (k + 1) / 6 * Math.PI * 2, m = (a + b) / 2, P = (t, xx) => [xx, yc + Math.cos(t) * 0.0085, zz + Math.sin(t) * 0.0085]; cq(P(a, x0), P(b, x0), P(b, bx), P(a, bx), [0, Math.cos(m), Math.sin(m)], D); cq(P(a, bx), P(b, bx), [bx, yc, zz], [bx, yc, zz], [-sd, 0, 0], GAL); } } } }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const mat = new THREE.MeshLambertMaterial({ name: 'concrete_dark_far', vertexColors: true, side: THREE.DoubleSide }); tunnelGrime(mat);
     this.farCap = 70;
     this.farTube = new THREE.InstancedMesh(tg, tmat, this.farCap); this.farTube.frustumCulled = false; this.group.add(this.farTube);
     tmat.color.multiply(LINING_TINT_C(THREE)); ringTones(THREE, this.farTube, this.farCap, 11);
@@ -289,7 +377,7 @@ export class TunnelView {
     if (tmat.map) { tmat.emissiveMap = tmat.map; } tmat.emissive.setRGB(FAR_GLOW, FAR_GLOW * 0.93, FAR_GLOW * 0.84);   /* (and a faint glow of its own, through its own map so the rings still read: the ambient alone is too little there) */
     this.far = new THREE.InstancedMesh(g, mat, this.farCap); this.far.frustumCulled = false; this.group.add(this.far);
     { const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cpos, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(cnor, 3)); cg.setAttribute('color', new THREE.Float32BufferAttribute(ccol, 3)); cg.setIndex(cidx);
-      const cm = new THREE.MeshStandardMaterial({ name: 'cable_run', vertexColors: true, roughness: 0.55, metalness: 0 }); cm.userData.aoShare = FAR_AO_SHARE; tunnelGrime(cm); this.cables = new THREE.InstancedMesh(cg, cm, this.farCap); this.cables.name = 'tunnel_cables'; this.cables.instanceMatrix = this.far.instanceMatrix; this.cables.frustumCulled = false; this.group.add(this.cables); }
+      const cm = new THREE.MeshStandardMaterial({ name: 'cable_run', vertexColors: true, roughness: 0.55, metalness: 0 }); cm.userData.aoShare = FAR_AO_SHARE; tunnelGrime(cm); this.cables = new THREE.InstancedMesh(cg, cm, this.farCap); this.cables.name = 'tunnel_cables'; this.cables.instanceMatrix = this.far.instanceMatrix; slotted(this.far); slotted(this.farTube); this._eye = new THREE.Vector3(); this._dir = new THREE.Vector3(); this.cables.frustumCulled = false; this.group.add(this.cables); }
     // far lamps: emissive boxes on the wall every 4 segments
     const lg = new THREE.BoxGeometry(0.12, 0.3, 0.5);
     this.farLamp = new THREE.InstancedMesh(lg, new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), this.farCap); this.farLamp.frustumCulled = false; this.group.add(this.farLamp);
@@ -347,15 +435,15 @@ export class TunnelView {
       tunnelGrime(m.material);
       // apply the node's own transform baked into instance matrices
       m.updateMatrixWorld(true); im.userData.local = m.matrixWorld.clone();
-      this.group.add(im); out.push(im);
+      this.group.add(im); out.push(slotted(im));
     }
     return out;
   }
   setWindow(ahead, behind) {
     this.ahead = ahead; this.behind = behind;
     this.N = Math.min(this.cap, Math.ceil((this.nearA + this.nearB) / RING) + 4); this.NL = Math.min(this.capL, Math.ceil(this.N / LAMP_EVERY) + 3);
-    this.farN = Math.min(this.farCap, Math.ceil((ahead + behind) / FAR_LEN) + 3); this.far.count = this.cables.count = this.farLamp.count = this.farTube.count = this.lens.count = this.farN; this.prop.count = this.farN * 4; this.farHead = -1e9;
-    for (const im of [...this.plain, ...this.jointA, ...this.jointB]) im.count = this.N; for (const im of this.lamp) im.count = this.NL;
+    this.farN = Math.min(this.farCap, Math.ceil((ahead + behind) / FAR_LEN) + 3); this.far.userData.used = this.farTube.userData.used = this.farLamp.count = this.lens.count = this.farN; this.far.userData.key = this.farTube.userData.key = null; this.prop.count = this.farN * 4; this.farHead = -1e9;
+    for (const im of [...this.plain, ...this.jointA, ...this.jointB]) { im.userData.used = this.N; im.userData.key = null; } for (const im of this.lamp) { im.userData.used = this.NL; im.userData.key = null; }
     this.reset();
   }
   setSkips(spans) { this.skip = spans; this.reset(); }
@@ -418,8 +506,14 @@ export class TunnelView {
     let nf = 0; while (this.farHead < jEnd && nf++ < 200) { this.farHead++; this._placeFar(track, this.farHead); }
     let n = 0;
     while (this.head < kEnd && n++ < 400) { this.head++; this._place(track, this.head); }
-    const bs = s;
-    
+    this.pack(null);
+  }
+  /** Only the rings that can be seen go to the mesh. camera: those well behind it are left out too (the margin covers a ring's length and a quick turn); null: every ring there is (the
+   *  audits cast rays at them). Called once the frame's camera is set. */
+  pack(camera) {
+    const eye = camera ? this._eye.setFromMatrixPosition(camera.matrixWorld) : null, dir = camera ? this._dir.set(-camera.matrixWorld.elements[8], -camera.matrixWorld.elements[9], -camera.matrixWorld.elements[10]).normalize() : null; this.group.updateMatrixWorld();
+    for (const im of [...this.plain, ...this.jointA, ...this.jointB, ...this.lamp]) packSlots(im, this.group.matrixWorld, eye, dir, RING + 5);
+    packSlots(this.far, this.group.matrixWorld, eye, dir, FAR_LEN + 5); packSlots(this.farTube, this.group.matrixWorld, eye, dir, FAR_LEN + 5); this.cables.count = this.far.count;
   }
   dispose() { this.scene.remove(this.group); }
 }

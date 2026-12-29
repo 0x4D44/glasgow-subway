@@ -1,6 +1,6 @@
 // Instanced low-poly people (platform crowd, boarding/alighting streams).
 import { mulberry32, clamp } from './util.js';
-import { fitHair, fitScalp, roundHair, fitHoseLegs, fitLegs, legFit, trimUnderSkirt, underShorts, trimUnderTop, trimUnderTrousers, trimWebbing, fillPinholes, countWebbing, fitShoes, armRig, armAxes, armClip, armProbe } from './bodyfit.js';
+import { evenStrands, looseHairs, fitHair, fitScalp, roundHair, fitHoseLegs, fitLegs, legFit, trimUnderSkirt, underShorts, trimUnderTop, trimUnderTrousers, trimWebbing, fillPinholes, countWebbing, fitShoes, armRig, armAxes, armClip, armProbe, pleatKilt, kiltSwing, sporranMade, hairColour } from './bodyfit.js';
 import { ARM_OUT, ARM_DROP } from './armfit.js';
 import { LEG_RADII } from './legradii.js';
 import * as G from './gait.js';
@@ -13,7 +13,7 @@ import { makeHaggis, followStep, poseHaggis, poseLead } from './haggis.js';
 import { BLINK, blinkStep, eyeRig, gazeStep, makeEyes, makeLids } from './blink.js';
 import { buildSmile, smileMesh, mouthParts } from './smile.js';
 import { madeFace } from './madeface.js';
-import { smoothHead, faceDetail, poreCanvas, earColours } from './face.js';
+import { lendCrop, thickenCrop, smoothHead, smoothClothes, faceDetail, poreCanvas, earColours, faceFrame, cheekOf, skinOf, retone, skinPars, skinMap, skinShade, skinToe, cropRoots, gatherTail } from './face.js';
 import { EXPR, moodStep, chatStep } from './expr.js';
 import { PROX, LOOK, chooseSpot, newAttention, attend } from './waiting.js';
 import { LookRig } from './look_three.js';
@@ -30,7 +30,8 @@ const ROLL_OFF = `{ /* a rider's shoulder is an arm's length from a lamp that li
 export { AXIS, LAMPS };
 /** cloth: floor, the least any cloth reflects (black wool is 3 - 4 %: the textures' blacks were 0, and a black dress drew as a hole, 4 of 255 all over); fuzz, the light the
  *  nap catches at the silhouette; fold, the relief of the creases, in metres; rough, the least roughness of woven cloth */
-export const CLOTH = { floor: 0.03, fuzz: 0.5, fold: 0.0042, rough: 0.8 };   // (fold 7 mm under the saloon's strip lights drew trousers as wet leather)
+const HAIR_PRESS = { teen_hippy: { y: 1.565, k: 0.62, lo: 1.15, z: 0 } };
+export const CLOTH = { floor: 0.03, fuzz: 0.5, fold: 0.0055, rough: 0.8 };   // (fold 7 mm under the saloon's strip lights drew trousers as wet leather)
 export const SKIN_FACE = { cavity: 0.5, flush: [1.06, 0.84, 0.8], shine: 0.38, bump: 0.45, poreRepeat: 40 };   // how the skin shader uses face.js's terms: darkening in the cavities, the flush's tint, the shine's cut in roughness; the pores
 /** the hair shells' cut-offs: layer k keeps the strands whose height (the shell texture's alpha) passes [0] + [1] * k */
 /** the hair's blended second pass (_materialPasses): on, the faintest alpha it keeps, and its strength */
@@ -38,10 +39,16 @@ export const HAIR_LINED = /daisyhair1|80shairtex1/;   /* hairstyles given a soli
 const HAIR_FRINGE = { on: true, cut: 0, opacity: 1.0, beard: 0.45, beardCut: 0.72 };
 /* hair cards that stand out from the cut as long shards: each listed hair picture's vertices beyond the k-th fraction of their distances from the hair's centre are drawn
    back toward it, a tidier crop of the same cards (blind reviews r157, r158: man_student's hair "a cluster of jagged polygon shards") */
-export const HAIR_TAME = { 'hair_05.png': { keep: 0.5, pull: 0.3 } };   /* (keep 0.6, pull 0.4 still left shards - blind review r166) */
+const TWEED_REP = 160;   // herringbone ribs to the coat picture's width
+/** the share of its usual full-detail people that every crowd draws: the frame-rate governor turns it down on a slow machine (governor.js) */
+export const share = { hi: 1 };
+export const GREY_EVEN = { curl_top_winston: [0.6, 0.36], fuzz_winston: [0.4, 0.8], bob_moira: [0.74, 0.8] };   // head: how far its strands are evened out (0 - 1), and the tone they come to
+const HAIR_TAME = { 'hair_05.png': { keep: 0.5, pull: 0.3 } };   /* (keep 0.6, pull 0.4 still left shards - blind review r166) */
+const HAIR_FINE = /hairtex1\.png$/;   /* the long, roped pictures (six people); 0.4 s each on a slow machine, so not all of them */
 export const HAIR_SHELL_CUT = [0.42, 0.14];
-export const HAIR_KK = { lobe1: 0.07, exp1: 140, shift1: 0.1, lobe2: 0.11, exp2: 36, shift2: -0.12, edge0: 0.06, edge1: 0.3, trans: 0.45, amb: 1.6, shellEdge0: 0.25, shellEdge1: 0.6, soft: 3.4, strand: 0.75, floor: 0.012, halo1: 0.22, halo2: 1.4, even: 0.75, locks: 0.8, relief: 0.0026, axisZ: 0.045 };   // soft: the least mip level the cut's alpha is read from; strand: how far the painted strands' contrast is raised; halo: the two highlights under the light from above
+export const HAIR_KK = { lobe1: 0.07, exp1: 140, shift1: 0.1, lobe2: 0.11, exp2: 36, shift2: -0.12, edge0: 0.06, edge1: 0.3, trans: 0.45, amb: 1.6, shellEdge0: 0.25, shellEdge1: 0.6, soft: 3.4, strand: 0.75, floor: 0.012, halo1: 0.22, halo2: 1.4, even: 0.75, locks: 0.8, relief: 0.0026, reliefP: 0.0011, axisZ: 0.045, sDark: 0.95, sFair: 0.62, sGrey: 0.42 };   // soft: the least mip level the cut's alpha is read from; strand: how far the painted strands' contrast is raised; halo: the two highlights under the light from above
    // (shellEdge: the shells fade as they turn edge-on too - at the silhouette they were dark crumbs, face review 5; trans, amb: light through the hair from behind and a lifted ambient, so the under-layers are not black slivers - face review 5) the hair's two strand highlights (_hairShader, Kajiya-Kay): a pale narrow one toward the root, a broad one in the hair's own colour toward the tip
+export const BROW = { floor: 0.06, hue: [1, 0.68, 0.48], least: [0, 0.3, 0.14] };   // the brows' colour: the least its brightest channel may be (linear), the brown a near-black one leans to, the least green and blue against red
 export const SKIN_COAT = { coat: 0.16, rough: 0.36 };   // skin's second, sharper specular lobe (the oil on it), scaled by face.js's shine: forehead, nose, cheekbones, lips
 export const EYE_WET = 0.42, EYE_WHITE = 0.74;   // (0.9: the room in the eye does not dim with the hall, so on a dark face the eyes glowed - blind A/B rounds 2 and 3, both judges. EYE_WHITE: a white of the eye reflects under half the light, in the shade of its lids)   // how strongly the eyes mirror their small room (_eyeRoom)
 export const PET_OWNER = 'adult_string_vest';   // the man in the string vest walks a haggis (haggis.js)
@@ -52,6 +59,11 @@ const GRIP_T = 0.5;   // s: a rider's hand goes to the pole, and lets go of it, 
 const ARM_FADE = 0.8, ARM_BONE = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/;   // s: an arm that was up on a pole is lowered over this long, as a person lets go and drops the hand (POSE_FADE dropped it 0.6 m in 0.2 s - review 65)
 const COAST_R = 0.34;   // m: a braking coast (v^2/2b, a few cm) may close on someone to this, centre to centre: held to 0.42 it was cancelled whenever the two were already that close, and boarders converging on a door stopped dead from 1.1 m/s (review 77 follow-up: 5 of 12 one-frame stops); _separate eases them back out to 0.42
 const POSE_FADE = 0.4;   // s: a person handed over between crowds goes from their old pose to their new one in this long
+export const SEAT_GIVE = 0.015;   // how far a person sinks into a train's cushion, m: seats are handed out at the cushion's top less this (index.js)
+const SIT_SINK = 0.01;   // and how much further when their feet still hang (it was 6 cm, from a seat height already 6.5 cm low: short people sat 12 cm deep)
+const LEG_DOWN = 12 * Math.PI / 180;   // the most a short person's thighs slope down to bring the feet to the floor (_legsDown): bodyfit.js's seated cloth lets go of a thigh sloping more than about 17 degrees, and the clips have up to 4 of their own
+const LEGS_LEVEL = new Set(['girl_school_kilt']);   // whose thighs stay level all the same, and the feet hang: her kilt has a narrow fold at the waist that a sloping thigh draws out over the lap (tools/people_lap.mjs: 14 % at 12 degrees, over the limit from about 6)
+const TOE_DROP = 14 * Math.PI / 180;   // feet that hang all the same are not held level
 const SIT_FEET = 0.07;   // how far below the floor a seated person's soles may reach before they are lifted off the seat (people audit: 0.08)
 const CLIP_WALK = typeof location !== 'undefined' && /[?&]gait=clip(&|$)/.test(location.search || '');
 // ?phones=0: nobody uses a mobile phone (to compare; the walking metrics of research/people-motion-rubric.md are measured without them)
@@ -209,6 +221,12 @@ export function padGround(t) {
 const MINI_TARTAN = {
   woman_mini: { rep: 21, sett: [['#0c1018', 6], ['#17502f', 34], ['#0c1018', 5], ['#c9b458', 3], ['#0c1018', 5], ['#17502f', 20], ['#0d1112', 14], ['#152348', 30], ['#0c1018', 4], ['#152348', 7]] },
   teen_skirt: { rep: 21, sett: [['#8f1a20', 44], ['#1b2a52', 8], ['#0f1013', 10], ['#c9b458', 2], ['#0f1013', 4], ['#e6e2d8', 2], ['#0f1013', 4], ['#1f4a30', 18], ['#8f1a20', 8], ['#0f1013', 3], ['#8f1a20', 5], ['#e6e2d8', 2], ['#8f1a20', 18]] } };
+/** and for the kilts, the trews and the sash, which were four pictures at 4 mm to the pixel, one of them a bright blue check: a dark green one of the Black Watch kind, a red one, a school's navy and green, and greys */
+const KILT_SETT = { green: { rep: 1, sett: [['#0b0e13', 4], ['#1a2747', 14], ['#0b0e13', 3], ['#1a2747', 3], ['#0b0e13', 12], ['#1b4430', 20], ['#0b0e13', 4], ['#1b4430', 4]] },
+  red: { rep: 1, sett: [['#861a20', 24], ['#26345a', 5], ['#121317', 7], ['#b99a45', 2], ['#121317', 3], ['#cfcabd', 1], ['#121317', 3], ['#27513a', 11], ['#861a20', 5], ['#cfcabd', 1], ['#861a20', 2]] },
+  school: { rep: 1, sett: [['#1b2440', 20], ['#0e1118', 4], ['#24463a', 14], ['#0e1118', 3], ['#a9a596', 1], ['#0e1118', 3], ['#24463a', 10], ['#1b2440', 7], ['#77262b', 2]] },
+  grey: { rep: 1, sett: [['#2b2d31', 22], ['#6b6e73', 5], ['#17181b', 9], ['#8d8f92', 2], ['#17181b', 5], ['#4b4e54', 15], ['#17181b', 4], ['#5d2a30', 2]] } };
+const KILT_TARTAN = { man_highland: 'green', boy_kilt: 'green', adult_piper: 'red', girl_school_kilt: 'school', man_kilt_casual: 'grey' }, FLAT_TARTAN = { man_trews: 'school', woman_sash: 'red' };
 /** one repeat of a tartan in a 2/2 twill, two pixels to the thread, on a repeating mipped picture */
 function tartanTile(THREE, T) {
   const half = []; for (const [h, n] of T.sett) for (let k = 0; k < n; k++) half.push(parseInt(h.slice(1), 16)); const line = half.concat(half.slice().reverse()), n = line.length, N = 512;
@@ -264,13 +282,108 @@ export function liningOf(T, g, jaw = 9, back = 0) {
 }
 /** a fringe that hung over the eyes like the peak of a cap ("fringe over the eyes": reviews r267, r138): the front of the hair is drawn up until it ends just over the brows. Bind pose */
 export function liftFringe(root) {
-  const hair = []; let eye = null, brow = null; root.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^alpha_hair(fur_\d+_)?_?short03/.test(nm)) hair.push(m); else if (/^eye_/.test(nm)) eye = m; else if (/^alpha_brows/.test(nm)) brow = m; }); if (!eye || !brow || !hair.length) return 0;
-  eye.geometry.computeBoundingBox(); brow.geometry.computeBoundingBox(); const ez = eye.geometry.boundingBox.min.z, yb = brow.geometry.boundingBox.max.y + 0.003, yt = yb + 0.055; let moved = 0;
+  const hair = []; let eye = null, brow = null; root.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^alpha_hair(fur_\d+)?_(short0[23]|elvs_grump|maxhair)/.test(nm)) hair.push(m); else if (/^eye_/.test(nm)) eye = m; else if (/^alpha_brows/.test(nm)) brow = m; }); if (!eye || !brow || !hair.length) return 0;
+  eye.geometry.computeBoundingBox(); brow.geometry.computeBoundingBox(); const ez = eye.geometry.boundingBox.min.z, yb = brow.geometry.boundingBox.max.y + 0.012, yt = yb + 0.055, zb = brow.geometry.boundingBox.min.z; let moved = 0;
   const wt = (x, z) => { const u = Math.min(1, Math.max(0, (0.078 - Math.abs(x)) / 0.025)), v = Math.min(1, Math.max(0, (ez + 0.06 - z) / 0.03)); return u * u * (3 - 2 * u) * v * v * (3 - 2 * v); };
-  for (const h of hair) { const g = h.geometry, P = g.attributes.position; if (g.userData.fringeUp) continue; g.userData.fringeUp = true; let lo = 1e9; for (let i = 0; i < P.count; i++) if (wt(P.getX(i), P.getZ(i)) > 0.6) lo = Math.min(lo, P.getY(i)); if (lo > yb) continue; const k = (yt - yb) / (yt - lo);
-    for (let i = 0; i < P.count; i++) { const y = P.getY(i), w = wt(P.getX(i), P.getZ(i)); if (y >= yt || w <= 0) continue; const up = ((yt - (yt - y) * k) - y) * w; P.setY(i, y + up); P.setZ(i, P.getZ(i) + up * 0.16); moved++; } P.needsUpdate = true; }
+  for (const h of hair) { const g = h.geometry, P = g.attributes.position; if (g.userData.fringeUp) continue; g.userData.fringeUp = true; let lo = 1e9; for (let i = 0; i < P.count; i++) if (wt(P.getX(i), P.getZ(i)) > 0.6) lo = Math.min(lo, P.getY(i)); const k = lo < yb ? (yt - yb) / (yt - lo) : 1;
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i), w = wt(P.getX(i), P.getZ(i)); if (y >= yt || w <= 0) continue; const up = ((yt - (yt - y) * k) - y) * w; P.setY(i, y + up); P.setZ(i, P.getZ(i) + up * 0.16); moved++; }
+    /* and drawn in: these cuts stood 1 to 3 cm out before the brow, a shelf that hid the whole face as soon as the head was bowed over a telephone. What is out there is gathered to 4 mm at the brow and 11 at the top, each layer still over the next */
+    for (let i = 0; i < P.count; i++) { const out = zb - P.getZ(i); if (out <= 0) continue; const t = Math.min(1, Math.max(0, (P.getY(i) - yb) / 0.07)), lim = 0.004 + 0.007 * t; P.setZ(i, zb - lim * (1 - Math.exp(-out / lim))); moved++; } P.needsUpdate = true; }
   return moved;
 }
+/** the cropped heads' front edge ran straight across the brow as if ruled, "a painted cap" (blind reviews r145, r146): it goes up at the temples and in and out by a few millimetres along its length. Bind pose */
+export function unevenFringe(root) {
+  const hair = []; let eye = null; root.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^alpha_hair(fur_\d+)?_short04/.test(nm)) hair.push(m); else if (/^eye_/.test(nm)) eye = m; }); if (!eye || !hair.length) return 0;
+  eye.geometry.computeBoundingBox(); const ez = eye.geometry.boundingBox.min.z; let lo = 1e9, n = 0; const front = (x, z) => Math.abs(x) < 0.062 && z < ez + 0.035;
+  for (const h of hair) { const P = h.geometry.attributes.position; if (h.geometry.userData.uneven) return 0; for (let i = 0; i < P.count; i++) if (front(P.getX(i), P.getZ(i))) lo = Math.min(lo, P.getY(i)); } if (lo > 9) return 0;
+  for (const h of hair) { const g = h.geometry, P = g.attributes.position; g.userData.uneven = true;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), u = (y - lo) / 0.045; if (u >= 1 || z > ez + 0.05) continue; const w = (1 - Math.max(0, u)) * Math.min(1, (ez + 0.05 - z) / 0.02) * Math.min(1, Math.max(0, (0.088 - Math.abs(x)) / 0.016));
+      const t = Math.abs(x) / 0.055, up = 0.022 * Math.min(1.5, t * t) + 0.005 * Math.sin(x * 190 + 0.7) + 0.0035 * Math.sin(x * 430 + 2.1); P.setY(i, y + up * w); P.setZ(i, z + Math.max(0, up) * w * 0.3); n++; }
+    P.needsUpdate = true; if (P.isInterleavedBufferAttribute) P.data.needsUpdate = true; }
+  return n;
+}
+/** shorts that came as one flat colour ("a smooth inflated shell with no folds, hem or cloth texture": graphics round r142, shot 04) get a picture and a relief: twill, a waistband, a fly, slanted
+ *  pockets, side seams, a stitched hem, and soft folds at the crotch and down to the hem. The map runs from the middle of the front (u 0) round either side to the middle of the back (u 1), and up from the hem */
+export function dressShorts(T, root) {
+  let n = 0; root.traverse((m) => { const mt = m.isSkinnedMesh && m.material; if (!mt || !/^cloth_shorts_/.test(mt.name || '') || (mt.map && !mt.userData.shortsPic)) return; /* (the near and far models share the material, not the map's layout) */ const g = m.geometry, P = g.attributes.position;
+    if (!g.userData.shortsUv) { g.userData.shortsUv = true; g.computeBoundingBox(); const b = g.boundingBox, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, H = b.max.y - b.min.y, uv = new Float32Array(P.count * 2);
+      for (let i = 0; i < P.count; i++) { uv[i * 2] = Math.abs(Math.atan2(P.getX(i) - cx, -(P.getZ(i) - cz))) / Math.PI; uv[i * 2 + 1] = (P.getY(i) - b.min.y) / H; } g.setAttribute('uv', new T.BufferAttribute(uv, 2)); }
+    const K = dressShorts.pic || (dressShorts.pic = typeof document === 'undefined' ? [null, null] : shortsPicture(T)); if (!K[0] || mt.map) return; mt.userData.shortsPic = true; mt.map = K[0]; mt.normalMap = K[1]; mt.normalScale.set(1, 1); mt.roughness = 0.9; mt.needsUpdate = true; n++; });
+  return n;
+}
+function shortsPicture(T) {
+  const W = 1024, H = 768, h = new Float32Array(W * H), c = new Float32Array(W * H).fill(1), G = (d, w) => Math.exp(-(d / w) * (d / w)); let r = 5; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  const F = []; for (let k = 0; k < 26; k++) F.push([rnd(), 0.05 + rnd() * 0.5, 0.012 + rnd() * 0.02, 0.1 + rnd() * 0.22, (rnd() - 0.5) * 0.2, (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd())]);   // long folds: where, how high, how wide, how long, their lean, in or out
+  const CR = []; for (const u0 of [0, 1]) for (let k = 0; k < 5; k++) CR.push([u0, 0.56 + 0.01 * k, -0.5 + k * 0.3, 0.008 + rnd() * 0.004]);   // and those that fan from the crotch
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = x / W, v = 1 - y / H, i = y * W + x; let q = 0, k = 1;
+    for (const [fu, fv, fw, fl, le, a] of F) { const dv = (v - fv) / fl; if (dv * dv < 5) q += 9 * a * G(u - fu - le * (v - fv), fw) * Math.exp(-dv * dv); }
+    for (const [u0, v0, sl, w] of CR) { const d = Math.abs(u - u0); if (d < 0.3) q += 4.5 * G(v - v0 - sl * d, w + d * 0.05) * Math.min(1, d / 0.03) * (1 - d / 0.3); }
+    const seam = (d, w = 0.0026) => { q -= 3.4 * G(d, w); k *= 1 - 0.42 * G(d, w * 1.1); }, stitch = (d, along, w = 0.0014) => { if (Math.abs(d) < w * 2 && (along * 90) % 1 < 0.62) { q += 0.9 * G(d, w); k *= 1 + 0.34 * G(d, w); } };
+    seam(v - 0.91, 0.003); stitch(v - 0.922, u * 3); stitch(v - 0.985, u * 3); seam(v - 0.055, 0.003); stitch(v - 0.064, u * 3); stitch(v - 0.012, u * 3); if (v < 0.055) q += 1.2 * Math.sin(u * 160 + 3 * Math.sin(u * 40)) * v / 0.055 * 0.4;   // waistband, and a hem that puckers a little
+    if (v < 0.91) { seam(u - 0.5); stitch(u - 0.508, v * 2.2); stitch(u - 0.492, v * 2.2); }
+    if (v > 0.6 && v < 0.91) { seam(u - 0.006, 0.0018); stitch(u - 0.035, v * 2.2); if (u > 0.99) seam(1 - u); }   // the fly, and the seam behind
+    if (v > 0.68 && v < 0.91) { const d = u - (0.28 + (0.91 - v) * 0.86); seam(d, 0.003); stitch(d + 0.01, v * 3); }   // the slanted pocket
+    if (u > 0.66 && u < 0.88 && v > 0.56 && v < 0.82) { const d = Math.min(u - 0.66, 0.88 - u, (v - 0.56) * 1.4, (0.82 - v) * 1.4); q += d < 0.004 ? 0 : 0.7; if (Math.abs(d - 0.012) < 0.002) stitch(d - 0.012, (u + v) * 3); }   // a patch pocket behind
+    const tw = ((x + y * 2) % 6) / 6; q += 0.05 * Math.sin(tw * 2 * Math.PI); k *= 0.965 + 0.05 * tw + 0.035 * (rnd() - 0.5); h[i] = q; c[i] = k * (1 + 0.011 * Math.max(-12, Math.min(12, q))); }
+  const pic = (f) => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), im = g.createImageData(W, H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = f(x, y), o = (y * W + x) * 4; im.data[o] = p[0]; im.data[o + 1] = p[1]; im.data[o + 2] = p[2]; im.data[o + 3] = 255; } g.putImageData(im, 0, 0); const t = new T.CanvasTexture(cv); t.anisotropy = 8; t.wrapS = t.wrapT = T.MirroredRepeatWrapping; return t; };
+  const A = pic((x, y) => { const q = Math.min(255, 238 * c[y * W + x]); return [q, q, q]; }); A.colorSpace = T.SRGBColorSpace;
+  const at = (x, y) => h[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))];
+  return [A, pic((x, y) => { const dx = (at(x + 1, y) - at(x - 1, y)) * 0.75, dy = (at(x, y + 1) - at(x, y - 1)) * 0.75, l = Math.hypot(dx, dy, 1); return [127.5 - dx / l * 127.5, 127.5 + dy / l * 127.5, 127.5 + 127.5 / l]; })];
+}
+/** the cable jumper's picture was squeezed so hard in the file that its wool is blocks of pink, green and blue, smeared up close (graphics round r142, shots 01 and 02). Redrawn from itself: its light and
+ *  shade kept, its colour one colour, and stitches knitted over it - down the body, along the sleeves (the map lays the jumper out flat, front above back). sharp: the near model's, with the stitches */
+export function reknit(T, map, sharp) {
+  const img = map && map.image; if (!img || !img.width || typeof document === 'undefined') return map; const k = sharp ? 'knit' : 'knitFar'; if (map.userData[k]) return map.userData[k];
+  const n = img.width, a = document.createElement('canvas'); a.width = a.height = n; const g = a.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n); let d; try { d = g.getImageData(0, 0, n, n).data; } catch (e) { return map; }
+  let R = 0, G = 0, B = 0, c = 0; for (let y = 0; y < n; y++) for (let x = Math.floor(n * 0.37); x < n * 0.63; x++) { const v = y / n; if ((v > 0.1 && v < 0.42) || (v > 0.6 && v < 0.92)) { const i = (y * n + x) * 4; R += d[i]; G += d[i + 1]; B += d[i + 2]; c++; } }
+  R /= c; G /= c; B /= c; const mean = 0.3 * R + 0.59 * G + 0.11 * B || 1, lum = new Float32Array(n * n); for (let i = 0; i < n * n; i++) lum[i] = (0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]) / mean;
+  const N = sharp ? 2048 : n, q = n / N, out = document.createElement('canvas'); out.width = out.height = N; const h = out.getContext('2d'), im = h.createImageData(N, N), D = im.data, P = 9;
+  for (let y = 0; y < N; y++) { const fy = Math.min(n - 1.001, Math.max(0, (y + 0.5) * q - 0.5)), y0 = Math.floor(fy), ty = fy - y0; for (let x = 0; x < N; x++) {
+    const fx = Math.min(n - 1.001, Math.max(0, (x + 0.5) * q - 0.5)), x0 = Math.floor(fx), tx = fx - x0, i = y0 * n + x0; let l = (lum[i] * (1 - tx) + lum[i + 1] * tx) * (1 - ty) + (lum[i + n] * (1 - tx) + lum[i + n + 1] * tx) * ty; l = Math.min(1.25, 1 + (l - 1) * 0.85);
+    if (sharp) { const u = x / N, sl = u < 0.335 || u > 0.665, s = sl ? y : x, t = sl ? x : y, m = (s % (2 * P)) / P, e = m < 1 ? m : 2 - m, w = ((t + e * P * 0.8) % P) / P;   /* two legs of a V to a stitch, each a rounded strand with a dark line under it */
+      const leg = Math.abs(e - 0.5) * 2; l *= 0.80 + 0.30 * Math.sin(Math.PI * w) * (1 - 0.55 * leg * leg) - (e < 0.09 ? 0.10 : 0); }
+    const o = (y * N + x) * 4; D[o] = Math.min(255, R * l); D[o + 1] = Math.min(255, G * l); D[o + 2] = Math.min(255, B * l); D[o + 3] = 255; } }
+  h.putImageData(im, 0, 0); const t = new T.CanvasTexture(out); t.colorSpace = map.colorSpace; t.flipY = map.flipY; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.channel = map.channel; t.offset.copy(map.offset); t.repeat.copy(map.repeat); t.anisotropy = 8; map.userData[k] = t; return t;
+}
+/** the hair pictures are soft - a strand in them is 6 to 10 pixels, 3 to 5 mm on the head - so long hair read as ropes ("solid clumped ropes": graphics round r142, shot 04). Their broad light and dark is
+ *  calmed and fine hairs are drawn along it: noise smeared the way the strands run at each place (a line integral convolution). d: the picture's pixels, changed in place; its cut-out is left alone */
+export function fineStrands(d, w, h, keep = 0.55, amp = 0.62) {
+  const n = w * h, L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n), N = new Float32Array(n), rnd = mulberry32(91); let mean = 0, cnt = 0;
+  for (let i = 0; i < n; i++) { L[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255; N[i] = rnd() - 0.5; if (d[i * 4 + 3] > 40) { mean += L[i]; cnt++; } } if (!cnt) return; mean /= cnt;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (d[i * 4 + 3] < 8) continue; const gx = L[i + 1] - L[i - 1], gy = L[i + w] - L[i - w]; A[i] = gx * gx - gy * gy; B[i] = 2 * gx * gy; }   // which way it changes, doubled angles so that opposite slopes agree
+  const blur = (F, r) => { const G = new Float32Array(n); for (let y = 0; y < h; y++) { let q = 0; for (let x = -r; x < w; x++) { if (x + r < w) q += F[y * w + x + r]; if (x - r - 1 >= 0) q -= F[y * w + x - r - 1]; if (x >= 0) G[y * w + x] = q; } } for (let x = 0; x < w; x++) { let q = 0; for (let y = -r; y < h; y++) { if (y + r < h) q += G[(y + r) * w + x]; if (y - r - 1 >= 0) q -= G[(y - r - 1) * w + x]; if (y >= 0) F[y * w + x] = q; } } };
+  blur(A, 7); blur(B, 7);
+  for (let i = 0; i < n; i++) { const t = 0.5 * Math.atan2(B[i], A[i] + 1e-9) + Math.PI / 2; A[i] = Math.cos(t); B[i] = Math.sin(t); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (d[i * 4 + 3] < 8) continue; let q = N[i], c = 1;
+    for (const sg of [1, -1]) { let px = x, py = y, vx = A[i] * sg, vy = B[i] * sg; for (let k = 0; k < 9; k++) { px += vx * 2; py += vy * 2; const j = (py | 0) * w + (px | 0); if (px < 0 || py < 0 || px >= w || py >= h) break; q += N[j]; c++; const f = A[j] * vx + B[j] * vy < 0 ? -1 : 1; vx = A[j] * f; vy = B[j] * f; } }
+    const l = L[i], m = Math.max(0.02, mean + (l - mean) * keep + amp * mean * q / Math.sqrt(c) * 1.4), r = l > 0.004 ? m / l : 1; for (let k = 0; k < 3; k++) d[i * 4 + k] = l > 0.004 ? d[i * 4 + k] * r : m * 255; }
+}
+/** a small girl in a grown-up's long hair: it stood out like a hood and hid her face from the side (graphics round r142, shot 10). Drawn in to the head at the sides and back, and off the cheeks. Bind pose */
+export function slimHair(root) {
+  const hair = []; let eye = null; root.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^alpha_hair/.test(nm)) hair.push(m); else if (/^eye_/.test(nm)) eye = m; }); if (!eye || !hair.length) return 0;
+  eye.geometry.computeBoundingBox(); const b = eye.geometry.boundingBox, ey = (b.min.y + b.max.y) / 2, ez = b.min.z; let moved = 0;
+  const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, soft = (d, lim) => lim * (1 - Math.exp(-d / lim));
+  for (const h of hair) { const g = h.geometry, P = g.attributes.position; if (g.userData.slim) continue; g.userData.slim = true;
+    for (let i = 0; i < P.count; i++) { let x = P.getX(i), z = P.getZ(i); const y = P.getY(i), sx = Math.sign(x) || 1, up = sm((y - ey + 0.17) / 0.08);
+      const ax = Math.abs(x), x0 = 0.066; if (ax > x0) x = sx * (ax + (x0 + soft(ax - x0, 0.022) - ax) * (0.35 + 0.65 * up));
+      const zb = ez + 0.15; if (z > zb) z += (zb + soft(z - zb, 0.03) - z) * up;
+      const cheek = sm((y - ey + 0.15) / 0.05) * sm((ey + 0.03 - y) / 0.06) * sm((Math.abs(x) - 0.028) / 0.02), zc = ez + 0.04; if (z < zc && cheek > 0) { z += (zc - z) * 0.9 * cheek; x += (sx * Math.max(Math.abs(x), 0.07) - x) * cheek; }   /* (back beside the ear and outside the cheek, not into it) */
+      P.setX(i, x); P.setZ(i, z); moved++; } P.needsUpdate = true; }
+  return moved;
+}
+/** a loose top's skirt settled after hangsOver: let out corner by corner it kept each corner's own distance, and from the side a tee's hem was notched and folded over itself ("ragged, torn-looking hem", reviews r147, both).
+ *  Every corner below y is drawn to the middle of its neighbours (one on the hem, along the hem), welded across the seams, fading in over 5 cm */
+export function settleHem(geo, y, passes = 14) {
+  const P = geo.attributes.position, I = geo.index; if (!I || geo.userData.settled) return 0; geo.userData.settled = true;
+  const at = new Map(), of = new Int32Array(P.count), C = [], N = [], own = []; for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) * 1e4) + ',' + Math.round(P.getY(i) * 1e4) + ',' + Math.round(P.getZ(i) * 1e4); let v = at.get(k); if (v === undefined) { v = C.length; at.set(k, v); C.push([P.getX(i), P.getY(i), P.getZ(i)]); N.push(new Map()); own.push([]); } of[i] = v; own[v].push(i); }
+  for (let t = 0; t < I.count; t += 3) for (let e = 0; e < 3; e++) { const a = of[I.getX(t + e)], b = of[I.getX(t + (e + 1) % 3)]; if (a !== b) { N[a].set(b, (N[a].get(b) || 0) + 1); N[b].set(a, (N[b].get(a) || 0) + 1); } }
+  const list = []; for (let v = 0; v < C.length; v++) if (C[v][1] < y && N[v].size) { const rim = [...N[v]].filter((q) => q[1] === 1).map((q) => q[0]); list.push([v, rim.length === 2 ? rim : rim.length ? null : [...N[v].keys()], Math.min(1, (y - C[v][1]) / 0.05)]); }
+  for (let n = 0; n < passes; n++) for (const step of [0.5, n % 2 ? -0.28 : 0.2]) { const to = list.map(([v, nb, u]) => { if (!nb) return C[v]; const m = [0, 0, 0]; for (const b of nb) for (let k = 0; k < 3; k++) m[k] += C[b][k] / nb.length; return C[v].map((c, k) => c + (m[k] - c) * step * u); }); list.forEach(([v], j) => { C[v] = to[j]; }); }   /* (every other step back out a little, so that it keeps its girth) */
+  for (const [v] of list) for (const i of own[v]) P.setXYZ(i, ...C[v]);
+  P.needsUpdate = true; const was = geo.attributes.normal; geo.deleteAttribute('normal'); geo.computeVertexNormals(); weldN(geo, own);   /* (into fresh floats: summed in the file's own bytes they all came to nothing) */
+  const n = geo.attributes.normal; if (was) for (let v = 0; v < C.length; v++) { const u = Math.min(1, Math.max(0, (C[v][1] - y + 0.09) / 0.08)); if (u > 0) for (const i of own[v]) { const q = [was.getX(i) * u + n.getX(i) * (1 - u), was.getY(i) * u + n.getY(i) * (1 - u), was.getZ(i) * u + n.getZ(i) * (1 - u)], l = Math.hypot(...q) || 1; n.setXYZ(i, q[0] / l, q[1] / l, q[2] / l); } } return list.length;
+}
+const weldN = (geo, own) => { const n = geo.attributes.normal; for (const L of own) { if (L.length < 2) continue; const m = [0, 0, 0]; for (const i of L) { m[0] += n.getX(i); m[1] += n.getY(i); m[2] += n.getZ(i); } const l = Math.hypot(...m) || 1; for (const i of L) n.setXYZ(i, m[0] / l, m[1] / l, m[2] / l); } n.needsUpdate = true; };
 /** a loose top hanging outside its trousers: the fly and waistband stood out through the tunic's hem (reviews r264 - r266, shot 10). Wherever the trousers reach further from the body's
  *  middle than the cloth over them, the cloth is let out to clear them, all of it below the waist and none of it 16 cm over the trousers' top. Both meshes in one bind pose */
 export function hangsOver(top, trousers, clear = 0.016) {
@@ -280,10 +393,12 @@ export function hangsOver(top, trousers, clear = 0.016) {
   const bin = (x, z) => Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * S) % S, row = (y) => Math.floor((y - y0) / 0.01);
   for (let t = 0; t < I.count; t += 3) { const v = [0, 1, 2].map((k) => I.getX(t + k)); if (Math.max(...v.map((i) => Q.getY(i))) < y0) continue;
     for (let a = 0; a <= 6; a++) for (let b = 0; a + b <= 6; b++) { const w = [a / 6, b / 6, 1 - (a + b) / 6], x = v.reduce((q, i, k) => q + Q.getX(i) * w[k], 0) - cx, y = v.reduce((q, i, k) => q + Q.getY(i) * w[k], 0), z = v.reduce((q, i, k) => q + Q.getZ(i) * w[k], 0) - cz, h = row(y); if (h < 0 || h >= H) continue; const j = h * S + bin(x, z), d = Math.hypot(x, z); if (d > R[j]) R[j] = d; } }
+  const lap = /jacket/i.test((top.material && top.material.name) || '');   /* (a jacket's front is cloth over cloth: pushed out to one distance the layers cut through each other in dark slivers, so each keeps some of its place) */
   const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, arm = top.skeleton.bones.map((b) => /arm|hand|clavicle|thumb|index|middle|ring|pinky/.test(b.name)); let moved = 0;
+  { const one = new Map(); for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) * 1e4) + ',' + Math.round(P.getY(i) * 1e4) + ',' + Math.round(P.getZ(i) * 1e4), j = one.get(k); if (j === undefined) one.set(k, i); else for (let c = 0; c < 4; c++) { SI.setComponent(i, c, SI.getComponent(j, c)); SW.setComponent(i, c, SW.getComponent(j, c)); } } SI.needsUpdate = SW.needsUpdate = true; }   /* (the two sides of a seam on one set of weights: a jumper's front came open at each stride) */
   for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > y1 + 0.16) continue; let w = 0; for (let c = 0; c < 4; c++) if (arm[SI.getComponent(i, c)]) w += SW.getComponent(i, c); if (w > 0.3) continue;
     const x = P.getX(i) - cx, z = P.getZ(i) - cz, s = bin(x, z), h = Math.min(H - 1, Math.max(0, row(y))), d = Math.hypot(x, z) || 1e-6; let need = 0; for (let e = -3; e <= 3; e++) for (let f = -2; f <= 2; f++) { const q = h + f; if (q >= 0 && q < H) need = Math.max(need, R[q * S + (s + e + S) % S] * Math.cos(e * 2 * Math.PI / S)); }
-    const u = Math.min(1, Math.max(0, (y1 + 0.16 - y) / 0.16)), to = need + clear; if (to <= d) continue; const k = 1 + (to / d - 1) * u; P.setX(i, cx + x * k); P.setZ(i, cz + z * k); moved++; }
+    const u = Math.min(1, Math.max(0, (y1 + 0.16 - y) / 0.16)), full = need + clear; if (full <= d) continue; const to = Math.max(d, full - (lap ? Math.min(0.75 * clear, 0.3 * (full - d)) : 0)); const k = 1 + (to / d - 1) * u; P.setX(i, cx + x * k); P.setZ(i, cz + z * k); moved++; }
   P.needsUpdate = true; return moved;
 }
 
@@ -418,10 +533,18 @@ export const resetCharsInUse = () => IN_USE.clear();
 const useChar = (id, d) => { const n = (IN_USE.get(id) || 0) + d; if (n > 0) IN_USE.set(id, n); else IN_USE.delete(id); };
 /** The files of made people, each with its _lod.glb and _meta.json (tools/people_clachan.mjs): twelve from the clachan repository, twelve and then three of this one's own (tools/people_glasgow). */
 export const MADE_SETS = ['people_clachan', 'people_glasgow', 'people_glasgow_2'];
+/** made people given another's cut, fitted to their own head (face.js lendCrop): [who, whose, tint]. gregor's own was a buzz cut painted on a smooth cap: "coarse gold flecks on a smooth helmet" (reviews r156, both) */
+const HAIR_LOAN = [['gregor', 'callum', [0.3, 0.33, 0.6]],
+  /* the older men's hair was a moulded helmet with a few cards on it ("cap", "helmet": most rounds) */
+  ['ya_ginger_lad', 'callum', [0.8, 0.7, 0.7]], ['teen_ginger', 'callum', [1, 1, 1]], ['teen_boy', 'callum', [0.8, 1, 1.4]], ['man_trews', 'callum', [0.6, 0.8, 1.1]], ['man_hoodie', 'kenji', [2.4, 2.1, 1.8]], ['man_beard', 'kenji', [2.6, 1.9, 1.4]],
+  ['man_commuter', 'kenji', [1, 1, 1]], ['adult_casual5', 'kenji', [1.3, 1.3, 1.3]], ['adult_tattoo_muscle', 'kenji', [1.8, 1.6, 1.4]], ['ya_smile_polo', 'kenji', [1, 1, 1]], ['sum_denim_shorts_m', 'kenji', [2, 1.8, 1.5]], ['teen_hood', 'kenji', [1, 1, 1]], ['man_kilt_casual', 'kenji', [4, 2, 1.2]], ['teen_runner', 'kenji', [3.4, 1.7, 1.1]],
+  ['man_elder', 'kenji', [11, 15.5, 17.5]], ['elder_man_suit', 'kenji', [11, 15.5, 17.5]], ['man_longcoat', 'kenji', [5.6, 7.7, 8.6]], ['adult_tie_suit', 'kenji', [4.6, 6.4, 7.2]]];
 /** Put the people of another file into a cast's own glTF, before a crowd is built from it or it is attached: they then play its clips. `extra` null is no change. Returns how many came. */
 export function addCast(gltf, extra) {
   if (!gltf || !extra) return 0; const to = gltf.scene.getObjectByName('people') || gltf.scene; let n = 0;
   for (const o of extra.scene.children.slice()) if (/^person_/.test(o.name) && !to.getObjectByName(o.name)) { to.add(o); n++; }
+  for (const [id, from, tint] of HAIR_LOAN) lendCrop(to.getObjectByName('person_' + id), to.getObjectByName('person_' + from), id, tint);
+  for (const o of to.children) if (/^person_/.test(o.name)) thickenCrop(o);
   return n;
 }
 /** The browser keeps its own decoded copy of every picture after it has gone to the graphics card. The made people's clothes and relief are never read back, so theirs is let go
@@ -473,8 +596,8 @@ const HAIR_DARK_FLOOR = 0.03;   const HAIR_LIGHT_CEIL = 0.42;   /* (linear: sRGB
 const GARMENT_TINT = { woman_dress: [[/^(alpha_|scalp_alpha_)hair/, 0.022, 0.014, 0.009]],   /* (golden blond under the saloon strips saturated to one gold shell - "a solid gold helmet", blind reviews r112, r113, r115; the ashier blond 0.52/0.46/0.56 was still "helmet-like" in r190 (shot 04). The hall lights take a light hair's colour into the tone curve's shoulder - 0.2 and 0.06 both still read gold, and only below ~0.03 does the picture's strand contrast come back: a warm brown) */
   teen_tee: [[/^alpha_hair_/i, 0.13, 0.065, 0.03]], woman_student: [[/^alpha_hair_/i, 0.147, 0.088, 0.058]],   // (dyed caramel and ash brown: with adult_baggy_knit they share one face, one skin and the same near-black bob - plainly the same woman at a glance, review 73)
   woman_mini: [[/skirt/i, 0.09, 0.12, 0.1], [/camisole/i, 0.22, 0.3, 0.55]], elder_woman_coat: [[/^cloth_coat\./i, 0.33, 0.2, 0.09, 'flat']], woman_coat: [[/elegantsuit/i, 0.07, 0.15, 0.1, 'flat']],   /* (her suit's source picture is a green marbled swirl: "a psychedelic marbled texture that reads as a broken material" - blind review r148; a plain bottle green) */
-  ya_winter: [[/^cloth_coat\./i, 0.035, 0.045, 0.09, 'flat']], teen_tube: [[/skirt/i, 0.07, 0.12, 0.3, 'flat']], ya_ginger_lad: [[/casualsuit/i, 0.32, 0.32, 0.32]],
-  man_kilt_casual: [[/sweater/i, 0.3, 0.26, 0.3]   /* (and the brogue's own white sock, its top cut ragged, showed between his charcoal hose and the shoe: the sock's island of the picture in the hose's colour - r194) */, [/Shoes_Oxford/i, 1, 1, 1, { region: [0.74, 0, 1, 0.45], rgb: [0.04, 0.04, 0.045] }]], teen_skater: [[/tennisshoes/i, 0.06, 0.06, 0.07]],
+  ya_winter: [[/^cloth_coat\./i, 0.035, 0.045, 0.09, 'flat']], teen_tube: [[/skirt/i, 0.07, 0.12, 0.3, 'flat']], ya_ginger_lad: [[/casualsuit/i, 0.32, 0.32, 0.32, { region: [0, 0.41, 0.755, 1], rgb: [0.32, 0.42, 0.66] }]], adult_casual2: [[/casualsuit/i, 0.5, 0.95, 0.5, { region: [0, 0.41, 0.755, 1], rgb: [0.95, 1.3, 2.1] }]],   /* (each was dyed one colour from neck to ankle, a purple man and a green one: "an untextured recolour" - reviews r154; blue jeans under the tops) */
+  man_kilt_casual: [[/sweater/i, 0.6, 0.54, 0.62]   /* (and the brogue's own white sock, its top cut ragged, showed between his charcoal hose and the shoe: the sock's island of the picture in the hose's colour - r194) */, [/Shoes_Oxford/i, 1, 1, 1, { region: [0.74, 0, 1, 0.45], rgb: [0.04, 0.04, 0.045] }]], teen_skater: [[/tennisshoes/i, 0.06, 0.06, 0.07]],
   adult_lusekofta: [[/winterboots/i, 0.12, 0.06, 0.025, 'flat']], adult_beret: [[/riding_boots/i, 0.05, 0.05, 0.05]],
   /* his close-cropped hair, light grey and lifted, under a cap over dark skin: the strip lights took the cut-out strands to a speckled white patch, read from behind as
      "a blown-out white smear for a face ... a broken texture" (blind reviews r154, both). Salt-and-pepper, a mid grey, on a dark scalp */
@@ -497,17 +620,19 @@ const SCALP_OPT = { ya_winter: { back: 0.3, low: -0.2 }, teen_girl: { sparse: 1.
 /** a face whose resting set reads as a scowl wears this much of the smile at rest (review 69: woman_midi - the brows are under her fringe, the frown is in the mouth) */
 const REST_SMILE = { woman_midi: 0.3 };
 /** the four garment groups the crowd keeps any one of under half of the people near by (_pick) */
-const SEAT_EDGE = 0.12;   // how far the train's cushion reaches in front of the hips of the person on it, m (measured: seat at 0.74 from the middle of the car, front edge at 0.62)
+const SEAT_EDGE = 0.15;   // how far in front of the hips seated cloth is laid on the cushion, m: 3 cm past its front edge (seat at 0.74 from the middle of the car, edge at 0.62), or the big triangles from there to the hem cut back through the corner of the cushion and it showed between the knees
 const KILT_BELL = new Set(['man_kilt_casual', 'man_highland', 'adult_piper']);   // the grown men's kilts: none of the three is ever given a seat (_canSit), so theirs are hung as one bell for standing and walking (_kiltBell)
 const garmentGroup = (c) => (/skirt|dress|sash/.test(c.outfit) ? 'skirt' : /kilt|highland/.test(c.outfit) && !/trews/.test(c.outfit) ? 'kilt' : /shorts|leggings/.test(c.outfit) ? 'bare' : 'trousers');
 /** 'f' or 'm', from the body's skin material (MPFB2 names them skin_..._female / skin_..._male), '' if neither */
 const sexOf = (node) => { let s = ''; if (node) node.traverse((o) => { for (const x of o.material ? [].concat(o.material) : []) if (!s && /^skin_/.test(x.name || '')) s = /female/.test(x.name) ? 'f' : /male/.test(x.name) ? 'm' : ''; }); return s; };
 // whose far model is poor close to (review 62: boy_kilt's and girl_school_kilt's jumpers a flat box with the arms out of the sleeves; red mouth smears and misaligned eyes on the
 // decimated heads): they keep the full model 8 m further out - to about 19 m, where the far model's faults are a few pixels
-const LOD_POOR = new Set(['boy_kilt', 'girl_school_kilt', 'adult_piper', 'elder_man_suit', 'man_kilt_casual', 'adult_smile_blouse', 'woman_elder', 'boy_shorts', 'woman_puffer', 'ya_ginger_long']);
+const FOLD_PAINT = /^cloth_(slacks_trouser|car_coat|pea_coat|wool_coat|wool_coat_skirt|jacket|waxed_jacket|chino|jogger_sport|cargo_trouser|hoodie|leggings|cardigan|sweatee_top|blouse)_[a-z]+$/;   // plain cloths with folds painted in (_formShader)
+const CUFF_REACH = 1.14;   // how far down the forearm a long sleeve comes, elbow 0, wrist bone 1 (_cuffGrip)
+const LOD_POOR = new Set(['boy_kilt', 'girl_school_kilt', 'adult_piper', 'elder_man_suit', 'man_kilt_casual', 'adult_smile_blouse', 'woman_elder', 'boy_shorts', 'woman_puffer', 'ya_ginger_long', 'teen_runner', 'ya_smile_polo', 'staff_hivis', 'staff_woman', 'moira']);   // (the last four: torn hems, and the vest's stripes in rags - blind reviews r148)
 // The share of a crowd's draws that take one of the made people while one is free (_madePool): most of those near the player or walking by, few of those far down the platform.
 // By one share for all, the people already waiting took the twelve to the far end and whoever then walked past the player was drawn from the rest.
-const MADE_NEAR = 0.8, MADE_FAR = 0.12, MADE_REACH = 14;
+const MADE_NEAR = 0.85, MADE_FAR = 0.2, MADE_REACH = 14;
 const FINGER_SIGN = 1;   // a positive turn about a finger bone's own X closes it toward the palm
 const PHONE_SIDE = 1;    // the right hand (_fingerRig: side 0 is the left), which holds a phone to the ear (hold.js holdHands)
 /** a head of tight curls shades as the ball it is: its sheets' own normals fan every way, so one took the lamps and the next to it none */
@@ -516,11 +641,26 @@ function roundNormals(THREE, g) {
   const P = g.attributes.position, N = g.attributes.normal, c = g.boundingBox.getCenter(new THREE.Vector3()), v = new THREE.Vector3(); c.y -= 0.03;
   for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).sub(c).normalize(); N.setXYZ(i, v.x, v.y, v.z); } N.needsUpdate = true;
 }
+/** Skinning about the person, not the world's origin. three.js sums each vertex over its bones in world space and brings it back: a station stands 1.5 km from the origin, where a float holds a tenth of a
+ *  millimetre, and the weights of the two vertices either side of a seam, equal but for their last digit, multiply that distance. Every seam opened by a hair: pale specks of skin all over the clothes, dark ones on the
+ *  faces (reviews to r141: "white pixel specks show through the dark clothing"). The same sum with the mesh's own place (modelMatrix) taken off each bone first. Attached skins only, which all of ours are. */
+export function nearSkinning(THREE) {
+  const C = THREE.ShaderChunk; if (!C || C._nearSkin || !/bindMatrixInverse \* skinned/.test(C.skinning_vertex || '')) return false; C._nearSkin = true;
+  C.skinning_vertex = `#ifdef USE_SKINNING
+	vec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );
+	vec3 skinO = modelMatrix[ 3 ].xyz;
+	vec3 skinSum = ( mat3( boneMatX ) * skinVertex.xyz + ( boneMatX[ 3 ].xyz - skinO ) ) * skinWeight.x;
+	skinSum += ( mat3( boneMatY ) * skinVertex.xyz + ( boneMatY[ 3 ].xyz - skinO ) ) * skinWeight.y;
+	skinSum += ( mat3( boneMatZ ) * skinVertex.xyz + ( boneMatZ[ 3 ].xyz - skinO ) ) * skinWeight.z;
+	skinSum += ( mat3( boneMatW ) * skinVertex.xyz + ( boneMatW[ 3 ].xyz - skinO ) ) * skinWeight.w;
+	transformed = mat3( bindMatrixInverse ) * skinSum;
+#endif`; return true;
+}
 export class AnimCrowd {
   /** gltf: people.glb (full detail), lodGltf: people_lod.glb. Either may be null; with only the LOD file everyone is drawn from it until attachFull(people.glb)
    *  (the game loads the small file first, so the station is drawn without waiting for the big one). */
   constructor(THREE, SkeletonUtils, gltf, max = 40, quality = 'high', lodGltf = null) {
-    this.THREE = THREE; this.SU = SkeletonUtils; this.max = max; this.quality = quality; this.people = []; this.rng = mulberry32(99); this.printRng = mulberry32(1149);   // prints draw from their own stream: the crowd's sequence is unchanged
+    nearSkinning(THREE); this.THREE = THREE; this.SU = SkeletonUtils; this.max = max; this.quality = quality; this.people = []; this.rng = mulberry32(99); this.printRng = mulberry32(1149);   // prints draw from their own stream: the crowd's sequence is unchanged
     printAtlas(THREE);   // start loading the print atlas now, so the first T-shirts are not blank (null in Node)
     this.rAnim = quality === 'low' ? 20 : 40; this.rVis = quality === 'low' ? 70 : 140;   // (rVis: beyond the far end of the longest platform from anywhere on it - at 60 m people at the far end blinked out as you walked away)
     // (2026-11-15, people review 3: these two sat inside the comment above, so every change of clip snapped in one frame and the platform crowd had no cap on full-detail people)
@@ -539,7 +679,7 @@ export class AnimCrowd {
       this.chars.push({ id: m[1], sex: sexOf(n || lodNode), node: gltf ? n : null, lodNode, outfit: (mt && mt.outfit) || 'trousers', pools, kid, small: /small/.test(m[1]), staff: /staff/.test(m[1]), elder: /elder/.test(m[1]) || (mt && mt.kind) === 'elder', kind: (mt && mt.kind) || '', made: !!(mt && mt.made), metaH: mt && mt.heightM, walkSpeed: (mt && mt.walkSpeedMps) || 1.3, rare: (mt && mt.rare) || 0 });
     }
     this.fit = {};   // body-fitting stats per character (bodyfit.js), for the tests
-    for (const c of this.chars) { this.fit[c.id] = { hair: null, hairLod: null, legs: null, legsLod: null, trim: null, trimLod: null, web: null, webLod: null, shoes: null }; if (c.node) this._fitFull(c); if (c.lodNode) this._fitLod(c);
+    for (const c of this.chars) { this.fit[c.id] = { hair: null, hairLod: null, legs: null, legsLod: null, trim: null, trimLod: null, web: null, webLod: null, shoes: null }; if (c.node) this._fitFull(c); if (c.lodNode) this._fitLod(c); if (!c.made) { this._hairTips(c.node); this._hairTips(c.lodNode); }
       const f = this.fit[c.id]; f.sunk = c.node && !c.made ? this._sinkSkin(c.node) : 0; f.sunkLod = c.lodNode && !c.made ? this._sinkSkin(c.lodNode) : 0; }   /* (skin a garment lies on, sunk a little under it: last, as the simplified model's fits are measured against the full model's skin as it came) */
     // a few garments darkened where the build's hue turn left them too loud: woman_mini's tartan turned green came out neon (review 7 asked for another tartan; a dark Black Watch green reads as one)
     this._materialPasses();   // (also run by attachFull: in the game the full model arrives after this, and went without them - review 82)
@@ -604,14 +744,14 @@ export class AnimCrowd {
   }
   _skirted(c) { return /kilt|skirt|highland|dress/.test(c.outfit) && !/trews/.test(c.outfit); }
   /** no leg is drawn above a kilt's hem: at the front of a stride the thigh came through the cloth, "the kilt splits open, the leg pokes through" (blind reviews r249 - r265). The skin (and the legs
-   *  made for people in long hose) from 1.5 cm over the hem up to the hip is dropped, once per geometry; what the cloth then opens on is its own inside. Only for those who never sit: on a seat the children's bare knees stood apart from their kilts, with nothing between */
+   *  made for people in long hose) from 3 cm over the hem (1.5 to r279, and the leg's rings were 5 cm apart: the knee went too, and from behind a sock stood open and empty) up to the hip is dropped, once per geometry; what the cloth then opens on is its own inside. Only for those who never sit: on a seat the children's bare knees stood apart from their kilts, with nothing between */
   _kiltLegs(n) {
     let hem = Infinity, top = -Infinity; const legs = [];
     n.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !m.geometry.attributes.position) return; const nm = m.material.name || '', P = m.geometry.attributes.position;
       if (/^cloth_.*(tartan|kilt)/i.test(nm)) for (let i = 0; i < P.count; i++) { hem = Math.min(hem, P.getY(i)); top = Math.max(top, P.getY(i)); } else if (/^(skin_|legs_skin_)/.test(nm) && m.geometry.index) legs.push(m); });
     if (!(top - hem > 0.2)) return 0; let cut = 0;
     for (const m of legs) { const g = m.geometry; if (g.userData.kiltLegs) continue; g.userData.kiltLegs = true; const P = g.attributes.position, I = g.index, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, leg = m.skeleton.bones.map((b) => /^(thigh|calf)_/.test(b.name)), keep = [];
-      const under = (i) => { const y = P.getY(i); if (y < hem + 0.015 || y > top) return false; let w = 0; for (let c = 0; c < 4; c++) if (leg[SI.getComponent(i, c)]) w += SW.getComponent(i, c); return w > 0.5; };
+      const under = (i) => { const y = P.getY(i); if (y < hem + 0.028 || y > top) return false; let w = 0; for (let c = 0; c < 4; c++) if (leg[SI.getComponent(i, c)]) w += SW.getComponent(i, c); return w > 0.5; };
       for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (under(a) || under(b) || under(c)) cut++; else keep.push(a, b, c); }
       if (keep.length < I.count) g.setIndex(keep); }
     return cut;
@@ -628,9 +768,17 @@ export class AnimCrowd {
   /** a kilt hung as one bell: pelvis at the belt, giving way down its length to the thighs, the left's share running smoothly into the right's across the front and back. The file's weights
    *  jump from one leg to the other between neighbouring points of the apron, and the push that holds skirts off the legs (fitLegs) threw those points to either side of the knee: the front
    *  tore open at every stride. With no leg drawn above the hem (_kiltLegs) there is nothing to hold it off, so that push is off here */
+  _sett(nm, rep = 1) { const k = nm + rep, S = this._setts = this._setts || {}; return S[k] || (S[k] = typeof document === 'undefined' ? null : tartanTile(this.THREE, Object.assign({}, KILT_SETT[nm], { rep }))); }
+  /** the kilt laid out afresh in pleats (bodyfit.js pleatKilt), in its own woven tartan, darker in the folds; and its sporran made */
+  _newKilt(n, id) {
+    let kilt = null, spor = null; n.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^cloth_.*tartan/i.test(nm)) kilt = m; else if (/^sporran/.test(nm)) spor = m; }); if (!kilt) return;
+    const K = pleatKilt(this.THREE, kilt, KILT_BELL.has(id)); if (!K || kilt.material.userData.kiltCloth) return; const t = this._sett(KILT_TARTAN[id]), mt = kilt.material = kilt.material.clone(); mt.userData.kiltCloth = true; mt.vertexColors = true; mt.side = this.THREE.DoubleSide; mt.roughness = 0.9; if (t) { mt.map = t; mt.color.setRGB(1, 1, 1); }
+    if (spor) { sporranMade(this.THREE, spor, K); spor.geometry.userData.K = K; }
+  }
   hangsAsBell(c) { return KILT_BELL.has(c.id); }
+  _neverSits(kilt) { let o = kilt; while (o && !/^person_/.test(o.name)) o = o.parent; return !!o && KILT_BELL.has(o.name.replace(/^person_/, '').replace(/_lod$/, '')); }
   _kiltBell(n) {
-    n.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !/^cloth_.*tartan/i.test(m.material.name || '')) return; const g = m.geometry, U = m.material.userData.legFit; if (U) U.uLegK = { value: 0 }; if (g.userData.bell) return; g.userData.bell = true;
+    n.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !/^cloth_.*tartan/i.test(m.material.name || '')) return; const g = m.geometry, U = m.material.userData.legFit; if (U) U.uLegK = { value: 0 }; if (g.userData.pleated) { kiltSwing(this.THREE, m, g.userData.pleated); return; } if (g.userData.bell) return; g.userData.bell = true;
       const P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, at = (re) => m.skeleton.bones.findIndex((b) => re.test(b.name)), pv = at(/^pelvis(_\d+)?$/), tl = at(/^thigh_l(_\d+)?$/), tr = at(/^thigh_r(_\d+)?$/); if (pv < 0 || tl < 0 || tr < 0) return;
       const jx = (i) => new this.THREE.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[i].clone().invert()).applyMatrix4(m.bindMatrixInverse), L = jx(tl), R = jx(tr), dir = Math.sign(L.x - R.x) || 1, mid = (L.x + R.x) / 2;
       let y0 = Infinity, y1 = -Infinity; for (let i = 0; i < P.count; i++) { y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i)); }
@@ -664,7 +812,9 @@ export class AnimCrowd {
     const g = w.kilt.geometry, P = g.attributes.position; if (!g.userData.under) { g.userData.under = true; const S = 48, hem = new Float32Array(S).fill(9); let cx = 0, cz = 0; for (let i = 0; i < P.count; i++) { cx += P.getX(i) / P.count; cz += P.getZ(i) / P.count; } const bin = (x, z) => Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * S) % S;
       for (const m of w.tops) { const Q = m.geometry.attributes.position, I = m.geometry.index, SI = m.geometry.attributes.skinIndex, SW = m.geometry.attributes.skinWeight, arm = m.skeleton.bones.map((b) => /arm|hand|clavicle|thumb|index|middle|ring|pinky/.test(b.name)); for (let t = 0; t < I.count; t++) { const i = I.getX(t); let v = 0; for (let c = 0; c < 4; c++) if (arm[SI.getComponent(i, c)]) v += SW.getComponent(i, c); if (v > 0.3) continue; const s = bin(Q.getX(i) - cx, Q.getZ(i) - cz); hem[s] = Math.min(hem[s], Q.getY(i)); } }
       let lo = 9; for (const h of hem) lo = Math.min(lo, h); for (let s = 0; s < S; s++) if (hem[s] > lo + 0.06) hem[s] = lo + 0.03;   /* (a sector with no corner of the hem in it) */
-      for (let i = 0; i < P.count; i++) { const x = P.getX(i) - cx, z = P.getZ(i) - cz, u = Math.min(1, Math.max(0, (P.getY(i) - hem[bin(x, z)] - 0.012) / 0.04)), r = Math.hypot(x, z) || 1e-6; if (u > 0) { const q = 1 - 0.025 * u * u * (3 - 2 * u) / r; P.setX(i, cx + x * q); P.setZ(i, cz + z * q); } } P.needsUpdate = true; } for (const t of w.tops) k += hangsOver(t, w.kilt, 0.009);   /* (over the kilt as it now is: fitted before it was drawn in, the jumper stood 2 cm too wide and her hands hung inside it) */ if (w.belt) { w.belt.visible = false; w.belt.userData.under = true; } return k; }
+      if (g.userData.pleated) { const h0 = hem.slice(); for (let s = 0; s < S; s++) for (let e = -4; e <= 4; e++) hem[s] = Math.min(hem[s], h0[(s + e + S) % S]); }   /* (a jacket's hem has a corner only every 20 degrees or so: between them the next edge up was taken for the hem, and tartan came through above it) */
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i) - cx, z = P.getZ(i) - cz, u = Math.min(1, Math.max(0, (P.getY(i) - hem[bin(x, z)] - 0.012) / 0.04)), r = Math.hypot(x, z) || 1e-6; if (u > 0) { const q = 1 - 0.025 * u * u * (3 - 2 * u) / r; P.setX(i, cx + x * q); P.setZ(i, cz + z * q); } } P.needsUpdate = true;
+      if (g.userData.pleated && this._neverSits(w.kilt)) { const I = g.index, keep = [], hid = (i) => P.getY(i) > hem[bin(P.getX(i) - cx, P.getZ(i) - cz)] + 0.045; for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (!(hid(a) && hid(b) && hid(c))) keep.push(a, b, c); } const C = g.attributes.color; for (let i = 0; i < P.count; i++) { const u = Math.min(1, Math.max(0, (P.getY(i) - hem[bin(P.getX(i) - cx, P.getZ(i) - cz)] - 0.008) / 0.012)), q = 1 - 0.94 * u; C.setXYZ(i, C.getX(i) * q, C.getY(i) * q, C.getZ(i) * q); } g.setIndex(keep); } }   /* (and what is well up under it is not drawn, the band inside the hem dark: chips of tartan came through a jacket's pockets) */ for (const t of w.tops) k += hangsOver(t, w.kilt, 0.009);   /* (over the kilt as it now is: fitted before it was drawn in, the jumper stood 2 cm too wide and her hands hung inside it) */ if (w.belt) { w.belt.visible = false; w.belt.userData.under = true; } return k; }
   /** the belt of a kilt was one stiff hoop, up to 5 cm wider than the jumper tucked into it: "rigid hoops standing clear of the torso, with the hollow inside visible" (blind reviews r267, both; r266).
    *  The kilt's top edge is drawn in (or let out) to 7 mm outside the jumper, angle by angle, all of it over the top 5 cm and dying away 24 cm down. Runs after the jumper is trimmed to the belt */
   _beltIn(n) {
@@ -686,15 +836,25 @@ export class AnimCrowd {
   _sitCloth(c) { return !c.pet && !c.made; }   /* (made people's clothes are weighted to sit down as they are) */
   /** the bodyfit.js fits of the full-detail model (people.glb). None for a `made` person (tools/people_clachan.mjs): every fit here mends something the MakeHuman
    *  clothes, hair and heads of people.glb get wrong, and measured on people without the fault they only do harm (trimmed waistbands, a scalp cap over a drawn hairline) */
-  _fitFull(c) {
-    if (c.made) return;
-    const T = this.THREE, n = c.node, f = this.fit[c.id], sk = this._skirted(c);
+  _fitFull(c) { this._once(c, c.node, 'fitFull', () => this._fitFullNow(c)); }
+  /** the models are shared by every crowd (the platform's and each train's riders), and the fits change them: fitted once more by the second crowd, 23 people were spoiled in the game and in no
+   *  test sheet (a tee torn at the hem, hair standing out 7 cm, scalps shifted - blind reviews r148). Fitted once; the later crowds take the first one's figures */
+  _once(c, n, key, fn) {
+    const f = this.fit[c.id], u = n.userData; if (u[key]) { Object.assign(f, u[key]); return; }
+    const was = Object.assign({}, f); fn(); const got = {}; for (const k of Object.keys(f)) if (f[k] !== was[k]) got[k] = f[k]; Object.defineProperty(u, key, { value: got, enumerable: false });   /* (not enumerable: clone() copies userData through JSON) */
+  }
+  _cropRoots(root) { let h = null; root.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^alpha_hair_tail/.test(nm)) gatherTail(m.geometry); if (!h && /^alpha_hair_(crop|side_part|swept|fuzz|curl_top|bob_moira)/.test(nm)) h = m.material; }); return h ? cropRoots(this.THREE, root, hairColour(this.THREE, h), !!root.userData.lentHair) : 0; }
+  /** the roots under lent hair, painted on the skin where the old cards had a cap laid over it: how many points took the colour, or null if none did */
+  _lentRoots(n) { const roots = this._cropRoots(n); return roots ? { roots, tris: roots } : null; }
+  _fitFullNow(c) {
+    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
+    const T = this.THREE, n = c.node, f = this.fit[c.id], sk = this._skirted(c), lent = !!n.userData.lentHair;   /* (hair lent by one of the made men: none of the mending the old cards need) */
     f.face = this._faceFit(n);   // first: the scalp and the trims below share the skin's attributes, and should see the smoothed head
-    if (/kilt|skirt|highland/.test(c.outfit) && !/trews/.test(c.outfit)) this._extendHem(n);
+    if (/kilt|skirt|highland/.test(c.outfit) && !/trews/.test(c.outfit)) this._extendHem(n); if (KILT_TARTAN[c.id]) this._newKilt(n, c.id);
     f.sleeves = this._wholeSleeves(n) || this._sleeveTubes(n);
-    f.hair = fitHair(T, n); f.hat = underHat(n); f.fringe = liftFringe(n);
-    f.scalp = fitScalp(T, n, SCALP_OPT[c.id]);   // hair-coloured roots under the hair, so a gap between strands is not a bare patch
-    f.round = roundHair(T, n);   // and the hair's own outline rounded: 850 triangles to a head
+    f.hair = lent ? 0 : fitHair(T, n); f.hat = underHat(n); f.fringe = lent ? 0 : liftFringe(n) + unevenFringe(n); if (c.id === 'girl_ginger') slimHair(n); dressShorts(T, n);
+    f.scalp = lent ? this._lentRoots(n) : fitScalp(T, n, SCALP_OPT[c.id]);   // hair-coloured roots under the hair, so a gap between strands is not a bare patch
+    if (!lent) { f.round = roundHair(T, n); f.loose = looseHairs(T, n); }   // and the hair's own outline rounded: 850 triangles to a head
     f.hose = fitHoseLegs(T, n);   // legs for the people in long socks (theirs were deleted with the skin a garment hid); the kilt is held off these
     f.legs = sk ? fitLegs(T, n, Object.assign(f.hose ? { radii: f.hose.radii } : {}, /pencil|midi/.test(c.outfit) ? { slim: 0.05, margin: 0.012, slimRamp: 0.03, slimCap: 0.4 } : { slimRamp: 0.04 })) : null;   // (a pencil skirt fits close: the thighs came through its front mid-stride - review 3)   // skirts held off the thighs (shader patch + slimmed thigh skin)
     if (KILT_BELL.has(c.id)) this._kiltBell(n);
@@ -713,6 +873,112 @@ export class AnimCrowd {
     f.shoeTop = this._pushOut(n, /shoe|sneaker|boot|flats/i, 0.007);   // the sock or boot top held just off the shin, so the calf does not come through it in teeth
     f.shorts = sk && !f.hose ? underShorts(T, n) : null;   // nobody in a skirt is bare under it
     f.shoes = fitShoes(T, n);   // a stiff shoe that bends at the ball of the foot (the full-detail model only: the simplified one's few big faces gain nothing from it, and it is seen from beyond ~11 m)
+    if (c.id === 'ya_smile_halter') this._pushOut(n, /ShadesTex/i, 0.008, /jeanstex1/i);   /* (the jeans came through the hem of the top) */
+    f.hemLegs = !sk ? this._hemLegs(n) : 0; f.hairPress = this._hairPress(c.id, n);
+    { const t0 = performance.now(); f.cloth = this.quality === 'low' ? 0 : smoothClothes(T, n); if (c.id === 'teen_crop_leggings') this._pushOut(n, /tennisshoes/i, 0.007, /lycra/i);   /* (and the leggings through the socks) */ this.clothMs = (this.clothMs || 0) + performance.now() - t0; }
+  }
+  /** how near its end each point of long loose hair lies: 0 from 18 cm up, 1 at the lowest (aHairTip, _hairShader). Hair that stops at the shoulder has none, and reads 0 */
+  _hairTips(n) {
+    if (!n) return; const T = this.THREE, L = []; let lo = 9, hi = -9;
+    n.traverse((m) => { if (!m.isMesh || !m.material || !/^alpha_hair(?!fur)/.test(m.material.name || '') || /afro|braid|dread|curl|corn|patsy/i.test(m.material.name)) return; const P = m.geometry.attributes.position; L.push(m.geometry); for (let i = 0; i < P.count; i++) { const y = P.getY(i); lo = Math.min(lo, y); hi = Math.max(hi, y); } });
+    if (!L.length || hi - lo < 0.5) return;
+    for (const g of L) { if (g.attributes.aHairTip) continue; const P = g.attributes.position, A = new Float32Array(P.count); for (let i = 0; i < P.count; i++) A[i] = Math.max(0, 1 - (P.getY(i) - lo) / 0.18); g.setAttribute('aHairTip', new T.BufferAttribute(A, 1)); }
+  }
+  /** Scraps left in the made people's clothes: lone quads a centimetre long (a cut waistband's, 120 of them on one coat) drew a broken pale line round the middle; and moira's scarf had two of the coat's
+   *  buttons in front of its ends and the points of the collar through its roll (blind review r147). Index only; the points stay. Returns the triangles dropped */
+  _tidyCloth(c) {
+    let gone = 0; const coat = c.id === 'moira';
+    c.node.traverse((m) => { if (!m.isMesh || !m.material || !/^cloth_/.test(m.material.name || '') || !m.geometry.index || m.geometry.userData.tidied) return; const g = m.geometry, P = g.attributes.position, I = g.index; g.userData.tidied = true;
+      const up = new Int32Array(P.count).map((_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }; for (let t = 0; t < I.count; t += 3) { const a = top(I.getX(t)); up[top(I.getX(t + 1))] = a; up[top(I.getX(t + 2))] = a; }
+      const S = new Map(); for (let i = 0; i < P.count; i++) { const r = top(i); let q = S.get(r); if (!q) S.set(r, q = { n: 0, lo: [9, 9, 9], hi: [-9, -9, -9] }); q.n++; [P.getX(i), P.getY(i), P.getZ(i)].forEach((v, k) => { q.lo[k] = Math.min(q.lo[k], v); q.hi[k] = Math.max(q.hi[k], v); }); }
+      const wool = coat && /wool_coat_moira/.test(m.material.name), keep = [];
+      if (wool) for (const [r, q] of S) if (q.n > 900 && q.lo[1] > 1.25) {   /* the scarf's roll: its picture was cut along the front and round the middle, and the coat's tan bled in at the cuts - a pink cross under the chin ("hard vertical seam", reviews r152, both). The tartan goes on by where the cloth lies instead, turned back on itself at the middle of a check, where it is the same both ways */
+        const U = g.attributes.uv, V = [], cx = (q.lo[0] + q.hi[0]) / 2, cz = (q.lo[2] + q.hi[2]) / 2, N = 16, B = Array.from({ length: N }, () => [0, 0, 0]);
+        for (let i = 0; i < P.count; i++) if (top(i) === r) { const x = P.getX(i) - cx, z = P.getZ(i) - cz, a = Math.atan2(x, z), b = ((a / (2 * Math.PI) + 1) % 1) * N, y = P.getY(i), R = Math.hypot(x, z); V.push([i, a, b, y, R]); const e = B[Math.floor(b) % N]; e[0]++; e[1] += y; e[2] += R; }
+        const at = (b, k) => { const f = b - 0.5, i = Math.floor(f), t = f - i, A = B[(i + N) % N], C = B[(i + 1) % N]; return (A[k] / Math.max(1, A[0])) * (1 - t) + (C[k] / Math.max(1, C[0])) * t; };
+        const sett = 0.0692, fold = (s) => { const t = ((s % 1) + 1) % 1; return t < 0.5 ? t : 1 - t; };
+        for (const [i, a, b, y, R] of V) { const ph = Math.abs(Math.atan2(y - at(b, 1), R - at(b, 2))) / Math.PI; U.setXY(i, 0.0684 + sett * (0.5 + 3 * Math.abs(a) / Math.PI), 0.8867 + sett * (0.13 + 0.74 * fold(0.25 + 1.5 * ph))); }
+        U.needsUpdate = true;
+        /* and most of it was wound inside out, so only the turned hems were lit as an outside: each face is turned to look away from the roll's middle, and shaded smoothly over the cuts */
+        const pt = (i) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); return [x, y, z]; }, W = new Map(), key = (i) => pt(i).map((v) => Math.round(v * 2000)).join(), NO = g.attributes.normal;
+        const F = [], E = new Map();
+        for (let t = 0; t < I.count; t += 3) { const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)]; if (top(v[0]) !== r) continue; const [A, C, D] = v.map(pt), e = C.map((x, k) => x - A[k]), f = D.map((x, k) => x - A[k]), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+          const x = (A[0] + C[0] + D[0]) / 3 - cx, y = (A[1] + C[1] + D[1]) / 3, z = (A[2] + C[2] + D[2]) / 3 - cz, R = Math.hypot(x, z), b = ((Math.atan2(x, z) / (2 * Math.PI) + 1) % 1) * N, dr = R - at(b, 2), out = [x / R * dr, y - at(b, 1), z / R * dr], h = v.map(key), q3 = F.length;
+          F.push({ t, v, h, n, d: n[0] * out[0] + n[1] * out[1] + n[2] * out[2], s: 0 }); for (let k = 0; k < 3; k++) { const p = h[k], w = h[(k + 1) % 3]; if (p === w) continue; const ek = p < w ? p + '|' + w : w + '|' + p; (E.get(ek) || E.set(ek, []).get(ek)).push([q3, p < w ? 1 : -1]); } }
+        const nb = F.map(() => []); for (const l of E.values()) if (l.length === 2) { const [[a, x], [b, y]] = l, same = x === y ? -1 : 1; nb[a].push([b, same]); nb[b].push([a, same]); }
+        for (let k = 0; k < F.length; k++) { if (F[k].s) continue; F[k].s = 1; const Q = [k]; let sum = 0; for (let z = 0; z < Q.length; z++) { const f = F[Q[z]]; sum += f.s * f.d; for (const [b, same] of nb[Q[z]]) if (!F[b].s) { F[b].s = f.s * same; Q.push(b); } } if (sum < 0) for (const z of Q) F[z].s *= -1; }   /* (neighbours agree, and each sheet of them votes: judged one by one, the faces in the creases went the wrong way) */
+        for (const f of F) { if (f.s < 0) { I.setX(f.t + 1, f.v[2]); I.setX(f.t + 2, f.v[1]); } for (const h of f.h) { const w = W.get(h) || [0, 0, 0]; for (let k = 0; k < 3; k++) w[k] += f.s * f.n[k]; W.set(h, w); } }
+        for (const [i] of V) { const w = W.get(key(i)); if (!w) continue; const l = Math.hypot(...w) || 1; NO.setXYZ(i, w[0] / l, w[1] / l, w[2] / l); } NO.needsUpdate = true; I.needsUpdate = true; }
+      if (c.id === 'lewis' && /sweatee_top/.test(m.material.name)) {   /* his shorts stand out as far as his jumper's hem and cut it off in a ragged line ("a ragged, paper-thin edge over the trousers", reviews r153): the rib is let out 12 mm */
+        const y0 = Math.min(...[...S.values()].filter((q) => q.n > 200).map((q) => q.lo[1])), L = []; let cx = 0, cz = 0;
+        for (let i = 0; i < P.count; i++) if (P.getY(i) < y0 + 0.05 && Math.abs(P.getX(i)) < 0.3) { L.push(i); cx += P.getX(i); cz += P.getZ(i); } cx /= L.length || 1; cz /= L.length || 1; const R = (i) => Math.hypot(P.getX(i) - cx, P.getZ(i) - cz);
+for (let i = 0; i < P.count; i++) { const h = P.getY(i) - y0; if (h > 0.1 || Math.abs(P.getX(i)) > 0.3) continue; const k = 0.012 * (1 - h / 0.1) / Math.max(0.05, R(i)); P.setX(i, P.getX(i) + (P.getX(i) - cx) * k); P.setZ(i, P.getZ(i) + (P.getZ(i) - cz) * k); } P.needsUpdate = true; }
+      for (let t = 0; t < I.count; t += 3) { const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)], q = S.get(top(v[0])), wide = Math.max(q.hi[0] - q.lo[0], q.hi[1] - q.lo[1], q.hi[2] - q.lo[2]); let out = q.n <= 4 && wide < 0.025;
+        if (wool && !out) { const y = (q.lo[1] + q.hi[1]) / 2; out = (q.n < 40 && wide < 0.035 && y > 1.0 && y < 1.2) || (q.n < 12 && wide > 0.04 && y > 1.28) || (q.n === 684 && v.some((i) => P.getY(i) < 1.375 && P.getZ(i) < 0)); }
+        if (out) gone++; else keep.push(...v); }
+      if (keep.length < I.count) g.setIndex(keep); });
+    return gone;
+  }
+  /** The made people's sleeves end in a mouth as wide as the elbow, partly weighted to the hand: with a bag in it the hand turned and the cuff flared "into a rigid cone around a thin wrist" (blind reviews
+   *  r145, both). A sleeve that reaches the wrist goes with the forearm alone, and over its last third is drawn in to a cuff that sits round the arm. Bind pose; once a mesh. Returns the sleeves done */
+  _cuffGrip(n) {
+    const T = this.THREE, canon = (x) => x.replace(/_\d+$/, (d) => (/_0\d$/.test(d) ? d : '')); let done = 0;
+    n.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !/^cloth_/i.test(m.material.name || '') || !m.geometry.attributes.skinIndex || m.geometry.userData.cuffGrip) return; const g = m.geometry; g.userData.cuffGrip = true;
+      const coat = /wool_coat_moira/.test(m.material.name), bands = [], nm = m.skeleton.bones.map((b) => canon(b.name)), P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, at = (b) => { const i = nm.indexOf(b); return i < 0 ? null : new T.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[i].clone().invert()); };
+      for (const s of ['l', 'r']) { const E = at('lowerarm_' + s), H = at('hand_' + s), fi = nm.indexOf('lowerarm_' + s); if (!E || !H) continue; const ax = H.clone().sub(E), L = ax.length(), hand = nm.map((b) => new RegExp('^(hand|thumb|index|middle|ring|pinky|finger).*_' + s + '$').test(b)), A = [], v = new T.Vector3(); ax.divideScalar(L); let tm = 0;
+        for (let i = 0; i < P.count; i++) { let w = 0; for (let c = 0; c < 4; c++) { const b = SI.getComponent(i, c); if (b === fi || hand[b]) w += SW.getComponent(i, c); } if (w < 0.3) continue; v.fromBufferAttribute(P, i).sub(E); const t = v.dot(ax) / L, r = v.addScaledVector(ax, -t * L).length(); if (t < 0.3 || r > 0.2) continue; A.push([i, t, r]); tm = Math.max(tm, t); }
+        if (tm < 0.82 || A.length < 12) continue;
+        /* and it stopped at the wrist bone, 6 - 8 cm short of the hand: every coat and jumper on them looked a size too small in the arm and too big round it (blind reviews r149, both: "inflated", "a moulded
+           shell"). A sleeve covers the wrist: from just under the elbow down it is let out to CUFF_REACH */
+        if (tm < CUFF_REACH) { const ex = (CUFF_REACH - tm) / (tm - 0.3); for (const a of A) { const d = (a[1] - 0.3) * ex * L; P.setXYZ(a[0], P.getX(a[0]) + ax.x * d, P.getY(a[0]) + ax.y * d, P.getZ(a[0]) + ax.z * d); a[1] += (a[1] - 0.3) * ex; } tm = CUFF_REACH; }
+        const end = A.filter((a) => a[1] > tm - 0.14), c0 = new T.Vector3(); for (const [i, t] of end) c0.add(v.fromBufferAttribute(P, i).sub(E).addScaledVector(ax, -t * L)); c0.divideScalar(end.length);   /* (the mouth's own middle, off the bone's line) */
+        const rm = end.reduce((q, a) => q + v.fromBufferAttribute(P, a[0]).sub(E).addScaledVector(ax, -a[1] * L).sub(c0).length(), 0) / end.length, want = 0.145 * L, k1 = Math.min(1, want / rm); 
+        for (const [i, t] of A) { let f = Math.min(1, Math.max(0, (t - (tm - 0.42)) / 0.34)); f = f * f * (3 - 2 * f); if (f <= 0) continue; const k = 1 + (k1 - 1) * f; v.fromBufferAttribute(P, i).sub(E).addScaledVector(ax, -t * L).sub(c0); const d = v.clone().multiplyScalar(k - 1).addScaledVector(c0, -0.6 * f * (1 - k1)); P.setXYZ(i, P.getX(i) + d.x, P.getY(i) + d.y, P.getZ(i) + d.z); }
+        /* the cuff is turned in, and the turned edge lay so close under the sleeve that a corner of it came out through the cloth: a torn nick at every cuff. The open edge goes 22% nearer the arm */
+        if (g.index) { const I = g.index, near = new Map(A.filter((a) => a[1] > tm - (coat ? 0.42 : 0.25)).map((a) => [a[0], a[1]])), key = (i) => Math.round(P.getX(i) * 4000) + ',' + Math.round(P.getY(i) * 4000) + ',' + Math.round(P.getZ(i) * 4000), E2 = new Map();
+          for (let q = 0; q < I.count; q += 3) for (let k = 0; k < 3; k++) { const a = I.getX(q + k), b = I.getX(q + (k + 1) % 3); if (!near.has(a) || !near.has(b)) continue; const ka = key(a), kb = key(b); if (ka === kb) continue; const e = ka < kb ? ka + '|' + kb : kb + '|' + ka; E2.set(e, (E2.get(e) || 0) + 1); }
+          const open = new Set(); for (const [e, k] of E2) if (k === 1) for (const q of e.split('|')) open.add(q); const ring = new Set(), mv = []; for (const e of E2.keys()) { const [a, b] = e.split('|'); if (open.has(a) !== open.has(b)) ring.add(open.has(a) ? b : a); }
+          for (const [i, t] of near) { const k = key(i); if (open.has(k)) mv.push([i, t, 0.22]); else if (ring.has(k) && t < tm - 0.03) mv.push([i, t, 0.16]); }   /* (and the next row in, but not the fold itself) */
+          if (coat) { const inn = new Map(mv.map((a) => [a[0], 1])), R = 0.15 * L;   /* (hers is crumpled as well, inside and out: drawn in close round the arm, the turned edge inside it, and a cuff put over it) */
+            for (const [i, t] of near) { const f = Math.min(1, Math.max(0, (t - (tm - 0.4)) / 0.12)); v.fromBufferAttribute(P, i).sub(E).addScaledVector(ax, -t * L).addScaledVector(c0, -0.4); const r = v.length() || 1e-4, k = inn.has(i) ? 0.62 * R / r : f < 1 ? Math.min(1, (0.043 + (0.86 * R - 0.043) * f) / r) : 0.86 * R / r, dt = inn.has(i) ? Math.min(0, tm - 0.05 - t) * L : t > tm - 0.045 ? (tm - 0.005 - t) * L : 0; v.multiplyScalar(k - 1).addScaledVector(ax, dt); P.setXYZ(i, P.getX(i) + v.x, P.getY(i) + v.y, P.getZ(i) + v.z); }
+            bands.push({ E, ax, L, c: c0.clone().multiplyScalar(0.4), R: R * 1.07, t0: tm - 0.3, t1: tm + 0.01, bone: fi, ref: [...near].sort((a, b) => a[1] - b[1])[0][0] }); }
+          else if (mv.length >= 12) for (const [i, t, k] of mv) { v.fromBufferAttribute(P, i).sub(E).addScaledVector(ax, -t * L).addScaledVector(c0, -0.4); v.multiplyScalar(-k); P.setXYZ(i, P.getX(i) + v.x, P.getY(i) + v.y, P.getZ(i) + v.z); } }
+        for (const [i] of A) { let w = 0, sl = -1, keep = -1; for (let c = 0; c < 4; c++) { const b = SI.getComponent(i, c); if (b === fi) keep = c; if (hand[b]) { w += SW.getComponent(i, c); sl = c; SW.setComponent(i, c, 0); } } if (w > 0) { if (keep >= 0) SW.setComponent(i, keep, SW.getComponent(i, keep) + w); else { SI.setComponent(i, sl, fi); SW.setComponent(i, sl, w); } } }
+        done++; }
+      if (done) { for (const q of [P, SI, SW]) { q.needsUpdate = true; if (q.isInterleavedBufferAttribute) q.data.needsUpdate = true; } } if (bands.length) this._cuffBand(g, bands); });
+    return done;
+  }
+  /** a turned-back cuff round the end of each sleeve in `bands`, in the coat's own cloth, going with the forearm: it covers a sleeve end too crumpled to mend. Added to the geometry g */
+  _cuffBand(g, bands) {
+    const T = this.THREE, S = 20, A = g.attributes, n0 = A.position.count, out = {}, idx = [...g.index.array], v = new T.Vector3(), w = new T.Vector3(), rows = [[0, 0.86, 0, -1], [0, 1, 0.8, -0.6], [0.04, 1.03, 1, 0], [0.95, 1, 1, 0], [1, 0.96, 0.7, 0.7], [1, 0.84, 0, 1], [0.6, 0.8, -1, 0]];   /* along, radius, normal out, normal along */
+    for (const k of Object.keys(A)) { const q = A[k], a = out[k] = []; for (let i = 0; i < n0; i++) for (let c = 0; c < q.itemSize; c++) a.push(q.getComponent(i, c)); }
+    let base = n0; for (const b of bands) { const e1 = new T.Vector3(0, 0, 1).addScaledVector(b.ax, -b.ax.z).normalize(), e2 = new T.Vector3().crossVectors(b.ax, e1);
+      for (const [f, r, no, na] of rows) for (let s = 0; s <= S; s++) { const h = s / S * Math.PI * 2; w.copy(e1).multiplyScalar(Math.cos(h)).addScaledVector(e2, Math.sin(h)); v.copy(b.E).addScaledVector(b.ax, (b.t0 + (b.t1 - b.t0) * f) * b.L).add(b.c).addScaledVector(w, b.R * r); const N = w.clone().multiplyScalar(no).addScaledVector(b.ax, na).normalize();
+        for (const k of Object.keys(A)) { const q = A[k]; if (k === 'position') out[k].push(v.x, v.y, v.z); else if (k === 'normal') out[k].push(N.x, N.y, N.z); else if (k === 'skinIndex') out[k].push(b.bone, 0, 0, 0); else if (k === 'skinWeight') out[k].push(1, 0, 0, 0); else if (k === 'uv') out[k].push(q.getX(b.ref) + 0.012 * Math.sin(h), q.getY(b.ref) + 0.01 * f); else for (let c = 0; c < q.itemSize; c++) out[k].push(q.getComponent(b.ref, c)); } }
+      for (let r = 0; r < rows.length - 1; r++) for (let s = 0; s < S; s++) { const p = base + r * (S + 1) + s, q = p + S + 1; idx.push(p, p + 1, q + 1, p, q + 1, q); } base += rows.length * (S + 1); }
+    for (const k of Object.keys(A)) { const q = A[k]; g.setAttribute(k, k === 'skinIndex' ? new T.BufferAttribute(new Uint16Array(out[k]), 4) : new T.BufferAttribute(new Float32Array(out[k]), q.itemSize)); }
+    g.setIndex(idx);
+  }
+  /** a jacket or a shirt that hangs below the hips kept the pelvis's weights down to its hem: at every stride the forward thigh came out through it, and the hem read as torn ("saw-toothed against the
+   *  leggings" - blind reviews r143 and r144, all four). From the hip down it takes the weights of the trousers under it, so the two go together. Returns the points changed */
+  _hemLegs(n) {
+    const T = this.THREE, canon = (x) => x.replace(/_\d+$/, (d) => (/_0\d$/.test(d) ? d : '')), legs = [], tops = []; let hip = null;
+    const legwear = (m) => { const P = m.geometry.attributes.position, ys = new Float32Array(P.count); for (let i = 0; i < P.count; i++) ys[i] = P.getY(i); ys.sort(); return ys[Math.floor((P.count - 1) * 0.98)] < hip + 0.3; };   /* (_legwear's test, which needs the bone names the crowd works out later) */
+    n.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !/^cloth_/i.test(m.material.name || '') || /shoe|boot|flats|sneaker|sock|hose|bag|belt|strap|hat|cap/i.test(m.material.name) || !m.geometry.attributes.skinIndex) return;
+      if (hip === null) { const i = m.skeleton.bones.findIndex((b) => canon(b.name) === 'thigh_l'); if (i >= 0) hip = new T.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[i].clone().invert()).y; }
+      if (hip !== null) (legwear(m) ? legs : tops).push(m); });
+    if (hip === null || !legs.length || !tops.length) return 0; const L = [], names = (m) => m.skeleton.bones.map((b) => canon(b.name)); let done = 0;
+    for (const m of legs) { const P = m.geometry.attributes.position, nm = names(m); for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > hip - 0.45 && y < hip + 0.16) L.push([P.getX(i), y, P.getZ(i), m.geometry.attributes, i, nm]); } }
+    if (L.length < 30) return 0;
+    for (const m of tops) { const g = m.geometry; if (g.userData.hemLegs) continue; g.userData.hemLegs = true; const P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, nm = names(m), at = new Map(nm.map((b, i) => [b, i])), ni = new Uint16Array(P.count * 4), nw = new Float32Array(P.count * 4); let k0 = 0;
+      let lo = 1e9; for (let i = 0; i < P.count; i++) lo = Math.min(lo, P.getY(i)); if (lo < hip - 0.4) continue;   /* (a one-piece, or a long coat: its skirt hangs free of the legs) */
+      for (let i = 0; i < P.count; i++) { const y = P.getY(i), o = new Map(); let arm = 0; for (let c = 0; c < 4; c++) { const w = SW.getComponent(i, c), b = SI.getComponent(i, c); if (w > 0) { o.set(b, (o.get(b) || 0) + w); if (/arm|hand|finger|thumb|index|middle|ring|pinky|clavicle/.test(nm[b])) arm += w; } }
+        let k = Math.min(1, Math.max(0, (hip + 0.06 - y) / 0.09)); k = k * k * (3 - 2 * k); if (arm > 0.15) k = 0;
+        if (k > 0) { const x = P.getX(i), z = P.getZ(i), N = []; let far = 9; for (const t of L) { const e = t[1] - y; if (e * e >= far) continue; const dx = t[0] - x, dz = t[2] - z, d = dx * dx + e * e + dz * dz; if (d >= far) continue; let q = N.length; while (q > 0 && N[q - 1][0] > d) q--; N.splice(q, 0, [d, t]); if (N.length > 6) N.pop(); if (N.length === 6) far = N[5][0]; }
+          if (N[0][0] < 0.0064) { for (const [b, w] of o) o.set(b, w * (1 - k)); let s = 0; for (const [d] of N) s += 1 / (d + 1e-4); for (const [d, t] of N) for (let c = 0; c < 4; c++) { const w = t[3].skinWeight.getComponent(t[4], c); if (!(w > 0)) continue; const b = at.get(t[5][t[3].skinIndex.getComponent(t[4], c)]); if (b !== undefined) o.set(b, (o.get(b) || 0) + k * w / (d + 1e-4) / s); } k0++; } }
+        const best = [...o].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = best.reduce((a, e) => a + e[1], 0) || 1; best.forEach(([b, w], c) => { ni[i * 4 + c] = b; nw[i * 4 + c] = w / sum; }); }
+      if (k0) { g.setAttribute('skinIndex', new T.BufferAttribute(ni, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(nw, 4)); done += k0; } }
+    return done;
   }
   /** the full model's head: smoothed (face.js smoothHead), and the per-vertex face terms the skin shader reads (faceDetail: cavity, flush, shine) */
   _faceFit(root) {
@@ -723,13 +989,16 @@ export class AnimCrowd {
   }
   /** the fits of the simplified model (people_lod.glb). Its cloth is made of far bigger flat faces, so its hidden skin gives way more; its own skin is too coarse to
    *  measure the legs on, so it takes the full model's leg radii - measured now when both are here, else the same numbers from legradii.js (tools/legradii.mjs). */
-  _fitLod(c) {
-    if (c.made) return;
-    const T = this.THREE, n = c.lodNode, f = this.fit[c.id], sk = this._skirted(c);
+  _fitLod(c) { this._once(c, c.lodNode, 'fitLod', () => this._fitLodNow(c)); }
+  _fitLodNow(c) {
+    if (c.made) { this._cuffGrip(c.lodNode); this._cropRoots(c.lodNode); return; }
+    const T = this.THREE, n = c.lodNode, f = this.fit[c.id], sk = this._skirted(c), lent = !!n.userData.lentHair;
+    if (!lent) this._hairPress(c.id, n);
     f.fromFull = c.node ? this._lodFromFull(c) : 0;
-    if (/kilt|skirt|highland/.test(c.outfit) && !/trews/.test(c.outfit)) this._extendHem(n);
-    f.hairLod = fitHair(T, n); f.hatLod = underHat(n); f.fringeLod = liftFringe(n);
-    f.scalpLod = fitScalp(T, n, SCALP_OPT[c.id]);
+    if (/kilt|skirt|highland/.test(c.outfit) && !/trews/.test(c.outfit)) this._extendHem(n); if (KILT_TARTAN[c.id]) this._newKilt(n, c.id);
+    const w = this._knitKilt(n); if (w && w.tops.some((m) => /sweater/i.test(m.material.name) && !m.geometry.userData.fromFull && m.geometry.index.count > 3000)) this._wholeSleeves(n) || this._sleeveTubes(n);   /* (the full model's jumper, in people_lod.glb by tools/people_lodtops.mjs: its sleeves need the same mending) */
+    f.hairLod = lent ? 0 : fitHair(T, n); f.hatLod = underHat(n); f.fringeLod = lent ? 0 : liftFringe(n) + unevenFringe(n); if (c.id === 'girl_ginger') slimHair(n); dressShorts(T, n);
+    f.scalpLod = lent ? this._lentRoots(n) : fitScalp(T, n, SCALP_OPT[c.id]); if (!lent) f.roundLod = roundHair(T, n, { levels: 1, bend: 0.0011 });   /* (once over, where it bends most; and the hairline's strands, aHairUp, which only the near models had) */
     f.hoseLod = fitHoseLegs(T, n);
     const radii = (f.hoseLod && f.hoseLod.radii) || (f.legs && f.legs.radii) || LEG_RADII[c.id];
     f.legsLod = sk ? fitLegs(T, n, { radii, slim: 0.055, slimCap: 0.55, slimRamp: 0.2 }) : null;
@@ -758,7 +1027,7 @@ export class AnimCrowd {
       if (!m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.skinIndex) return;
       const s = F.get(m.material.name); if (!s) return;
       if (m.geometry.userData.fromFull) { n++; return; }
-      const nl = m.geometry.index.count / 3, nf = s.geometry.index.count / 3; if (nl >= 120 || nf < 8 * nl) return;
+      const nl = m.geometry.index.count / 3, nf = s.geometry.index.count / 3; if (/shoe|sneaker|Monk_Strap|Oxford|boot|flats/i.test(m.material.name) ? nf <= nl || nf > 1600 : nl >= 120 || nf < 8 * nl) return;   /* (shoes: a third of their faces had gone and the seams of their picture with them, which left shards of black, white and brown; whole they are some 200 faces more) */
       const strip = (b) => b.name.replace(/_\d+$/, ''), lodAt = new Map(m.skeleton.bones.map((b, i) => [strip(b), i])), map = s.skeleton.bones.map((b) => lodAt.get(strip(b)));
       if (!m.bindMatrix.equals(s.bindMatrix) && m.bindMatrix.elements.some((e, i) => Math.abs(e - s.bindMatrix.elements[i]) > 1e-4)) return;
       const used = new Set(), SI0 = s.geometry.attributes.skinIndex, SW0 = s.geometry.attributes.skinWeight; for (let i = 0; i < SI0.count; i++) for (let k = 0; k < 4; k++) if (SW0.getComponent(i, k) > 0.001) used.add(SI0.getComponent(i, k));   // (only the bones it hangs from: the two rigs' roots differ by a centimetre)
@@ -805,6 +1074,19 @@ void RE_Direct_Wrap( const in IncidentLight directLight, const in vec3 geometryP
 #undef RE_Direct
 #define RE_Direct RE_Direct_Wrap`.replace('uWrap * max( 0.0,', /^alpha_/.test(n) ? '0.0 * uWrap * max( 0.0,' : 'uWrap * max( 0.0,'))
         .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if defined( RE_IndirectDiffuse )\nirradiance *= 1.0 + uForm.w * dot( inverseTransformDirection( normal, viewMatrix ), uForm.xyz );\n#endif');
+      /* a carriage is lit by strips along its length, stood in for by one lamp at head height in the middle of the car: whoever stood beside it had a face burnt white, eyes and lips with it, and an orange
+         blaze in the parting (r279, shot 05). Nobody is counted as nearer to a lamp than 1.5 m (1.5 to the lamp's 1.6 falloff = 1.91) */
+      /* the made people's plain cloths have their folds painted into the picture, soft grey strokes that stay put however the cloth hangs: "smeared grey shading", "painted cloth folds" (blind reviews r149, both).
+         Where the picture's own blur is darker than the cloth as a whole, it is brought back up to it; weave, seams and buttons are finer than the blur and stay. Its soft pale strokes are painted lights, and go the same way ('a smeared sheen', r150) */
+      if (FOLD_PAINT.test(n)) f = f.replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_MAP
+{ float sz = log2( float( textureSize( map, 0 ).x ) ); vec3 lw = vec3( 0.3, 0.59, 0.11 ); float bl = dot( textureLod( map, vMapUv, max( sz - 5.6, 0.0 ) ).rgb, lw ), me = dot( textureLod( map, vMapUv, max( sz - 2.0, 0.0 ) ).rgb, lw ); diffuseColor.rgb *= clamp( pow( me / max( bl, 1e-4 ), 0.9 ), 0.7, 1.5 ); }
+#endif`);
+      f = f.replace('#include <lights_pars_begin>', T.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 1.91 )'));
+      /* the normal and the view are read where the triangle covers the pixel, not at its middle, which at an edge lies past it: there the normal is carried on round, and the cloth took a full glancing
+         reflection - a row of single bright pixels down every sleeve and round every collar (blind review r147; they are there with the contact shading off) */
+      if (!/^alpha_/.test(n)) { const inside = (k) => T.ShaderChunk[k].replace(/^(\s*)varying /gm, '$1centroid varying '); sh.vertexShader = sh.vertexShader.replace('#include <normal_pars_vertex>', inside('normal_pars_vertex')).replace('varying vec3 vViewPosition;', 'centroid varying vec3 vViewPosition;');
+        f = f.replace('#include <normal_pars_fragment>', inside('normal_pars_fragment')).replace('varying vec3 vViewPosition;', 'centroid varying vec3 vViewPosition;'); }
       if (/^alpha_/.test(n)) f = f.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + ROLL_OFF);   /* (left out, dark hair under a saloon lamp was lit to a flat tan, every blotch of its picture showing: "wood plank" - shot 05, r267) */
       if (!/^alpha_/.test(n)) f = f.replace('#include <common>', `#include <common>
 ${lampGLSL()}`)
@@ -818,10 +1100,36 @@ clearcoatRadiance += lr * lampSky( inverseTransformDirection( reflect( - geometr
 #endif`)
         /* (an edge pixel's normal is carried past the triangle's edge, where the gloss runs away: single white pixels on noses and lips) */
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-reflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( ${/^skin_/.test(n) ? '0.2' : '0.5'} ) );
+reflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( ${/^skin_/.test(n) ? '0.2' : '0.5'} ) );${/^(legs_)?skin_/.test(n) ? `
+#if defined( RE_IndirectDiffuse )
+/* the skin's own film gives back light of the light's colour, more where it turns away and where it faces up: without it a dark arm was one flat brown, 45 20 4, under a car full of tubes (reviews r154, both) */
+{ vec3 upS = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); float nvS = saturate( dot( geometryNormal, geometryViewDir ) ), riS = 1.0 - nvS; reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * ( 0.008 + 0.075 * riS * riS * riS )${/varying vec4 vEar;/.test(f) ? ' * ( vEar.r + vEar.g + vEar.b > 0.0 ? 1.0 - min( 1.0, vEar.a * 1.6 ) : 1.0 )' : ''} * ( 0.45 + 0.75 * saturate( dot( geometryNormal, upS ) * 0.6 + 0.4 ) ); }
+#endif` : ''}
+${cloth && !hard ? 'reflectedLight.indirectSpecular = min( reflectedLight.indirectSpecular, 0.012 + 0.5 * reflectedLight.indirectDiffuse );' : ''}
 ${ROLL_OFF}`);
       if (cloth) {
-        f = f.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( vec3( ' + f3(CLOTH.floor) + ' ), vec3( 1.0 ), diffuseColor.rgb );');
+        f = f.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( vec3( ' + f3(CLOTH.floor) + ' ), vec3( 1.0 ), diffuseColor.rgb );' + (hard ? '' : `
+/* the cloth's own grain, a millimetre or two of nap and thread, which the pictures are too coarse to hold within arm's reach: "one smooth moulded shell", "blurry and rubbery at close range" (reviews r150, both).
+   Each size goes out as it nears a pixel */
+{ float px = max( length( dFdx( vBindP ) ), length( dFdy( vBindP ) ) ); float g1 = 1.0 - smoothstep( 0.3, 0.9, px * 700.0 ), g2 = 1.0 - smoothstep( 0.3, 0.9, px * 260.0 );
+  diffuseColor.rgb *= 1.0 + 0.3 * g1 * ( clN( vBindP * vec3( 700.0, 420.0, 700.0 ) ) - 0.5 ) + 0.12 * g2 * ( clN( vBindP * vec3( 260.0, 150.0, 260.0 ) + 3.7 ) - 0.5 ); }` + (/_moira/.test(n) && /coat/i.test(n) ? `
+#ifdef USE_MAP
+/* a tweed: herringbone ribs 13 mm wide over a faint window check, in the picture's own run, so it breaks at the seams as cut cloth does. Plain tan, the coat was "one inflated suede shell" (both reviewers, r149 - r154) */
+{ vec2 tw = vMapUv * ${f3(TWEED_REP)}; vec3 tw0 = diffuseColor.rgb; float onC = smoothstep( 0.2, 0.4, ( tw0.g - tw0.b ) / max( tw0.g, 0.001 ) );   /* (not the tartan scarf, which is one piece with the coat) */
+  { float den = length( vec4( dFdx( tw ), dFdy( tw ) ) ) / max( length( vec2( length( dFdx( vBindP ) ), length( dFdy( vBindP ) ) ) ), 1e-6 ); if ( den < 46.0 ) tw *= 4.0; }   /* (the cuffs have four times the room in the picture) */
+  float wv = max( length( dFdx( tw ) ), length( dFdy( tw ) ) ), k1 = 1.0 - smoothstep( 0.25, 0.8, wv ), k2 = 1.0 - smoothstep( 2.0, 6.0, wv ); float zz = abs( fract( tw.x * 0.5 ) - 0.5 ) * 2.0, hb = smoothstep( 0.3, 0.7, abs( fract( tw.y * 1.6 + zz * 1.0 ) - 0.5 ) * 2.0 );
+  float fl = clN( vec3( tw * 5.0, 2.0 ) ); vec2 ck = abs( fract( tw / 10.0 ) - 0.5 ) * 10.0; float ch = max( 1.0 - smoothstep( 0.15, 0.4, 5.0 - ck.x ), 1.0 - smoothstep( 0.15, 0.4, 5.0 - ck.y ) );
+  diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 0.62, 0.6, 0.6 ), diffuseColor.rgb * mix( vec3( 0.52, 0.49, 0.48 ), vec3( 0.75, 0.74, 0.73 ), hb ), k1 ) * ( 1.0 + 0.3 * k1 * ( fl - 0.5 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.11, 0.035, 0.022 ), 0.4 * ch * k2 );
+  /* the front: one edge lapped over the other from the scarf to the hem, stitched 1 cm in, and horn buttons down it */
+  if ( vBindP.z < 0.0 && vBindP.y < 1.32 ) { float wx = max( fwidth( vBindP.x ), 0.0004 ), ex = vBindP.x - 0.03, st = 1.0 - smoothstep( 0.0008, 0.0008 + wx, abs( ex + 0.011 ) ); diffuseColor.rgb *= ( 1.0 - 0.7 * smoothstep( -wx, 0.0, ex ) * exp( - max( ex, 0.0 ) / 0.006 ) ) * ( 1.0 - 0.25 * st * min( 1.0, 0.002 / wx ) );
+    vec2 bq = vec2( vBindP.x - 0.004, ( fract( vBindP.y / 0.125 ) - 0.5 ) * 0.125 ); float br = length( bq ), bw = wx * 1.2, bs = length( bq - vec2( 0.002, -0.004 ) ); diffuseColor.rgb *= 1.0 - 0.45 * ( 1.0 - smoothstep( 0.012, 0.02, bs ) ); vec3 horn = vec3( 0.05, 0.028, 0.016 ) * ( 1.0 + 1.6 * smoothstep( 0.0085, 0.011, br ) ) * ( 1.0 - 0.7 * ( 1.0 - smoothstep( 0.001, 0.0022, length( abs( bq ) - 0.0028 ) ) ) ); diffuseColor.rgb = mix( diffuseColor.rgb, horn, 1.0 - smoothstep( 0.0135 - bw, 0.0135 + bw, br ) ); }
+  diffuseColor.rgb = mix( tw0, diffuseColor.rgb, onC ); }
+#endif` : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? `
+#ifdef USE_MAP
+/* a dark herringbone cloth, ribs of 8 mm: plain grey, the jacket was a smudged shell with painted buttons (reviews r153, both) */
+{ vec2 tw = vMapUv * ${f3(TWEED_REP * 1.15)}; float wv = max( length( dFdx( tw ) ), length( dFdy( tw ) ) ), k1 = 1.0 - smoothstep( 0.25, 0.8, wv ), zz = abs( fract( tw.x * 0.5 ) - 0.5 ) * 2.0, hb = smoothstep( 0.3, 0.7, abs( fract( tw.y * 1.6 + zz ) - 0.5 ) * 2.0 );
+  diffuseColor.rgb *= mix( 1.0, mix( 0.62, 1.45, hb ) * ( 0.85 + 0.3 * clN( vec3( tw * 5.0, 2.0 ) ) ), k1 ); }
+#endif` : '')));
         if (!hard) {
           sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBindP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBindP = position;');
           f = f.replace('#include <common>', `#include <common>
@@ -829,21 +1137,41 @@ varying vec3 vBindP;
 float clH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
 float clN( vec3 x ) { vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
   return mix( mix( mix( clH( i ), clH( i + vec3( 1, 0, 0 ) ), f.x ), mix( clH( i + vec3( 0, 1, 0 ) ), clH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( clH( i + vec3( 0, 0, 1 ) ), clH( i + vec3( 1, 0, 1 ) ), f.x ), mix( clH( i + vec3( 0, 1, 1 ) ), clH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
+/* a ridge with a rounded top: folded over at a point, the light turned from bright to dark across a hard curved line, and every garment looked laid over with clear lenses ("smeared cloth", reviews r147) */
+float clR( float n ) { float u = 2.0 * n - 1.0; return ( 1.0440 - sqrt( u * u + 0.09 ) ) / 0.7440; }
 /* creases: long soft ridges, wandering, gathered in places and smooth between */
-float clFold( vec3 p ) { vec3 q = p + 0.05 * vec3( clN( p * 6.0 ), clN( p * 6.0 + 7.3 ), clN( p * 6.0 + 3.1 ) ); float a = 1.0 - abs( 2.0 * clN( q * vec3( 13.0, 4.5, 13.0 ) ) - 1.0 ), b = 1.0 - abs( 2.0 * clN( q.zxy * vec3( 9.0, 15.0, 7.0 ) + 11.0 ) - 1.0 );
-  return ( a * a * 0.7 + b * b * 0.45 ) * smoothstep( 0.3, 0.7, clN( p * 5.0 + 2.0 ) ); }`)
+float clFold( vec3 p ) { vec3 q = p + 0.05 * vec3( clN( p * 6.0 ), clN( p * 6.0 + 7.3 ), clN( p * 6.0 + 3.1 ) ); float a = clR( clN( q * vec3( 13.0, 4.5, 13.0 ) ) ), b = clR( clN( q.zxy * vec3( 9.0, 15.0, 7.0 ) + 11.0 ) );
+  float c = clN( q * vec3( 27.0, 13.0, 27.0 ) + 5.0 ), d = clN( q.yzx * vec3( 35.0, 19.0, 23.0 ) );   /* (and a soft unevenness a few centimetres long between them: close to, the broad folds alone read as a moulded shell - reviews r145, both) */
+  return ( a * a * 0.7 + b * b * 0.45 ) * smoothstep( 0.3, 0.7, clN( p * 5.0 + 2.0 ) ) + 0.3 * c * d; }
+/* the same creases as light and shade about 0: nothing where the cloth lies smooth */
+float clShade( vec3 p ) { return ( clFold( p ) - 0.075 - 0.3 * smoothstep( 0.3, 0.7, clN( p * 5.0 + 2.0 ) ) ); }`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+float clS = clamp( clShade( vBindP ) * 1.7, -0.5, 0.8 ), clD = 1.0 - smoothstep( 0.03, 0.16, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), clK = ( 0.36 + 0.06 * clD ) * ( 1.0 - smoothstep( 9.0, 22.0, length( vViewPosition ) ) );   /* (the light the creases keep out: on near-black cloth their slopes alone changed nothing, and a black dress was a flat hole) */
 { float fk = ${f3(CLOTH.fold)} * ( 1.0 - smoothstep( 5.0, 12.0, length( vViewPosition ) ) ); if ( fk > 0.0 ) { float h0 = clFold( vBindP ) * fk; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
   vec3 R1 = cross( sy, normal ), R2 = cross( normal, sx ); float det = dot( sx, R1 ) * faceDirection; vec3 gr = sign( det ) * ( dFdx( h0 ) * R1 + dFdy( h0 ) * R2 ); normal = normalize( abs( det ) * normal - gr ); } }`)
             .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max( roughnessFactor, ' + f3(CLOTH.rough) + ' );')
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{ float cl = 1.0 + clK * clS; reflectedLight.directDiffuse *= cl; reflectedLight.indirectDiffuse *= cl; }
 #if defined( RE_IndirectDiffuse )
-{ float rim = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ); reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * ${f3(CLOTH.fuzz)} * rim * rim * rim * ( 0.04 + diffuseColor.rgb ); }
-#endif`);
+reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * 0.012 * clD * ( 1.0 + clS );
+{ float rim = min( 0.7, 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ) ); reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * ${f3(CLOTH.fuzz)} * rim * rim * rim * ( 0.04 + diffuseColor.rgb ); }
+#endif
+/* the inside of a garment lies in its own shade. Lit like the outside, but from the other side, the first sliver of it along an outline was a broken pale line down every sleeve ("pale broken seam lines", reviews r151, both) */
+${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse *= 0.5; reflectedLight.indirectDiffuse *= 0.6; reflectedLight.directSpecular *= 0.2; reflectedLight.indirectSpecular *= 0.3; }`}`);   /* (not the padded gilet: its armholes fold under the arm, and the folds came out as black rags - reviews r152, both) */
         }
       }
       sh.fragmentShader = f; };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form6' + (/^skin_/.test(n) ? 's' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form17' + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
+  }
+  /** each person's skin a material of their own, near and far (no more draws: each body is a mesh of its own already), carrying their tone and where their face is (face.js skinOf, skinMap) */
+  _skinPerson(c, root, far) {
+    let eye = null; const skins = []; root.traverse((m) => { if (!m.isSkinnedMesh || !m.material) return; const nm = m.material.name || ''; if (/^skin_/.test(nm)) skins.push(m); else if (/^eye_/.test(nm)) eye = eye || m; });
+    for (const m of skins) {
+      const src = m.material; if (src.userData.skin && src.userData.skin.id === c.id) continue; const cheek = cheekOf(src.map && src.map.image); if (!cheek) continue;
+      const mt = src.clone(), F = faceFrame(m, eye); mt.color.setRGB(1, 1, 1);   /* (the skin tints in GARMENT_TINT are taken over by face.js SKIN_OWN) */
+      mt.userData.skin = Object.assign({ id: c.id, cheek, far, frame: F ? [...F.mid, 1 / F.d, ...F.f] : null }, skinOf(c.id, src.name || '', cheek)); m.material = mt;
+      if (far && eye) faceDetail(this.THREE, m, eye, { cavityMax: 0 });   /* (its few big faces make no true hollows: only where the blood and the shine are) */
+    }
   }
   /** the skin's subsurface approximation (see _materialPasses): wrap lighting, the part past the terminator tinted SKIN_SSS.col, and a faint sheen */
   _skinShader(mt) {
@@ -859,19 +1187,32 @@ float clFold( vec3 p ) { vec3 q = p + 0.05 * vec3( clN( p * 6.0 ), clN( p * 6.0 
     const F = SKIN_FACE, f3 = (x) => x.toFixed(3);
     mt.defaultAttributeValues = Object.assign({}, mt.defaultAttributeValues, { aFace: [0, 0, 0], aEar: [0, 0, 0, 0] });   // (a mesh without aFace - the simplified model, the legs - reads none)
     const pores = this._pores(); if (pores && !mt.bumpMap) { mt.bumpMap = pores; mt.bumpScale = F.bump; }
+    const V3 = (a) => new T.Vector3(...a), K = mt.userData.skin, fr = K && K.frame, own = K ? { uFcM: { value: fr ? new T.Vector4(fr[0], fr[1], fr[2], fr[3]) : new T.Vector4(0, -99, 0, 1) }, uFcF: { value: new T.Vector4(fr ? fr[4] : 0, fr ? fr[5] : 1, K.far ? 1 : 0.6, K.k) }, uFcC: { value: V3(K.cheek) }, uFcT: { value: V3(K.tone) }, uFcB: { value: new T.Vector4(K.beard, K.grey, K.freckle, K.dark) }, uFcL: { value: V3(K.lip) } } : null;
     mt.onBeforeCompile = function (sh, r) {
       if (prev) prev.call(this, sh, r);
+      if (own) { Object.assign(sh.uniforms, own); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkP = position;'); }
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFace;\nattribute vec4 aEar;\nvarying vec3 vFace;\nvarying vec4 vEar;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = aFace; vEar = aEar;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFace;\nvarying vec4 vEar;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFace;\nvarying vec4 vEar;' + (own ? skinPars : ''))
         .replace('#include <lights_physical_pars_fragment>', patched)
-        .replace('#include <map_fragment>', '#include <map_fragment>\nif ( vEar.a > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * pow( vEar.rgb, vec3( 2.2 ) ), vEar.a );   /* face.js earColours */\ndiffuseColor.rgb *= 1.0 - ' + f3(F.cavity) + ' * vFace.x;\ndiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( ' + F.flush.map(f3).join(', ') + ' ), vFace.y );')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - ' + f3(F.shine) + ' * vFace.z;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\nif ( vEar.a > 0.0 && vEar.r + vEar.g + vEar.b > 0.0 ) /* (a model without the attribute, every far one, reads it as 0, 0, 0, 1: the kilt wearers were solid black from 9 m - reviews r141) */ diffuseColor.rgb = mix( diffuseColor.rgb, diffuse * pow( vEar.rgb, vec3( 2.2 ) ), vEar.a );   /* face.js earColours */' + (own ? skinMap : '') + '\ndiffuseColor.rgb *= 1.0 - ' + f3(F.cavity) + ' * vFace.x;\ndiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( ' + F.flush.map(f3).join(', ') + ' ), vFace.y );')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - ' + f3(F.shine) + ' * vFace.z;' + (own ? '\nroughnessFactor = clamp( roughnessFactor * ( 1.0 + 0.45 * fcMot ), 0.2, 1.0 );' : ''))
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ /* the scalp under dark hair is painted on the skin, and shone through at the temples and over the ears as wet grey patches */ float hp = smoothstep( 0.006, 0.022, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) );\nmaterial.specularColor *= hp; material.specularF90 *= hp;\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= ( 0.25 + 1.5 * vFace.z ) * hp;\n#endif\n#ifdef USE_SHEEN\nmaterial.sheenColor *= hp;\n#endif\n}')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#if defined( USE_NORMALMAP_TANGENTSPACE ) && defined( USE_BUMPMAP )\nnormal = perturbNormalArb( - vViewPosition, normal, dHdxy_fwd(), faceDirection );\n#endif')   /* (three.js takes a normal map or a bump map, not both: the skin's own relief, tools/assets_people_mpfb.py skin_normal, then the pores on it) */
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= 1.0 - vFace.x;\nreflectedLight.indirectSpecular *= 1.0 - vFace.x;');
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= 1.0 - vFace.x;\nreflectedLight.indirectSpecular *= 1.0 - vFace.x;' + (own ? skinShade : ''))
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + (own ? skinToe : ''));
     };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|sss7'; };
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|sss10' + (own ? 'p' : ''); };
     mt.needsUpdate = true;
+  }
+  /** One long-haired head carries a knot of hair 5 cm over the crown and front locks that go down inside the hoodie and come out through it at the waist ("a tall helmet with ropes and detached tufts" - blind
+   *  reviews r145, both). HAIR_PRESS: above `y` the hair is pressed to `k` of its height; in front of `z` nothing hangs below `lo`. Bind pose, near and far. Returns the triangles dropped */
+  _hairPress(id, root) {
+    const H = HAIR_PRESS[id]; if (!H || !root) return 0; let n = 0;
+    root.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !/^alpha_hair/.test(m.material.name || '') || !m.geometry.index) return; const g = m.geometry; if (g.userData.pressed) return; g.userData.pressed = true;
+      const P = g.attributes.position, I = g.index, keep = []; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > H.y) P.setY(i, H.y + (y - H.y) * H.k); } P.needsUpdate = true; if (P.isInterleavedBufferAttribute) P.data.needsUpdate = true;
+      for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (Math.min(P.getY(a), P.getY(b), P.getY(c)) < H.lo + 0.03 * Math.sin(P.getX(a) * 90) && (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3 < H.z) n++; else keep.push(a, b, c); }
+      g.setIndex(keep); });
+    return n;
   }
   /** hair: light runs along a strand, not off a surface - lit as a surface the cards were plastic shells (face review 1, 2026-12-05: hair 2.5 of 10). Kajiya-Kay's two
    *  highlights, as games do it: the strand's direction taken as straight down the head (the cards' UVs run every way), a pale narrow band shifted toward the root and a
@@ -886,13 +1227,18 @@ float clFold( vec3 p ) { vec3 q = p + 0.05 * vec3( clN( p * 6.0 ), clN( p * 6.0 
       ' vec3 t1 = normalize( hairT + geometryNormal * ' + f3(K.shift1) + ' ), t2 = normalize( hairT + geometryNormal * ' + f3(K.shift2) + ' );' +
       ' reflectedLight.directDiffuse += directLight.color * ' + f3(K.trans) + ' * saturate( 0.3 - dot( geometryNormal, directLight.direction ) ) * BRDF_Lambert( material.diffuseColor );' +
       ' reflectedLight.directSpecular += directLight.color * wl * hairBreak * ( ' + f3(K.lobe1) + ' * hkk( t1, hh, ' + f3(K.exp1) + ' ) + ' + f3(K.lobe2) + ' * hkk( t2, hh, ' + f3(K.exp2) + ' ) * material.diffuseColor * 2.0 ); }');
-    const edge = /^alpha_(hair|beard)/.test(mt.name || '') ? '#include <alphatest_fragment>' : null, shell = /^alpha_(hairfur|beard)/.test(mt.name || ''), locks = /^(scalp_)?alpha_hair/.test(mt.name || '') && !/afro|braid|dread|curl|corn|patsy/i.test(mt.name || ''), coils = /^alpha_hair.*afro/.test(mt.name || ''), even = /_lift/.test(mt.name || '');   /* (the pictures lightened for fair and white hair kept the broad shadows painted for dark hair: black patches the size of a hand on every white head - review r138, "blown-out white with a dark patch") */   /* (the pictures of long straight hair are one even tone, and from behind it was "a flat brown plank" - shot 05, r267; not the pinned-up one, patsytex, whose hair is wrapped round the head) */   /* (cards seen edge-on are blades past the ears and at a bob's tips (face review 2): fade a card as it turns side-on; not the beard's or the hair's shells, whose edge-on rim is the fuzz) */
+    const fuzz = /^alpha_hair_fuzz/.test(mt.name || ''), cut = /^alpha_hair_(crop|side_part|swept|bob_moira)/.test(mt.name || '') /* (each strand of the made men's cuts was lit from white to near-black: straw, reviews r153, r154) */, edge = /^alpha_(hair|beard)/.test(mt.name || '') ? '#include <alphatest_fragment>' : null, shell = /^alpha_(hairfur|beard)/.test(mt.name || ''), locks = /^(scalp_)?alpha_hair/.test(mt.name || '') && !/afro|braid|dread|curl|corn|patsy/i.test(mt.name || ''), coils = /^alpha_hair.*afro/.test(mt.name || ''), strands = !!(mt.map && mt.userData.hairK && !coils), falls = !strands || /Hair\.png|80shair|daisyhair|hazel|long01|hairtex1/.test(mt.name || ''), even = /_lift/.test(mt.name || '');   /* (the pictures lightened for fair and white hair kept the broad shadows painted for dark hair: black patches the size of a hand on every white head - review r138, "blown-out white with a dark patch") */   /* (the pictures of long straight hair are one even tone, and from behind it was "a flat brown plank" - shot 05, r267; not the pinned-up one, patsytex, whose hair is wrapped round the head) */   /* (cards seen edge-on are blades past the ears and at a bob's tips (face review 2): fade a card as it turns side-on; not the beard's or the hair's shells, whose edge-on rim is the fuzz) */
+    /* grey and white hair: each head at its own grey (all eleven came out the one white), and the near-black gaps painted between the cropped picture's tufts lifted with the rest: at arm's length
+       they were a black and white cow-hide, and across a car a checked cap (reviews r141: "grey hair shows a plaid grid", "white hair with black blotches") */
+    const gHex = even && /#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})_lift/i.exec(mt.name || ''), grey = !!gHex && Math.max(...gHex.slice(1).map((h) => parseInt(h, 16))) - Math.min(...gHex.slice(1).map((h) => parseInt(h, 16))) < 24, gTone = (strands ? 0.06 : 0.11) + (strands ? 0.34 : 0.40) * Math.pow((gHex ? parseInt(gHex[1], 16) : 0xc0) / 255, 2.2), crop = grey && /short01/.test(mt.name || ''), gKeep = /short01/.test(mt.name || '') ? 0.34 : 0.75, hK = strands ? mt.userData.hairK : null, hKl = hK ? hK.was[0] * 0.3 + hK.was[1] * 0.59 + hK.was[2] * 0.11 : 1, lift = strands && even ? Math.pow(0.42 / Math.max(hKl, 0.02), 0.86) : 1,
+      U = strands ? { uHairK: { value: new T.Vector4(hK.was[0] * lift, hK.was[1] * lift, hK.was[2] * lift, hK.now) }, uHairG: { value: new T.Vector2((grey ? K.sGrey : even ? K.sFair : K.sDark) * (/GoldenBlondHair/.test(mt.name) ? 0.3 : /StrawberryBlondHair|GingerHair|BlackHair|AuburnHair|_BlondHair/.test(mt.name) ? 0.5 : /_fuzz_/.test(mt.name) ? 0.2 : falls ? 0.8 : crop ? 0.38 : 1)   /* (the older men's cropped grey: its locks went from near-black to white, crumpled foil, "plaster-like" from across the street - reviews r151, both) */, grey ? gTone * (crop ? 0.8 : 1) : 0) } } : null;
+    if (U) { mt._hairU = U; mt.normalMap = null; }   /* (its relief comes from the picture: the normal map, stored in 256 colours, drew the steps between them as bright contour lines) */
     mt.onBeforeCompile = function (sh, r) {
-      if (prev) prev.call(this, sh, r); if (sh.vertexShader.indexOf('varying vec3 vHairP;') >= 0) return;   /* (a tinted copy carries its source's hook: put on twice, the shader would not compile and the scalp was not drawn) */
+      if (U) Object.assign(sh.uniforms, U); if (prev) prev.call(this, sh, r); if (sh.vertexShader.indexOf('varying vec3 vHairP;') >= 0) return;   /* (a tinted copy carries its source's hook: put on twice, the shader would not compile and the scalp was not drawn) */
       if (edge) sh.fragmentShader = sh.fragmentShader.replace(edge, '{ float ndv = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ); diffuseColor.a *= smoothstep( ' + f3(shell ? HAIR_KK.shellEdge0 : HAIR_KK.edge0) + ', ' + f3(shell ? HAIR_KK.shellEdge1 : HAIR_KK.edge1) + ', ndv ); }\n' + edge);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHairP; attribute float aHairUp; varying float vHairUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHairP = position; vHairUp = aHairUp;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHairP; attribute float aHairUp; varying float vHairUp; attribute float aHairTip; varying float vHairTip;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHairP = position; vHairUp = aHairUp; vHairTip = aHairTip;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-vec3 hairT; float hairBreak; varying vec3 vHairP; varying float vHairUp;
+vec3 hairT; float hairBreak; vec2 hLk = vec2( 0.5 );${strands ? ' uniform vec4 uHairK; uniform vec2 uHairG;' : ''} varying vec3 vHairP; varying float vHairUp; varying float vHairTip;
 float hrH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
 float hrN( vec3 x ) { vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
   return mix( mix( mix( hrH( i ), hrH( i + vec3( 1, 0, 0 ) ), f.x ), mix( hrH( i + vec3( 0, 1, 0 ) ), hrH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( hrH( i + vec3( 0, 0, 1 ) ), hrH( i + vec3( 1, 0, 1 ) ), f.x ), mix( hrH( i + vec3( 0, 1, 1 ) ), hrH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
@@ -908,32 +1254,39 @@ float hrCoil( vec3 p ) { return hrN( p * 120.0 ) * 0.27 + hrN( p * 270.0 + 7.0 )
 #ifdef USE_MAP
 { /* the painted alpha is all but on or off, so close to, neither the 4x coverage nor the blended pass had anything to soften and the hairline was a jagged cut-out; read from a blurred level it
      falls off over a few pixels. And the strands' contrast raised about their local mean: most of the hair pictures are one even tone ("helmet hair", every round to r255) */
-  vec2 hz = vec2( textureSize( map, 0 ) ), hx = dFdx( vMapUv ) * hz, hy = dFdy( vMapUv ) * hz; float hq = 0.5 * log2( max( max( dot( hx, hx ), dot( hy, hy ) ), 1e-6 ) );   /* (the level is set in texels, not in pixels: a bias alone came to nothing on a head that fills the frame) */
-  vec4 hs = textureLod( map, vMapUv, max( hq + 1.0, ${f3(K.soft)} ) ), hm = textureLod( map, vMapUv, max( hq + 3.0, 5.0 ) ); diffuseColor.a = mix( diffuseColor.a, opacity * hs.a, 0.88 );${locks && !shell ? ` { float wide = textureLod( map, vMapUv, 7.0 ).a, edgeA = ( 1.0 - smoothstep( 0.6, 0.85, wide ) ) * ( 1.0 - smoothstep( 0.25, 0.55, abs( dot( normalize( vNormal ), ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) ) ); vec2 hq2 = vHairP.xz + vec2( 1e-4, ${f3(K.axisZ)} ); hq2 /= length( hq2 ) + 1e-4; float sn = hrN( vec3( hq2 * 60.0, vHairP.y * 6.0 + 2.0 ) ) * 0.45 + hrN( vec3( hq2 * 23.0, vHairP.y * 5.0 + 6.0 ) ) * 0.4 + hrN( vec3( hq2 * 118.0, vHairP.y * 8.0 ) ) * 0.15; diffuseColor.a *= 1.0 - vHairUp * edgeA * ( 1.0 - smoothstep( -0.1, 0.1, smoothstep( 0.3, 0.86, textureLod( map, vMapUv, 5.4 ).a ) + 0.1 - ( sn - 0.24 ) * 1.5 ) ); diffuseColor.a = max( diffuseColor.a, opacity * smoothstep( 0.62, 0.8, wide ) ); }   /* (its end over the forehead and temples broken into strands of uneven length: aHairUp, bodyfit.js roundHair; and a hole well inside a lock, a blob at this blur, closed) */` : ''}
+  vec2 hz = vec2( textureSize( map, 0 ) ), hx = dFdx( vMapUv ) * hz, hy = dFdy( vMapUv ) * hz; float hq = 0.5 * log2( max( max( dot( hx, hx ), dot( hy, hy ) ), 1e-6 ) ), lz = ${strands ? 'log2( hz.x / 1024.0 )' : '0.0'};   /* (the level is set in texels, not in pixels: a bias alone came to nothing on a head that fills the frame; and in texels of a 1024 picture, lz: on the far models' pictures, half that size, each blur reached twice as far over the head, and the hole-closing below painted the bare skin before the ear with a flat dark triangle) */
+  ${fuzz ? '/* a close crop: each layer over the scalp is cut by the same fine columns, so the outline is bristles, not a blurred halo round a painted cap (reviews r154, both) */ { float fa = textureLod( map, vMapUv, max( hq + 0.5, 1.0 + lz ) ).a, fc = hrN( vec3( vMapUv * 85.0, 1.0 ) ) * 0.6 + hrN( vec3( vMapUv * 150.0, 5.0 ) ) * 0.4, fn = 1.0 - smoothstep( 0.6, 1.6, 0.5 * max( length( dFdx( vMapUv ) ), length( dFdy( vMapUv ) ) ) * 85.0 ); diffuseColor.a = opacity * min( 1.0, fa * mix( 1.0, 1.7 * smoothstep( 0.36, 0.6, fc ), fn ) ); }' : strands && shell ? 'diffuseColor.a = opacity * textureLod( map, vMapUv, max( hq + 0.7, 1.8 + lz ) ).a;' : `vec4 hs = textureLod( map, vMapUv, max( hq + 1.0, ${f3(K.soft)} + lz ) ); diffuseColor.a = mix( diffuseColor.a, opacity * hs.a, 0.88 );`}${strands && shell ? '/* (the shells but little: their alpha is the height of each strand, and blurred as far as the rest, the cut left blobs, whose rims were bright contour lines all over a grey head) */' : ''}${locks && !shell ? ` { float wide = textureLod( map, vMapUv, 7.0 + lz ).a, edgeA = ( 1.0 - smoothstep( 0.6, 0.85, wide ) ) * ( 1.0 - smoothstep( 0.25, 0.55, abs( dot( normalize( vNormal ), ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) ) ); vec2 hq2 = vHairP.xz + vec2( 1e-4, ${f3(K.axisZ)} ); hq2 /= length( hq2 ) + 1e-4; float sn = hrN( vec3( hq2 * 60.0, vHairP.y * 6.0 + 2.0 ) ) * 0.45 + hrN( vec3( hq2 * 23.0, vHairP.y * 5.0 + 6.0 ) ) * 0.4 + hrN( vec3( hq2 * 118.0, vHairP.y * 8.0 ) ) * 0.15; diffuseColor.a *= 1.0 - vHairUp * edgeA * ( 1.0 - smoothstep( -0.1, 0.1, smoothstep( 0.3, 0.86, textureLod( map, vMapUv, 5.4 + lz ).a ) + 0.1 - ( sn - 0.24 ) * 1.5 ) ); diffuseColor.a = max( diffuseColor.a, opacity * smoothstep( 0.62, 0.8, wide ) ); }   /* (its end over the forehead and temples broken into strands of uneven length: aHairUp, bodyfit.js roundHair; and a hole well inside a lock, a blob at this blur, closed) */` : ''}
+${strands ? `  /* the colour is the tint times what the picture was on the whole; over it the picture's strands (bodyfit.js evenStrands), their contrast raised as they shrink, so that a head across the platform still has some. The dark strands are the warmer */
+  float hr = clamp( sampledDiffuseColor.g / uHairK.w, 0.12, 3.2 ), he = uHairG.x * ( 1.0 + 0.3 * clamp( hq - 1.0 - lz, 0.0, 4.0 ) ); vec3 hc = diffuse * uHairK.rgb; float hl = dot( hc, vec3( 0.3, 0.59, 0.11 ) );
+  hc = ${f3(K.floor)} * mix( vec3( 1.0 ), diffuse / max( max( diffuse.r, max( diffuse.g, diffuse.b ) ), 1e-3 ), 0.8 ) + mix( hc, vec3( hl ), 0.14 );${grey ? ' hc = mix( vec3( 1.0, 0.985, 0.955 ) * uHairG.y, hc * uHairG.y / max( hl, 1e-3 ), 0.25 );' : ''}
+  diffuseColor.rgb = hc * pow( vec3( hr ), he * vec3( ${grey ? '1.0' : '0.88, 1.0, 1.1'} ) );${crop ? ' { vec2 cl = hairLocks( vHairP ); diffuseColor.rgb *= 0.42 + 0.5 * cl.x + 0.62 * cl.y; }' : ''}${falls ? '' : ` hLk = clamp( vec2( 0.5 ) + 0.5 * ( vec2( textureLod( map, vMapUv, max( hq, 3.0 + lz ) ).g, textureLod( map, vMapUv, max( hq, 1.6 + lz ) ).g ) / uHairK.w - 1.0 ), 0.0, 1.0 );`}` : `/* (the afros and the beards, and the later people, whose pictures were painted for them) */ vec4 hm = textureLod( map, vMapUv, max( hq + 3.0, 5.0 ) );
   float hr = clamp( dot( texture2D( map, vMapUv ).rgb, vec3( 0.3, 0.59, 0.11 ) ) / max( dot( hm.rgb, vec3( 0.3, 0.59, 0.11 ) ), 0.004 ), 0.35, 2.2 ), hl = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
-  diffuseColor.rgb = ${f3(K.floor)} + mix( diffuseColor.rgb, vec3( hl ), 0.14 ) * pow( hr, ${f3(K.strand)} * ( 1.0 - 0.85 * smoothstep( 0.12, 0.4, hl ) ) );${even ? ' { vec3 hb = textureLod( map, vMapUv, max( hq + 2.0, 3.6 ) ).rgb; diffuseColor.rgb *= pow( clamp( 0.42 / max( dot( mix( hb, hm.rgb, 0.4 ), vec3( 0.3, 0.59, 0.11 ) ), 0.02 ), 0.45, 16.0 ), 0.86 ); }' : locks ? ' { vec3 wK = vec3( 0.3, 0.59, 0.11 ); diffuseColor.rgb *= pow( clamp( dot( textureLod( map, vMapUv, 20.0 ).rgb, wK ) / max( dot( mix( hm.rgb, textureLod( map, vMapUv, 7.0 ).rgb, 0.5 ), wK ), 0.004 ), 0.5, 1.8 ), ' + f3(K.even) + ' ); }   /* (the broad light and dark bands painted along the lengths did not meet where two sheets lie over each other: a pale patch with a hard edge - reviews r140) */' : ''} }   /* (grey and white hair keeps its own contrast; and a little less colour: the reds were a dyed scarlet) */
+  diffuseColor.rgb = ${f3(K.floor)} * mix( vec3( 1.0 ), diffuse / max( max( diffuse.r, max( diffuse.g, diffuse.b ) ), 1e-3 ), 0.8 ) + mix( diffuseColor.rgb, vec3( hl ), 0.14 ) * pow( hr, ${f3(cut ? K.strand * 0.55 : K.strand)} * ( 1.0 - 0.85 * smoothstep( 0.12, 0.4, hl ) ) );${even && !coils ? ' { vec3 hb = textureLod( map, vMapUv, max( hq + 2.0, 3.6 ) ).rgb; diffuseColor.rgb *= pow( clamp( 0.42 / max( dot( mix( hb, hm.rgb, 0.4 ), vec3( 0.3, 0.59, 0.11 ) ), 0.02 ), 0.45, 16.0 ), 0.86 );' + (!grey ? '' : ' float eL = max( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ), 1e-3 ), eT = ' + f3(gTone) + ' * pow( clamp( eL / 0.42, 0.01, 3.0 ), ' + f3(gKeep) + ' ); diffuseColor.rgb = mix( vec3( 1.0, 0.985, 0.955 ) * eT, diffuseColor.rgb * eT / eL, 0.25 );') + ' }' : locks ? ' { vec3 wK = vec3( 0.3, 0.59, 0.11 ); diffuseColor.rgb *= pow( clamp( dot( textureLod( map, vMapUv, 20.0 ).rgb, wK ) / max( dot( mix( hm.rgb, textureLod( map, vMapUv, 7.0 ).rgb, 0.5 ), wK ), 0.004 ), 0.5, 1.8 ), ' + f3(K.even) + ' ); }   /* (the broad light and dark bands painted along the lengths did not meet where two sheets lie over each other: a pale patch with a hard edge - reviews r140) */' : ''}`} }
 #endif
-${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.0, length( vViewPosition ) ); float m = ( lk.x - 0.5 ) * 1.5 + ( lk.y - 0.5 ) * 0.8 * cl; float hL = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ); diffuseColor.rgb *= pow( vec3( clamp( 1.0 + ${f3(K.locks)} * ( 1.0 - 0.7 * smoothstep( 0.04, 0.25, hL ) ) * m, 0.35, 1.8 ) ), vec3( 0.75, 1.0, 1.2 ) );
+${locks ? `/* the ends of long hair: every lock its own length, thinning to a point (it was cut off dead straight, "a stiff slab with a blunt end" - blind reviews r148, both). By the way round the head, so front and back sheets agree */
+if ( vHairTip > 0.0 ) { vec2 td = vec2( vHairP.x, vHairP.z * 0.35 ); float ta = hrN( vec3( td * 46.0, 1.0 ) ), tb = hrN( vec3( td * 150.0, vHairP.y * 4.0 + 3.0 ) ), tc = hrN( vec3( td * 420.0, vHairP.y * 6.0 + 5.0 ) ), len = 0.3 + 0.42 * ta + 0.3 * tb; float cut = smoothstep( len - 0.02, len + 0.12, vHairTip + 0.35 * vHairTip * ( tc - 0.5 ) ); diffuseColor.a *= 1.0 - cut; if ( cut > 0.6 ) discard; }   /* (discard: the solid layer behind has no alpha to cut) */
+` : ''}${locks && falls ? `{ vec2 lk = hairLocks( vHairP ); hLk = ${strands ? 'vec2( lk.x, clamp( 0.5 * sampledDiffuseColor.g / uHairK.w, 0.0, 1.0 ) )' : 'lk'}; float cl = 1.0 - smoothstep( 2.5, 7.0, length( vViewPosition ) ); float m = ( lk.x - 0.5 ) * 1.5 + ( lk.y - 0.5 ) * 0.8 * cl; float hL = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ); diffuseColor.rgb *= pow( vec3( clamp( 1.0 + ${f3(strands ? K.locks * 0.6 : K.locks)} * ( 1.0 - 0.7 * smoothstep( 0.04, 0.25, hL ) ) * m, 0.35, 1.8 ) ), vec3( 0.75, 1.0, 1.2 ) );
 #ifndef USE_MAP
-{ float fs = mix( 0.5, lk.y, cl ); diffuseColor.rgb *= 0.3 + 0.85 * fs * ( 0.6 + 0.8 * lk.x ); }
+{ float fs = mix( 0.5, lk.y, cl ); diffuseColor.rgb *= ${even && !grey ? '0.62 * ' : ''}( 0.3 + 0.85 * fs * ( 0.6 + 0.8 * lk.x ) ); }
 #endif
 }` : ''}${coils ? `/* tight curls: small coils bunched into tufts, each lit on its crest and dark in its pit. The picture is one flat tone over most of a sheet, and the sheets read as grey slabs (shot 05, blind reviews r137) */
 { float ch = hrCoil( vHairP ); diffuseColor.rgb = vec3( 0.0165, 0.0126, 0.0108 ) * ( 0.2 + 2.4 * smoothstep( 0.25, 0.8, ch ) ); }` : ''}
-`.replace(/\n$/, '') + '\nhairBreak = smoothstep( 0.02, 0.5, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) / max( 0.04, dot( diffuse, vec3( 0.3, 0.59, 0.11 ) ) ) )' + (locks ? ' * ( 0.35 + 1.3 * hairLocks( vHairP ).x )' : coils ? ' * 0.12' : '') + ';')
+`.replace(/\n$/, '') + '\nhairBreak = ' + (strands ? 'smoothstep( 0.3, 1.7, sampledDiffuseColor.g / uHairK.w )' : 'smoothstep( 0.02, 0.5, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) / max( 0.04, dot( diffuse, vec3( 0.3, 0.59, 0.11 ) ) ) )') + (fuzz ? ' * 0.3' : locks ? ' * ( 0.35 + 1.3 * hLk.x )' : coils ? ' * 0.12' : '') + ';')
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= ' + f3(K.amb) + `;
 #if defined( RE_IndirectDiffuse )
 { /* the ring of light round a head of hair under ceiling lamps: the same two strand lobes, for the light from above that reaches people as a hemisphere and so gave no highlight at all */
   vec3 upV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), hh = normalize( upV + geometryViewDir ); float wl = saturate( dot( geometryNormal, upV ) * 0.7 + 0.35 );
   vec3 t1 = normalize( hairT + geometryNormal * ${f3(K.shift1)} ), t2 = normalize( hairT + geometryNormal * ${f3(K.shift2)} );
   /* (no strand throws back much more than its own colour: under a pool lamp whole cards went to white plates, and dark temples grey - blind A/B round 3, both judges) */
-  reflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( 0.03 ) + diffuseColor.rgb * 1.6 );
-  reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * wl * hairBreak * ( ${f3(K.halo1)} * 0.1 * hkk( t1, hh, 90.0 ) + ${f3(K.halo2)} * hkk( t2, hh, 26.0 ) * diffuseColor.rgb ); }
+  reflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( 0.01 ) + diffuseColor.rgb * 1.1 );
+  reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * wl * hairBreak * ( ${f3(K.halo1)} * 0.1 * hkk( t1, hh, 90.0 ) + ${f3(K.halo2)} * hkk( t2, hh, 26.0 ) * diffuseColor.rgb );
+  reflectedLight.indirectSpecular = min( reflectedLight.indirectSpecular, vec3( 0.008 ) + diffuseColor.rgb * 0.7 );   /* (nor of the lamps' ring: under the car's strips a grey film lay over the tufts of dark and ginger hair, glossy shards - reviews r147, both) */ }
 #endif`)
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (locks ? `{ float hk = 1.0 - smoothstep( 3.0, 9.0, length( vViewPosition ) ); if ( hk > 0.0 ) { vec2 lk = hairLocks( vHairP ); float h0 = ( lk.x * ${f3(K.relief * 1000)} + lk.y * 0.22 ) * 0.001 * hk; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (locks ? `{ float hk = 1.0 - smoothstep( 3.0, 9.0, length( vViewPosition ) ); if ( hk > 0.0 ) { float h0 = ( hLk.x * ${f3(falls ? K.relief * (cut ? 450 : 1000) : K.reliefP * 1000)} + hLk.y * ${falls ? '0.22' : '0.1'} ) * 0.001 * hk; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
   vec3 R1 = cross( sy, normal ), R2 = cross( normal, sx ); float det = dot( sx, R1 ) * faceDirection; vec3 gr = sign( det ) * ( dFdx( h0 ) * R1 + dFdy( h0 ) * R2 ); normal = normalize( abs( det ) * normal - gr ); } }\n` : '') + (coils ? `normal *= faceDirection; { float hk = 1.0 - smoothstep( 2.0, 7.0, length( vViewPosition ) ), h0 = hrCoil( vHairP ) * 0.0034 * hk; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
   vec3 R1 = cross( sy, normal ), R2 = cross( normal, sx ); float det = dot( sx, R1 ); vec3 gr = sign( det ) * ( dFdx( h0 ) * R1 + dFdy( h0 ) * R2 ); normal = normalize( abs( det ) * normal - gr ); }\n` : '') + '{ vec3 dn = ( viewMatrix * vec4( 0.0, -1.0, 0.0, 0.0 ) ).xyz; hairT = dn - normal * dot( dn, normal ); hairT = length( hairT ) > 1e-3 ? normalize( hairT ) : vec3( 0.0, -1.0, 0.0 ); }');
     };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|hairkk18' + (locks ? 'l' : coils ? 'c' : '') + (edge ? 'e' : '') + (shell ? 's' : '') + (even ? 'v' : ''); };
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|hairkk30' + (cut ? 'k' : '') + (fuzz ? 'z' : '') + (locks ? 'l' : coils ? 'c' : '') + (strands ? 's' + (falls ? 'f' : '') : '') + (edge ? 'e' : '') + (shell ? 'h' : '') + (even ? 'v' + (crop ? 'k' : '') + (grey ? (strands ? 'g' : f3(gTone) + f3(gKeep)) : '') : ''); };
     mt.needsUpdate = true;
   }
   /** the pores' bump texture (face.js poreCanvas), made once, tiled finely over the skin's UVs */
@@ -957,7 +1310,7 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
       /* shorts: the leg hems zig-zag 7 - 8 cm up and down round the leg (sum_chino_shorts_m 0.598 - 0.677 m), and read as "torn, saw-tooth polygon hems"
          (blind reviews r141, r142). Each hem loop's peaks are brought down along the loop toward its lowest points, in the bind pose */
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^cloth_shorts/.test(mt.name || '') || m.geometry.userData.hemSmoothed) return; m.geometry.userData.hemSmoothed = true; const lone = outerShell(m.geometry); smoothHems(m.geometry); thighBoundShorts(m); if (r === c.node && lone) hemCaps(this.THREE, m.geometry); r.traverse((q) => { if (q.isSkinnedMesh && q.material && /^skin_/i.test(q.material.name || '')) restHems(m.geometry, q.geometry); });
-        if (r === c.node && lone) { const tops = [], skins = [], out = []; r.traverse((q) => { const nm = (q.isSkinnedMesh && q.material && q.material.name) || ''; if (/^cloth_crude/.test(nm)) out.push(q); else if (/^cloth_.*(T-shirt|tee|shirt|top)/i.test(nm)) tops.push(q); else if (/^skin_/i.test(nm)) skins.push(q); }); if (out.length) { m.geometry.userData.hangs = true; for (const q of out) hangsOver(q, m, 0.02); } else tuckedIn(m, tops, skins); } });   /* (the long tee of two of them hangs outside: tucked, its tail came out through the front of the shorts) */
+        if (r === c.node && lone) { const tops = [], skins = [], out = []; r.traverse((q) => { const nm = (q.isSkinnedMesh && q.material && q.material.name) || ''; if (/^cloth_crude/.test(nm)) out.push(q); else if (/^cloth_.*(T-shirt|tee|shirt|top|elvware)/i.test(nm)) tops.push(q); else if (/^skin_/i.test(nm)) skins.push(q); }); if (out.length) { m.geometry.userData.hangs = true; for (const q of out) { hangsOver(q, m, 0.02); settleHem(q.geometry, m.geometry.boundingBox.max.y + 0.13); } } else tuckedIn(m, tops, skins); } });   /* (the long tee of two of them hangs outside: tucked, its tail came out through the front of the shorts) */
       /* the tunic: its embroidery was 50 px wide on a 512 px map, a smear a metre from the camera (reviews r264 - r266). tools/make_tunic_tex.py paints it afresh at 2048,
          from the garment's own neckline, cuffs and hem. The picture is changed inside the texture every copy of the material shares, and thrown off the card first (its size changes) */
       if (typeof document !== 'undefined') for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material, t = mt && mt.map; if (!t || !/^cloth_bohotop1/.test(mt.name || '') || t.userData.repainted) return; t.userData.repainted = true;
@@ -976,11 +1329,12 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
          flat and at one scale (2.63 m to the picture's width), so a woven tile repeats over it square to the pleats; the dye's tint is left off, the tile being its own colour */
       if (typeof document !== 'undefined') for (const c of this.chars) if (MINI_TARTAN[c.id]) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.map || !/pleated_miniskirt/.test(mt.name || '') || mt.userData.woven) return;
         const w = m.material = mt.clone(); w.userData.woven = true; w.userData.tintOf = c.id; w.map = (this._minis = this._minis || {})[c.id] = (this._minis || {})[c.id] || tartanTile(this.THREE, MINI_TARTAN[c.id]); if (w.color) w.color.setRGB(1, 1, 1); });
+      if (typeof document !== 'undefined') for (const c of this.chars) if (FLAT_TARTAN[c.id]) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.map || !/^cloth_.*tartan/i.test(mt.name || '') || mt.userData.woven) return; const w = m.material = mt.clone(); w.userData.woven = true; w.map = this._sett(FLAT_TARTAN[c.id], 8); if (w.color) w.color.setRGB(1, 1, 1); });
       for (const c of this.chars) if (c.id === 'man_student') for (const r of [c.node, c.lodNode]) if (r) { let top = null, legs = null; r.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^cloth_bohotop1/.test(nm)) top = m; else if (/^cloth_male-classic-jeans/.test(nm)) legs = m; }); if (top && legs) hangsOver(top, legs); }
       for (const c of this.chars) if (/^(woman_mini|teen_skirt|teen_crop_leggings|adult_cyclist)$/.test(c.id)) for (const r of [c.node, c.lodNode]) if (r) { let top = null, skirt = null; r.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^cloth_.*(camisole|top|tee|T-shirt)/i.test(nm)) top = m; else if (/pleated_miniskirt|^cloth_lycra/.test(nm)) skirt = m; }); if (top && skirt) hangsOver(top, skirt, 0.007); }   /* (the vest and the waistband crossed in a jagged line) */
       // brows and lashes: the texture's hairs are mostly half-transparent, and the export's cut-off at 0.5 kept only their cores - brows of a few black dashes (reviews 31 - 36,
       // 'dotted brows' on most faces). Blended instead, over the skin they lie on, with only the faintest wisps cut.
-      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^alpha_(brows|lashes)/.test(mt.name || '') || mt.userData.soft) return; mt.userData.soft = true; mt.transparent = true; mt.alphaTest = 0.04; if (/^alpha_lashes/.test(mt.name)) mt.opacity = Math.min(mt.opacity, 0.36);   /* (lashes at full strength were false-lash fans: face review 1; still heavy at 0.5 - review 2) */ mt.depthWrite = false; mt.needsUpdate = true; });
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^alpha_(brows|lashes)/.test(mt.name || '') || mt.userData.soft) return; mt.userData.soft = true; mt.transparent = true; mt.alphaTest = 0.04; if (/^alpha_brows/.test(mt.name) && !c.made) { const k = Math.max(mt.color.r, mt.color.g, mt.color.b, 1e-6), l = Math.max(k, BROW.floor), h = [mt.color.r / k, mt.color.g / k, mt.color.b / k].map((x, i) => l * Math.max(x + (BROW.hue[i] - x) * (k < BROW.floor ? 0.7 : 0.25), BROW.least[i])); mt.color.setRGB(h[0], h[1], h[2]); }   /* (their pictures are light and dark hairs: times a colour of 0.0002 - 0.02 every hair was the same black, a stamp; and the reds were pure orange) */ if (/^alpha_lashes/.test(mt.name)) mt.opacity = Math.min(mt.opacity, 0.36);   /* (lashes at full strength were false-lash fans: face review 1; still heavy at 0.5 - review 2) */ mt.depthWrite = false; mt.needsUpdate = true; });
       /* hair maps: the colour under a transparent texel is whatever the source painted there - white under the near-black afro, pale grey under short01, Auburn,
          Ginger - and the mip chain averages it in, so at a distance a dark head read as "a corrupted, scribbled white face texture" (blind reviews r114, both).
          Every transparent texel takes the mean colour of the strands instead, once per picture */
@@ -991,8 +1345,24 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
             for (let i = 0; i < a.length; i += 4) { const t = a[i + 3] / 255, k = t < 0.5 ? 1 - t * 2 : 0; if (k > 0) { a[i] += (r - a[i]) * k; a[i + 1] += (gg - a[i + 1]) * k; a[i + 2] += (b - a[i + 2]) * k; } }
             g.putImageData(d, 0, 0); } catch (e) { cv = null; }
           done.set(im, cv); return cv; };
-        for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^alpha_(hair|hairfur|beard)/.test(mt.name || '') || !mt.map || mt.map.userData.bled) return;
+        for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^alpha_(hair|hairfur|beard)/.test(mt.name || '') || !mt.map || mt.map.userData.bled || (/^alpha_hair.*\.png/.test(mt.name) && !/afro/.test(mt.name))) return;
           const cv = bleed(mt.map); mt.map.userData.bled = true; if (cv) { mt.map.image = cv; mt.map.needsUpdate = true; } }); }
+      /* the near models' three shells over the hair are left out, the afro's apart: cut at the strands' heights they came out as raised worms with bright dotted rims on every fair and grey head.
+         What they were for, an outline that is not a clean edge, the loose hairs do (bodyfit.js looseHairs), without three draw calls a head */
+      for (const c of this.chars) if (c.node) { const off = []; c.node.traverse((m) => { const nm = (m.isMesh && m.material && m.material.name) || ''; if (/^alpha_hairfur_.*\.png/.test(nm) && !/afro/.test(nm)) off.push(m); }); for (const m of off) m.removeFromParent(); }
+      /* every other head of hair: its picture made even strands (bodyfit.js evenStrands). The pictures lightened for fair and grey hair are clipped, so those heads take the strands of the
+         picture they were lightened from, which is in the same file: one texture for the two, and the lightened one never reaches the card. The colour each had on the whole goes with the material */
+      if (typeof document !== 'undefined') { const px = (im, w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h); return [cv, g, g.getImageData(0, 0, w, h)]; }, dark = [new Map(), new Map()], todo = [];
+        for (const c of this.chars) [c.node, c.lodNode].forEach((r, k) => { if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.map || !/^alpha_hair.*\.png/.test(mt.name || '') || /afro/.test(mt.name) || mt.userData.hairK || m.userData.isFringe || m.userData.isLining) return; const key = mt.name.replace(/^alpha_hair(fur_\d+)?_/, (q, f) => (f ? 'fur ' : '')).replace(/#.*$/, ''); if (!/_lift/.test(mt.name)) dark[k].set(key, mt.map); todo.push([mt, dark[k], key]); }); });
+        for (const [mt, from, key] of todo) { if (mt.userData.hairK) continue; const own = mt.map, tx = (/_lift/.test(mt.name) && from.get(key)) || own; try {
+          if (!tx.userData.even) { const [cv, g, d] = px(tx.image, tx.image.width, tx.image.height), e = evenStrands(d.data, cv.width, cv.height); if (!e) continue; if (cv.width >= 1024 && HAIR_FINE.test(key)) fineStrands(d.data, cv.width, cv.height); g.putImageData(d, 0, 0); tx.userData.even = e; tx.image = cv; tx.needsUpdate = true; }
+          let was = own.userData.even && own.userData.even.was; if (!was) { const [, , d] = px(own.image, 128, 128), e = evenStrands(d.data, 128, 128); was = e && e.was; }
+          mt.userData.hairK = { was: was || tx.userData.even.was, now: tx.userData.even.now }; mt.map = tx; mt.needsUpdate = true; } catch (e) { /* (a picture that cannot be read stays as it is) */ } }
+        /* and the far models take the near ones' pictures as soon as those are here: the hair and its layout are the same, but theirs were cut to 48 colours, which on dark hair is five or six, and
+           made even that was camouflage; their stray strips, solid black dashes at the temple, are fine strands there. One set of pictures on the card instead of two */
+        const gone = new Set(), kept = new Set(); for (const c of this.chars) if (c.node && c.lodNode) { const base = (n) => n.replace(/^alpha_hair_/, '').replace(/#.*$/, ''); let near = null; c.node.traverse((m) => { const mt = m.isMesh && m.material; if (mt && /^alpha_hair_/.test(mt.name || '') && mt.userData.hairK && !near) near = mt; }); if (!near) continue;
+          c.lodNode.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^alpha_hair_/.test(mt.name || '') || !mt.userData.hairK || mt.map === near.map || base(mt.name) !== base(near.name)) return; const was = mt.userData.hairK.was; gone.add(mt.map); mt.map = near.map; mt.userData.hairK = { was, now: near.userData.hairK.now }; if (mt._hairU) mt._hairU.uHairK.value.w = near.userData.hairK.now; }); }
+        for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { if (m.isMesh && m.material && m.material.map) kept.add(m.material.map); }); for (const t of gone) if (!kept.has(t)) t.dispose(); }
       /* near-black hair (#17120e, linear 0.009) multiplied the picture's strands to nothing and read as one solid shell: "a helmet ... no strands" (blind reviews r219, both,
          shot 06). Its brightest channel is held to HAIR_DARK_FLOOR, the hue kept: a soft black-brown in which the strand picture shows */
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^(alpha_|scalp_alpha_)(hair|hairfur)/.test(mt.name || '') || mt.userData.darkFloor) return;
@@ -1007,6 +1377,17 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
       // hair cards: matte. At the export's roughness the car's strip lights ran down the hair as hard white lines, brightest along the seams where two cards' normals
       // part (user report: a young man's short black curls on the train). Hair scatters light; it does not mirror it
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^alpha_(hair|beard)/.test(mt.name || '') || mt.userData.matte || mt.roughness == null) return; mt.userData.matte = true; mt.roughness = Math.max(0.8, mt.roughness); mt.metalness = 0; if (mt.specularIntensity != null) mt.specularIntensity = Math.min(mt.specularIntensity, 0.35); if (mt.envMapIntensity != null) mt.envMapIntensity = Math.min(mt.envMapIntensity, 0.4); mt.needsUpdate = true; });
+      /* and the braids, which are solid tubes a few millimetres thick: each has an edge-on side a pixel wide the whole way down, where any surface mirrors the lamps in full, and they were threaded with bright
+         white dashes ("harsh, aliased white glints" - blind review r149). Little is mirrored, and at the edge no more than face on */
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^braids_/.test(mt.name || '') || mt.userData.matte) return; mt.userData.matte = true; mt.roughness = 0.9; const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey;
+        mt.onBeforeCompile = function (sh, r2) { if (prev) prev.call(this, sh, r2); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.5; material.specularF90 = 0.04;'); };
+        mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|braid1'; }; mt.needsUpdate = true; });
+      /* white and grey hair whose picture runs from white to black strand by strand: on dark skin the short curls were white shavings, and a bob a bundle of wires ("noisy white flakes" - blind reviews r149,
+         both). The strands are brought toward one tone (how far, and how light it is, by head) */
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material, g = mt && /^alpha_hair_/.test(mt.name || '') && Object.entries(GREY_EVEN).find(([k]) => mt.name.includes(k)); if (!g || mt.userData.greyEven) return; mt.userData.greyEven = true;
+        const [k, gain] = g[1], prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey;
+        mt.onBeforeCompile = function (sh, r2) { if (prev) prev.call(this, sh, r2); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n{ float gl = max(0.03, dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))); diffuseColor.rgb *= pow(gl / 0.4, -${k.toFixed(2)}) * ${gain.toFixed(2)}; }`); };
+        mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|grey' + k + '_' + gain; }; mt.needsUpdate = true; });
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; const key = mt && /^alpha_hair_(.*?)(#|$)/.exec(mt.name || ''); const tm = key && HAIR_TAME[key[1]]; if (!tm || m.geometry.userData.tamed) return;
         m.geometry.userData.tamed = true; const P = m.geometry.attributes.position, n = P.count; let cx = 0, cy = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P.getX(i); cy += P.getY(i); cz += P.getZ(i); } cx /= n; cy /= n; cz /= n;
         const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = Math.hypot(P.getX(i) - cx, P.getY(i) - cy, P.getZ(i) - cz); const r0 = Float32Array.from(d).sort()[Math.floor(n * tm.keep)];
@@ -1023,8 +1404,8 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
           const f = m.material.clone(); f.transparent = true; f.alphaToCoverage = false; f.depthWrite = false; f.alphaTest = HAIR_FRINGE.cut;   /* (none: it is blended, and with a cut the coverage pass above took it for a solid card when a second crowd came through) */ f.opacity = /^alpha_beard/.test(f.name || '') ? HAIR_FRINGE.beard : HAIR_FRINGE.opacity;   /* (the beard's six shell layers, each blended in full, piled up into a dark slab) */ this._hairShader(f);
           const s = new this.THREE.SkinnedMesh(m.geometry, f); s.name = m.name + '_fringe'; s.userData.isFringe = true; s.position.copy(m.position); s.quaternion.copy(m.quaternion); s.scale.copy(m.scale);
           s.bind(m.skeleton, m.bindMatrix); s.bindMode = m.bindMode; s.frustumCulled = m.frustumCulled; s.castShadow = false; s.receiveShadow = m.receiveShadow; s.renderOrder = m.renderOrder + 1; m.parent.add(s);
-          if (HAIR_LINED.test(m.material.name || '')) { const lg = m.geometry.userData.lining || (m.geometry.userData.lining = liningOf(this.THREE, m.geometry, eyeY(r) - 0.075, 0.03)); if (lg) { const d = m.material.clone(); d.transparent = false; d.alphaToCoverage = false; d.alphaTest = 0; d.color.multiplyScalar(0.7); d.polygonOffset = true; d.polygonOffsetFactor = 1; d.polygonOffsetUnits = 8; this._hairShader(d);
-            if (/80shair/.test(d.name)) { const h0 = d.onBeforeCompile, k0 = d.customProgramCacheKey.bind(d)(); d.onBeforeCompile = (sh, rn) => { if (h0) h0.call(d, sh, rn); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (sampledDiffuseColor.r + sampledDiffuseColor.g + sampledDiffuseColor.b < 0.012) discard;'); }; d.customProgramCacheKey = () => k0 + '|lined'; }   /* (where its picture is blank the strand never was: black shards by the ear) */
+          if (HAIR_LINED.test(m.material.name || '')) { const lg = m.geometry.userData.lining || (m.geometry.userData.lining = liningOf(this.THREE, m.geometry, eyeY(r) - 0.075, 0.03)); if (lg) { const d = m.material.clone(); d.transparent = false; d.alphaToCoverage = false; d.alphaTest = 0; d.color.multiplyScalar(0.5); d.polygonOffset = true; d.polygonOffsetFactor = 2; d.polygonOffsetUnits = 8; this._hairShader(d);
+            if (/80shair/.test(d.name)) { const h0 = d.onBeforeCompile, k0 = d.customProgramCacheKey.bind(d)(); d.onBeforeCompile = (sh, rn) => { if (h0) h0.call(d, sh, rn); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (textureLod( map, vMapUv, 5.0 ).a < 0.12) discard;'); }; d.customProgramCacheKey = () => k0 + '|lined'; }   /* (where its picture is blank the strand never was: black shards by the ear) */
             const l = new this.THREE.SkinnedMesh(lg, d); l.name = m.name + '_lining'; l.userData.isLining = true; l.position.copy(m.position); l.quaternion.copy(m.quaternion); l.scale.copy(m.scale); l.bind(m.skeleton, m.bindMatrix); l.bindMode = m.bindMode; l.frustumCulled = m.frustumCulled; l.castShadow = false; l.receiveShadow = m.receiveShadow; l.renderOrder = m.renderOrder; m.parent.add(l); } }
         }
       }
@@ -1046,7 +1427,14 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
           for (let k = 0; k < d.length; k += 4) { const R = d[k], G = d[k + 1], B = d[k + 2]; if (R > G + 25 && B > G + 25 && R + B > 220) { o[k] = R; o[k + 1] = G; o[k + 2] = B; } }   /* the belt: lilac in the source */
           g.putImageData(out, 0, 0); const t = mt.map; tex = new this.THREE.CanvasTexture(cv); tex.flipY = t.flipY; tex.colorSpace = t.colorSpace; tex.wrapS = t.wrapS; tex.wrapT = t.wrapT; tex.anisotropy = t.anisotropy; done.set(t, tex); }
         mt.map = tex; mt.needsUpdate = true; }); }); }
-      for (const c of this.chars) { const T = GARMENT_TINT[c.id]; if (T) [c.node, c.lodNode].forEach((r, k) => { if (r) r.traverse((m) => { if (!m.isMesh || !m.material || m.material.userData.tintOf === c.id) return; const t = T.find((x) => x[0].test(m.material.name || '')); if (!t) return; if (t[4] && t[4].swap) { const w = byName[k].get(t[4].swap); if (w) { m.material = w; if (t[1] !== 1 || t[2] !== 1 || t[3] !== 1) { m.material = w.clone(); m.material.color.setRGB(t[1], t[2], t[3]); m.material.userData.tintOf = c.id; } } return; } { const src = m.material; m.material = src.clone(); if (/^alpha_(hair|beard)/.test(src.name || '')) this._hairShader(m.material); else if (src.customProgramCacheKey !== T0.prototype.customProgramCacheKey) { m.material.onBeforeCompile = src.onBeforeCompile; m.material.customProgramCacheKey = src.customProgramCacheKey; if (src._hairHook) m.material._hairHook = true; } } m.material.color.setRGB(t[1], t[2], t[3]); if (t[4] === 'flat') { m.material.map = null; m.material.needsUpdate = true; } else if (t[4] && (t[4].region || t[4].patch)) regionTint(m.material, t[4]); m.material.userData.tintOf = c.id; }); }); }   // ('flat': the picture goes and the colour stands alone - a texture whose light parts stretch into wedges)   // (a clone: one material can be shared by several characters in the file)
+      /* adult_suit_bun's suit came in one flat magenta, which read as "an untextured placeholder" (blind reviews r146, both): a plum tweed, herringboned, the lapels' and pockets' own shading kept, the shirt and tie left */
+      if (typeof document !== 'undefined') for (const c of this.chars) if (c.id === 'adult_suit_bun') for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material, im = mt && mt.map && mt.map.image; if (!im || !/Fsuit2/.test(mt.name || '') || mt.map.userData.tweed) return;
+        const t = mt.map, big = (im.width || 512) >= 512, W = big ? 1024 : im.width, H = big ? 1024 : im.height, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, W, H); const id = g.getImageData(0, 0, W, H), d = id.data; let s = 9; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+        for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k += 4) { if (!(d[k] > d[k + 1] + 40 && d[k + 2] > d[k + 1] + 40)) continue; const l = (d[k] + d[k + 2]) / 400, a = Math.floor(x / 6) % 2 ? (x + y) % 6 : (x - y + 6000) % 6, v = l * l * (big ? (a < 3 ? 1.09 : 0.9) * (0.86 + 0.28 * rnd()) : 1); d[k] = 92 * v; d[k + 1] = 62 * v; d[k + 2] = 78 * v; }
+        g.putImageData(id, 0, 0); const n = new this.THREE.CanvasTexture(cv); n.flipY = t.flipY; n.colorSpace = t.colorSpace; n.wrapS = t.wrapS; n.wrapT = t.wrapT; n.channel = t.channel; n.anisotropy = 8; n.userData.tweed = true; mt.map = n; mt.needsUpdate = true; });
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.map || mt.userData.knit || !/^cloth_.*knitted_sweater/i.test(mt.name || '')) return; mt.userData.knit = true; mt.map = reknit(this.THREE, mt.map, mt.map.image && mt.map.image.width >= 512); mt.needsUpdate = true; });
+      for (const c of this.chars) { const T = GARMENT_TINT[c.id]; if (T) [c.node, c.lodNode].forEach((r, k) => { if (r) r.traverse((m) => { if (!m.isMesh || !m.material || m.material.userData.tintOf === c.id || (r.userData.lentHair && /^alpha_hair_crop/.test(m.material.name || ''))) return; const t = T.find((x) => x[0].test(m.material.name || '')); if (!t) return; if (t[4] && t[4].swap) { const w = byName[k].get(t[4].swap); if (w) { m.material = w; if (t[1] !== 1 || t[2] !== 1 || t[3] !== 1) { m.material = w.clone(); m.material.color.setRGB(t[1], t[2], t[3]); m.material.userData.tintOf = c.id; } } return; } { const src = m.material; m.material = src.clone(); if (/^alpha_(hair|beard)/.test(src.name || '')) this._hairShader(m.material); else if (src.customProgramCacheKey !== T0.prototype.customProgramCacheKey) { m.material.onBeforeCompile = src.onBeforeCompile; m.material.customProgramCacheKey = src.customProgramCacheKey; if (src._hairHook) m.material._hairHook = true; } } m.material.color.setRGB(t[1], t[2], t[3]); if (t[4] === 'flat') { m.material.map = null; if (/knitted/i.test(m.material.name || '') && m.material.normalScale) m.material.normalScale.multiplyScalar(0.4);   /* (with its picture gone the cables' relief was left alone, stretched over the shoulders in blotches) */ m.material.needsUpdate = true; } else if (t[4] && (t[4].region || t[4].patch)) regionTint(m.material, t[4]); m.material.userData.tintOf = c.id; }); }); }   // ('flat': the picture goes and the colour stands alone - a texture whose light parts stretch into wedges)   // (a clone: one material can be shared by several characters in the file)
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r && !c.made) this._skinPerson(c, r, r === c.lodNode);   /* (the made people's skins are painted each for its own person) */
       // (last: the tints above clone materials, and a clone does not keep a shader hook)
       /* fabric and skin maps filtered anisotropically: seen at a slant (a torso turned away, a skirt from above) the trilinear mip dropped a level too soon in one direction
          and a fine weave or print went to a smear, or crawled as the figure moved (graphics review r100: "noisy smear", "shirt shimmers"). three clamps 8 to what the GPU has */
@@ -1090,7 +1478,7 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
         if (!vests.length) continue;
         const col = new this.THREE.Color(0.62, 0.45, 0.36); try { const im = skin && skin.map && skin.map.image; if (im) { const cv = document.createElement('canvas'); cv.width = cv.height = 8; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, 8, 8);
           const d = g.getImageData(0, 0, 8, 8).data; let R = 0, G = 0, B = 0, n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 200) { R += d[k]; G += d[k + 1]; B += d[k + 2]; n++; }
-          if (n) col.setRGB(R / n / 255, G / n / 255, B / n / 255, this.THREE.SRGBColorSpace); } if (skin && skin.color) col.multiply(skin.color); } catch (e) { /* (keeps the default tone) */ }
+          if (n) col.setRGB(R / n / 255, G / n / 255, B / n / 255, this.THREE.SRGBColorSpace); } if (skin && skin.color) col.multiply(skin.color); if (skin && skin.userData.skin) col.setRGB(...retone(col.toArray(), skin.userData.skin)); } catch (e) { /* (keeps the default tone) */ }
         const lm = new this.THREE.MeshStandardMaterial({ name: 'vest_lining', color: col, roughness: 0.6, metalness: 0, side: this.THREE.DoubleSide });
         lm.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed -= normalize( objectNormal ) * 0.004;'); };
         for (const v of vests) { const l = new this.THREE.SkinnedMesh(v.geometry, lm); l.name = (v.name || 'vest') + '_lining'; l.position.copy(v.position); l.quaternion.copy(v.quaternion); l.scale.copy(v.scale);
@@ -1100,24 +1488,18 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
          with three tassels on their cords */
       { let sporM = null;
         for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { if (!m.isMesh || !/^sporran/.test((m.material && m.material.name) || '')) return;
-          if (!sporM) { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 192; const g = cv.getContext('2d'); if (!g) return; const rr = mulberry32(17);
-            g.fillStyle = '#3a2c22'; g.fillRect(0, 0, 128, 192);
-            for (let k = 0; k < 900; k++) { const x = rr() * 128, y = 60 + rr() * 132, v = 40 + rr() * 50 | 0; g.strokeStyle = `rgba(${v + 18},${v + 6},${v - 6},0.55)`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rr() - 0.5) * 3, y + 5 + rr() * 8); g.stroke(); }
-            const sh = g.createRadialGradient(64, 125, 10, 64, 125, 80); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.55)'); g.fillStyle = sh; g.fillRect(0, 56, 128, 136);
-            const cg = g.createLinearGradient(0, 0, 0, 72); cg.addColorStop(0, '#e4e7ec'); cg.addColorStop(0.55, '#a9adb5'); cg.addColorStop(1, '#6d7179'); g.fillStyle = cg;
-            g.beginPath(); g.moveTo(0, 0); g.lineTo(128, 0); g.lineTo(128, 50); g.quadraticCurveTo(64, 82, 0, 50); g.closePath(); g.fill();
-            g.strokeStyle = 'rgba(60,62,68,0.8)'; g.lineWidth = 1.5; for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(20 + k * 8, 18 + k * 6); g.quadraticCurveTo(64, 52 + k * 4, 108 - k * 8, 18 + k * 6); g.stroke(); }
-            g.fillStyle = '#d8b04a'; g.beginPath(); g.arc(64, 34, 6, 0, 6.28); g.fill();
-            for (const tx of [40, 64, 88]) { g.strokeStyle = '#1c1612'; g.lineWidth = 2; g.beginPath(); g.moveTo(tx, 74); g.lineTo(tx, 128); g.stroke();
-              g.fillStyle = '#c9c2b2'; g.beginPath(); g.moveTo(tx - 3, 126); g.lineTo(tx + 3, 126); g.lineTo(tx + 7, 172); g.lineTo(tx - 7, 172); g.closePath(); g.fill();
-              g.strokeStyle = 'rgba(90,84,72,0.8)'; g.lineWidth = 1; for (let s = -5; s <= 5; s += 2.5) { g.beginPath(); g.moveTo(tx + s * 0.4, 130); g.lineTo(tx + s, 171); g.stroke(); }
-              g.fillStyle = '#9da1a8'; g.fillRect(tx - 4, 122, 8, 6); }
+          if (!sporM) { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'); if (!g) return; const rr = mulberry32(17), hair = (x0, x1, y0, y1, n, L, col) => { g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip(); for (let k = 0; k < n; k++) { const x = x0 + rr() * (x1 - x0), y = y0 + rr() * (y1 - y0) - L * 0.5; g.strokeStyle = col(rr()); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rr() - 0.5) * L * 0.25, y + L * (0.6 + rr() * 0.6)); g.stroke(); } g.restore(); };
+            /* left: the pouch's sealskin; top right: the cantle's silver; below it a tassel's cap, its hair, and black cord (sporranMade lays its pieces on these) */
+            g.fillStyle = '#4a3d33'; g.fillRect(0, 0, 256, 256); g.lineWidth = 1; hair(0, 128, 0, 256, 2600, 14, (q) => { const v = 48 + q * 78 | 0; return `rgba(${v + 14},${v + 4},${v - 8},0.6)`; });
+            { const e = g.createRadialGradient(64, 128, 40, 64, 128, 125); e.addColorStop(0, 'rgba(0,0,0,0)'); e.addColorStop(1, 'rgba(0,0,0,0.45)'); g.fillStyle = e; g.fillRect(0, 0, 128, 256); }
+            const cg = g.createLinearGradient(0, 0, 0, 122); cg.addColorStop(0, '#b4b8be'); cg.addColorStop(0.5, '#8f939b'); cg.addColorStop(1, '#666a72'); g.fillStyle = cg; g.fillRect(128, 0, 128, 124); g.lineWidth = 2; for (const [q, d] of [['rgba(40,42,48,0.7)', 0], ['rgba(235,238,242,0.5)', 1.5]]) { g.strokeStyle = q; g.beginPath(); g.moveTo(128, 18 + d); g.lineTo(256, 18 + d); g.moveTo(128, 106 + d); g.lineTo(256, 106 + d); for (let k = 0; k <= 8; k++) { g.moveTo(120 + k * 18, 28 + d); g.quadraticCurveTo(150 + k * 18, 62 + d, 120 + k * 18, 96 + d); g.moveTo(138 + k * 18, 28 + d); g.quadraticCurveTo(108 + k * 18, 62 + d, 138 + k * 18, 96 + d); } g.stroke(); }
+            g.fillStyle = '#8d9198'; g.fillRect(136, 124, 120, 14); g.fillStyle = '#a39a86'; g.fillRect(140, 138, 116, 118); g.lineWidth = 1.4; hair(140, 256, 138, 256, 500, 40, (q) => { const v = 92 + q * 90 | 0; return `rgba(${v},${v - 7},${v - 22},0.7)`; }); g.fillStyle = '#17130f'; g.fillRect(128, 196, 22, 60);
             const t = new this.THREE.CanvasTexture(cv); t.colorSpace = this.THREE.SRGBColorSpace; t.anisotropy = 8;
-            sporM = new this.THREE.MeshStandardMaterial({ name: 'sporran_painted', map: t, roughness: 0.75, metalness: 0.15 }); }
+            sporM = new this.THREE.MeshStandardMaterial({ name: 'sporran_painted', map: t, roughness: 0.62, metalness: 0.1, side: this.THREE.DoubleSide }); }
           const ge = m.geometry; if (!ge.userData.sporUV) { ge.userData.sporUV = true; ge.computeBoundingBox();   /* (the export carries a placeholder uv set, every vertex at 0,1) */ const b = ge.boundingBox, P = ge.attributes.position, uv = new Float32Array(P.count * 2);
             for (let k = 0; k < P.count; k++) { uv[k * 2] = (P.getX(k) - b.min.x) / Math.max(1e-6, b.max.x - b.min.x); uv[k * 2 + 1] = (P.getY(k) - b.min.y) / Math.max(1e-6, b.max.y - b.min.y); }
             ge.setAttribute('uv', new this.THREE.BufferAttribute(uv, 2)); }
-          m.material = sporM; }); }
+          const K = ge.userData.K; m.material = sporM; if (K && KILT_BELL.has(c.id)) { m.material = sporM.clone(); kiltSwing(this.THREE, m, K, ge.userData.made); } }); }
       // skin: light goes into it and comes out again a little way off, reddened (subsurface scattering) - a face lit as a hard surface reads as clay or plastic, and
       // on these low-poly heads every facet of the jaw and the nose shows (user report: "faces don't look very natural"). The standard cheap approximation (GPU Gems 1,
       // ch. 16): the direct light wrapped round past the terminator, the wrapped part tinted the colour of blood under skin; and a faint sheen (the down on skin).
@@ -1125,6 +1507,16 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
         if (skin && /_scalp_/.test(skin.material.name)) { try { c.earsDone = earColours(this.THREE, skin, plain, hairs, hairs.some((h) => /_hairtex1\.png/.test(h.material.name))) || [null, null]; } catch (e) { c.earsDone = [null, null]; console.warn('[people] ears', c.id, e); } } }
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^(skin_|legs_skin_)/.test(mt.name || '')) return; const at = m.geometry.attributes; for (const k of ['aFace', 'aEar']) if (!at[k] && at.position) m.geometry.setAttribute(k, new this.THREE.BufferAttribute(new Uint8Array(at.position.count * 4), 4, true));   /* (every skin has its own, of nothing: three sets a material's defaultAttributeValues only when a mesh is first bound, and WebGL keeps one such value for all meshes, so a skin without aEar was drawn with whatever another had left there - the three kilted men had black faces close up, 2026-12-24) */
         const done = this._sssDone || (this._sssDone = new WeakSet()); if (done.has(mt)) return; done.add(mt); this._skinShader(mt); });   /* (a WeakSet, not userData: a material cloned later - the faces' own copies - carries userData over but not the shader hook) */
+      /* the ball sits back under the lids: lit as if it were the front of a sphere in the open, the whites of a dark or shaded face were two lamps ("glowing eyes" - reviews r140). Its top is in the upper lid's
+         shadow and its corners in the lids', by where on the ball the point is (the bind-pose normal); the wet glint keeps half its strength there */
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^eye_/.test(mt.name || '') || mt._eyeHook) return; mt._eyeHook = true; const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey;
+        if (c.made) mt.userData.made = true; const made = !!c.made;
+        mt.onBeforeCompile = function (sh, rr) { if (prev) prev.call(this, sh, rr); if (sh.vertexShader.indexOf('varying vec3 vEyeN;') >= 0) return;
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEyeN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEyeN = normal;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEyeN;').replace('#include <opaque_fragment>', '{ vec3 en = normalize( vEyeN ); float lid = 1.0 - ' + (made ? '0.5' : '0.6') + ' * smoothstep( ' + (made ? '0.05' : '-0.05') + ', 0.42, en.y ), cor = 1.0 - ' + (made ? '0.3' : '0.55') + ' * smoothstep( 0.3, 0.75, abs( en.x ) ), ea = ' + (made ? '1.0' : '0.86') + ' * lid * cor; vec3 gl = totalSpecular; outgoingLight = ( outgoingLight - gl ) * ea + gl * mix( ea, 1.0, 0.5 ); }\n#include <opaque_fragment>');
+          if (!made) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ /* blue irises were painted as bright as a swimming pool */ float il = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ), ib = smoothstep( 1.05, 1.5, diffuseColor.b / max( diffuseColor.r, 0.01 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( il ), diffuseColor.rgb, 0.5 ) * 0.62, ib ); /* and light brown ones as amber lamps */ float ab = smoothstep( 1.35, 2.0, diffuseColor.r / max( diffuseColor.b, 0.01 ) ) * smoothstep( 0.05, 0.15, il ); diffuseColor.rgb *= 1.0 - 0.6 * ab; diffuseColor.rgb *= 0.8; }')
+            .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular ) && defined( RE_IndirectDiffuse )\n{ /* the painted room they mirror is as bright as the light that falls on them: in a dim hall it had glowed on */ vec3 eE = irradiance + reflectedLight.directDiffuse * PI / max( diffuseColor.rgb, vec3( 0.03 ) ); float eL = clamp( dot( eE, vec3( 0.333 ) ) * 0.42, 0.06, 1.2 ); radiance *= eL; clearcoatRadiance *= eL; }\n#endif'); };
+        mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + (made ? '|eyelid2' : '|eyelid4'); }; mt.needsUpdate = true; });
       // eyes: wet, so they mirror the room - without anything to mirror they were dull painted marbles with no catchlight. A small made-up room (eyeRoom) for them alone
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^eye_/.test(mt.name || '') || mt.userData.wet) return; mt.userData.wet = true; mt.color.multiplyScalar(EYE_WHITE); mt.envMap = this._eyeRoom(); mt.envMapIntensity = EYE_WET; mt.roughness = 0.06; if (mt.isMeshPhysicalMaterial) { mt.clearcoat = 1; mt.clearcoatRoughness = 0.04; } mt.needsUpdate = true; });   /* (a clear coat: the cornea over the iris) */
   }
@@ -1135,7 +1527,7 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
     const holder = gltf.scene.getObjectByName('people') || gltf.scene; let n = 0;
     for (const c of this.chars) {
       if (c.node) continue; const node = holder.getObjectByName('person_' + c.id); if (!node) continue;
-      c.node = node; this._fitFull(c); n++;
+      c.node = node; this._fitFull(c); if (!c.made) this._hairTips(c.node); n++;
       if (c.made) { for (const k of Object.keys(c)) if (/^_h_/.test(k)) delete c[k]; c.gbHi = undefined; continue; }
       if (c.lodNode) this.fit[c.id].fromFull = this._lodFromFull(c);   // (in the game the full model comes after the far one: review 70 found the kilted children's far jumpers still capes)
       this.fit[c.id].sunk = this._sinkSkin(node);   // (after the far model has been measured against it, as in the constructor)
@@ -1146,6 +1538,7 @@ ${locks ? `{ vec2 lk = hairLocks( vHairP ); float cl = 1.0 - smoothstep( 2.5, 7.
     }
     const f = this.chars.find((c) => c.node); if (f) f.node.traverse((o) => { if (o.isBone && !this.boneNames.has(this.canon(o.name))) console.warn('[people] people.glb bone not in the rig of people_lod.glb', o.name); });
     if (n) this._materialPasses();
+    for (const c of this.chars) this._relap(c);
     this.meas.clear();
     return n;
   }
@@ -1559,7 +1952,8 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
   /** the pool narrowed to its made people (tools/people_clachan.mjs), for a share of the draws: when they were twelve among a hundred, drawn evenly there were one or two on a platform.
    *  A stream of its own, so a cast without them is drawn exactly as before. Children, staff, kilts and Highland dress have no made people and are never narrowed. */
   _madePool(pool) {
-    if (!this.hasMade) return pool; const m = pool.filter((c) => c.made && !(this.unique && IN_USE.get(c.id)));
+    if (!this.hasMade) return pool; const free = (c) => c.made && !(this.unique && IN_USE.get(c.id)); let m = pool.filter(free);
+    if (!m.length && this.madeFirst >= 1) m = this.chars.filter(free);   /* (someone standing before the player on board: whatever the draw said they should wear) */
     return m.length && this.castRng() < this._madeShare() ? m : pool;
   }
   /** madeFirst if it is set (a train's riders: index.js _populateSaloon), else by where the newcomer will be seen from */
@@ -1585,6 +1979,9 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     const okMix = (c) => !full.has(grp(c)) && !(sexFull && !c.kid && c.sex === sexFull), and = (f) => (f ? (c) => okMix(c) && f(c) : okMix);
     let pool = this._rollPool(); for (let k = 0; k < 6 && pool.length && pool.every((c) => full.has(grp(c))); k++) pool = this._rollPool();
     const free = (x) => (x && !(this.unique && IN_USE.get(x.id)) ? x : null), tryF = (f) => free(pickChar(this.chars, pool, f, this.rng, own));   // (an in-use pick is no pick in a unique crowd: try the next)
+    /* a draw meant for the made people whose category had none that fitted (their garment or sex already full round here) went to anybody at all, four in five of them from the older set: another
+       made person, of whatever category, is tried first (blind reviews r145, r146: every fault named on a near face was the older set's) */
+    if (this.hasMade && !pool.some((x) => x.kid || x.staff) && this.castRng() < this._madeShare()) { const mf = (ok) => this.chars.filter((x) => x.made && !IN_USE.get(x.id) && !own.has(x.id) && !(rec && rec.has(x.id)) && ok(x) && (!filter || filter(x))); let mk = mf(okMix); if (!mk.length && this.madeFirst >= 1) mk = mf((x) => x.sex !== sexFull);   /* (right beside the player their clothes may repeat: the rest of the car evens the mix out) */ if (mk.length) return mk[Math.floor(this.castRng() * mk.length)]; }
     const c = ((full.size || sexFull) && ((f2 !== filter && tryF(and(f2))) || tryF(and(filter)))) || (f2 !== filter && tryF(f2)) || pickChar(this.chars, pool, filter, this.rng, own);
     // unique (the game's crowds): nobody is drawn twice while they are anywhere in the page - an empty seat or a thinner platform rather than a twin (review 7: a full train
     // of 75 with 26 on the platform and 12 in the other train is 113 people from a roster of 99, and twins sat in one car)
@@ -1646,7 +2043,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
    *  the people float. It fades and spreads as the foot lifts off the floor (a step), and is drawn only for people near the camera. */
   _footShade(p, on) {
     const o = p.obj, par = o && o.parent, T = this.THREE; if (!par) return;
-    if (!on) { if (p._fs && p._fs.obj === o) for (const m of p._fs.m) m.visible = false; return; }
+    if (!on) { if (p._fs && p._fs.obj === o) { for (const m of p._fs.m) m.visible = false; if (p._fs.cast) p._fs.cast.visible = false; const b = p._fs.blob; if (b) { b.material = this._blobMat; b.position.set(0, 0.012, 0); b.rotation.y = 0; b.scale.set(1, 1, 1); } } return; }
     const bs = this._footBones(p); if (!bs) return;
     if (!this._fsGeo) {
       let map = null;
@@ -1657,23 +2054,43 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
       }
       this._fsMap = map; this._fsGeo = new T.PlaneGeometry(0.32, 0.54).rotateX(-Math.PI / 2);
     }
-    if (!p._fs || p._fs.obj !== o) p._fs = { obj: o, m: [0, 1].map(() => { const m = new T.Mesh(this._fsGeo, new T.MeshBasicMaterial({ color: 0x000000, map: this._fsMap, transparent: true, opacity: this._fsMap ? 0.76 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.name = 'foot_shadow'; m.renderOrder = o.userData.beyond ? -4 : 2; m.userData.order0 = 2; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; o.add(m); return m; }) };
+    if (!p._fs || p._fs.obj !== o) p._fs = { obj: o, m: [0, 1].map(() => { const m = new T.Mesh(this._fsGeo, new T.MeshBasicMaterial({ color: 0x000000, map: this._fsMap, transparent: true, opacity: this._fsMap ? 0.76 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.name = 'foot_shadow'; m.renderOrder = o.userData.beyond ? -4 : 2; m.userData.order0 = 2; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; o.add(m); return m; }), blob: o.children.find((c) => c.name === 'contact_shadow') };
+    /* near the camera the wide shadow is a faint one, lying along the line between the feet: a round one under the body's middle left a walker's feet outside it, and read as "a shapeless smudge" (blind reviews r273) */
+    if (!this._blobSoft) { this._blobSoft = this._blobMat.clone(); this._blobSoft.opacity *= 0.5; }
+    const spot = p._fs.blob, at = []; if (spot) spot.material = FORM.value && FORM.value.w > 0.01 ? this._blobSoft : this._blobMat;   /* (on the street, where nobody throws the long soft shadow, the wide one at full strength: a woman in a block's shade was "pasted on the paving" - reviews r155) */
     const v = this._v, w = this._v2 || (this._v2 = new T.Vector3());
     ['l', 'r'].forEach((sd, k) => {
       const m = p._fs.m[k], f = bs.find((b) => b.name === 'foot_' + sd), b = bs.find((x) => x.name === 'ball_' + sd); if (!f || !b) { m.visible = false; return; }
       f.getWorldPosition(v); par.worldToLocal(v); b.getWorldPosition(w); par.worldToLocal(w);   /* (heights over the floor in the parent's frame, where p.y is) */
       const lift = Math.max(0, Math.min(v.y, w.y) - p.y - 0.03), a = Math.max(0, 1 - lift / 0.14); m.visible = a > 0.02; if (!m.visible) return;
-      v.set(v.x * 0.35 + w.x * 0.65, p.y + 0.014, v.z * 0.35 + w.z * 0.65); o.worldToLocal(par.localToWorld(v)); m.position.copy(v);   /* (a child of the person: removed and swapped with them) */
+      v.set(v.x * 0.35 + w.x * 0.65, p.y + 0.014, v.z * 0.35 + w.z * 0.65); o.worldToLocal(par.localToWorld(v)); m.position.copy(v); at.push(v.x, v.z);   /* (a child of the person: removed and swapped with them) */
       f.getWorldPosition(w); o.worldToLocal(w); const fx = w.x, fz = w.z; b.getWorldPosition(w); o.worldToLocal(w);
       const sc = 1 + lift * 3; m.rotation.set(0, Math.atan2(w.x - fx, w.z - fz), 0); m.scale.set(sc, 1, sc);
       m.material.opacity = (this._fsMap ? 0.76 : 0) * a;
     });
+    this._castShade(p, o, at);
+    if (spot && at.length === 4) { const dx = at[2] - at[0], dz = at[3] - at[1]; spot.position.set((at[0] + at[2]) / 2, 0.012, (at[1] + at[3]) / 2); spot.rotation.y = Math.atan2(dx, dz); spot.scale.set(0.8, 1, 0.8 + Math.hypot(dx, dz)); }
+  }
+  /** The soft shadow a standing or walking person throws along the platform, away from the side light (FORM): the shade at the feet alone lies even all round, and nobody looked lit from anywhere ("people cast
+   *  only faint blobs", "directional contact shadows" - blind reviews r149, both). Always along the platform or the car (AXIS), never across it, where it would hang out over the track. None on the street, which has a sun */
+  _castShade(p, o, at) {
+    const T = this.THREE, F = FORM.value, X = AXIS.value, on = F && X && F.w > 0.01 && at.length >= 2 && p.state !== 'sit' && this._fsMap; let m = p._fs.cast;
+    if (!on) { if (m) m.visible = false; return; }
+    if (!this._csGeo) {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'), im = g.createImageData(64, 128);   /* v 0 at the feet: two legs run into a body, wider, softer and fainter the further off */
+      for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const t = 1 - (y + 0.5) / 128, u = Math.abs((x + 0.5) / 32 - 1), w = 0.3 + 0.26 * t, sf = 0.07 + 0.42 * t, e = Math.min(1, Math.max(0, (w + sf * 0.5 - u) / sf)), a = e * e * (3 - 2 * e) * Math.pow(1 - t, 1.05) * (() => { const q = Math.min(1, Math.max(0, (t - 0.12 * u * u / 0.09) / 0.13)); return q * q * (3 - 2 * q); })(); im.data   /* (rounded where it begins: cut straight across, it was a square patch by the shoes) */[(y * 64 + x) * 4 + 3] = 255 * a; }
+      g.putImageData(im, 0, 0); const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
+      this._csGeo = new T.PlaneGeometry(0.74, 1.25).rotateX(-Math.PI / 2).translate(0, 0, -0.6); this._csMat = new T.MeshBasicMaterial({ color: 0x000000, map, transparent: true, opacity: 0.74, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    }
+    if (!m) { m = p._fs.cast = new T.Mesh(this._csGeo, this._csMat); m.name = 'cast_shadow'; m.renderOrder = o.userData.beyond ? -5 : 1; m.userData.order0 = 1; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; o.add(m); }
+    const sg = F.x * X.x + F.z * X.y > 0 ? -1 : 1, v = this._v, w = this._v2, n = at.length / 2; let x = 0, z = 0; for (let i = 0; i < n; i++) { x += at[2 * i] / n; z += at[2 * i + 1] / n; }
+    v.set(0, 0, 0); o.localToWorld(v); w.set(v.x + X.x * sg, v.y, v.z + X.y * sg); o.worldToLocal(w); m.visible = true; m.position.set(x, 0.013, z); m.rotation.y = Math.atan2(-w.x, -w.z);
   }
   /** a person's measurements for a bag (bags.js): taken once from the full-detail model, or from the simplified one until the full one has arrived */
-  _bagFit(ch) {
-    const src = ch.node ? 'full' : 'lod'; if (ch.bagFit && ch.bagFit.src === src) return ch.bagFit.fit;
-    let fit = null; try { fit = fitBody(this.THREE, this._clone(ch, false), ch.metaH || 1.75); } catch (e) { fit = null; }
-    ch.bagFit = { src, fit }; return fit;
+  _bagFit(ch, lod = false) {   /* (lod: for the far body, measured on itself: fitted to the near one, the straps sank into its flatter shoulders) */
+    const src = ch.node && !(lod && ch.lodNode) ? 'full' : 'lod', F = ch.bagFits || (ch.bagFits = {}); if (src in F) return F[src];
+    let fit = null; try { fit = fitBody(this.THREE, this._clone(ch, src === 'lod'), ch.metaH || 1.75); } catch (e) { fit = null; }
+    return (F[src] = fit);
   }
   /** what this person carries: decided once, and kept while they are on screen (through LOD swaps, and from the platform onto the train: see take) */
   _rollBag(ch) { const fit = this._bagFit(ch), bag = pickBag(this.brng, { kid: ch.kid, staff: ch.staff, kind: ch.kind, outfit: ch.outfit, id: ch.id, pet: ch.id === PET_OWNER, longHair: !fit || fit.longHair || !fit.ok }); return this.bags ? bag : null; }
@@ -1681,7 +2098,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     const old = p.bagRig; p.bagRig = null; if (!p.bag || !p.obj) return;
     // the bag was rolled when the person was first made, maybe on the simplified model, whose decimated hair can miss being long: a rucksack under long hair becomes a tote
     if (p.bag.kind === 'ruck' && !p.char.kid) { const f = this._bagFit(p.char); if (f && f.longHair) p.bag = { kind: 'tote', colour: '#d8cfb8', hand: true }; }
-    try { p.bagRig = wearBag(this.THREE, p.obj, p.bag, this._bagFit(p.char), p.char.metaH || 1.75); } catch (e) { p.bagRig = null; }
+    try { p.bagRig = wearBag(this.THREE, p.obj, p.bag, this._bagFit(p.char, p.lod), p.char.metaH || 1.75); } catch (e) { p.bagRig = null; }
     if (p.bagRig) stepBag(p.bagRig, p.state === 'sit', p.state === 'pole', true, this._bagHow(p));
     // the same bag on the other model (a near/far swap): it carries on as it was - placed afresh from the new skeleton, which the gait has not posed yet this frame, a towed
     // case flickered 0.2 - 0.5 m for a frame (review 58); and where its wheels trail and were parked in the car, or the case swung 0.34 m back to the rigid towed place (review 66)
@@ -1704,7 +2121,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
       if (gs === undefined) { const leg = this._legwear(m, g0);
         if (boot) gs = this._bootShaft(m, g0, body);   // (a boot's shaft goes with the calf; the foot keeps the stiff shoe's weights)
         else if (skirt) gs = this._sitWeights(m, g0);
-        else { gs = this._bodyWeights(m, g0, body, leg); if (!leg && !this._legwear(m, g0, true)) gs = this._sitWeights(m, gs || g0, true) || gs; }   /* (not on a one-piece that reaches the shins: adult_tie_suit's jacket and trousers are one mesh, and its "hem" - the trouser cuffs - was dragged over the lap in a black sheet of shards, graphics reviews r137) */   // (a top's hem then lies over the lap: below)
+        else { gs = this._bodyWeights(m, g0, body, leg); if (!leg && !g0.userData.tucked && !this._legwear(m, g0, true)) gs = this._sitWeights(m, gs || g0, true) || gs; }   /* (not on a one-piece that reaches the shins: adult_tie_suit's jacket and trousers are one mesh, and its "hem" - the trouser cuffs - was dragged over the lap in a black sheet of shards, graphics reviews r137) */   // (a top's hem then lies over the lap: below)
         g0.userData.sitGeo = gs = gs || null; }
       if (gs) m.geometry = gs;
     });
@@ -1781,15 +2198,15 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     const keep = []; for (let t = 0; t < I.count; t += 3) { const a = I.getX(t), b = I.getX(t + 1), c = I.getX(t + 2); if (!(deep[a] && deep[b] && deep[c])) keep.push(a, b, c); }
     const n = (I.count - keep.length) / 3; if (n) g.setIndex(keep); return n;
   }
-  _pushOut(n, re, gap) {
-    const T = this.THREE; let body = null; n.traverse((m) => { if (!body && m.isSkinnedMesh && m.material && /^skin_/i.test(m.material.name || '')) body = m; }); if (!body) return 0;
+  _pushOut(n, re, gap, over = null) {   /* over: the garment underneath to be held off, in place of the skin */
+    const T = this.THREE; let body = null; n.traverse((m) => { if (!body && m.isSkinnedMesh && m.material && (over || /^skin_/i).test(m.material.name || '')) body = m; }); if (!body) return 0;
     const BP = body.geometry.attributes.position, BN = body.geometry.attributes.normal; if (!BN) return 0;
     const bm = body.bindMatrix, nm = new T.Matrix3().getNormalMatrix(bm), v = new T.Vector3(), G = 0.04, grid = new Map(), key = (a, b, c) => a + ',' + b + ',' + c, bx = new Float32Array(BP.count * 3), bn = new Float32Array(BP.count * 3);
     for (let i = 0; i < BP.count; i++) { v.fromBufferAttribute(BP, i).applyMatrix4(bm); bx.set([v.x, v.y, v.z], i * 3); v.fromBufferAttribute(BN, i).applyMatrix3(nm).normalize(); bn.set([v.x, v.y, v.z], i * 3);
       const k = key(Math.floor(bx[i * 3] / G), Math.floor(bx[i * 3 + 1] / G), Math.floor(bx[i * 3 + 2] / G)); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(i); }
     let moved = 0;
     n.traverse((m) => {
-      if (!m.isSkinnedMesh || !m.material || !/^cloth_/i.test(m.material.name || '') || !re.test(m.material.name) || m.geometry.userData.pushed) return;
+      if (!m.isSkinnedMesh || !m.material || !/^cloth_/i.test(m.material.name || '') || !re.test(m.material.name) || (m.geometry.userData.pushed && !over)) return;
       const g = m.geometry, P = g.attributes.position, N = g.attributes.normal; if (!N) return; g.userData.pushed = true;
       const cm = m.bindMatrix, ci = cm.clone().invert(), cn = new T.Matrix3().getNormalMatrix(cm), w = new T.Vector3(); let any = false;
       for (let i = 0; i < P.count; i++) {
@@ -1819,6 +2236,16 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
       Q.setXYZ(i, P.getX(i) + (Q.getX(i) - P.getX(i)) * f, P.getY(i) + (Q.getY(i) - P.getY(i)) * f, P.getZ(i) + (Q.getZ(i) - P.getZ(i)) * f); }
     return g;
   }
+  _smoothWeights(g0, si, sw, ff, rounds = 8) {   /* the weights borrowed from the skin are evened out over the cloth: neighbours whose nearest skin lay either side of the hip crease went with different bones, and the seat of a pair of jeans hung in ragged points */
+    const P = g0.attributes.position, I = g0.index, n = P.count; if (!I) return; const at = new Map(), id = new Int32Array(n); let c = 0;
+    for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 5e3) + ',' + Math.round(P.getY(i) * 5e3) + ',' + Math.round(P.getZ(i) * 5e3); let j = at.get(k); if (j === undefined) at.set(k, j = c++); id[i] = j; }
+    const bones = [...new Set(si)], bi = new Map(bones.map((b, k) => [b, k])), B = bones.length; let w = new Float32Array(c * B); const cnt = new Float32Array(c), f = new Float32Array(c), nb = Array.from({ length: c }, () => new Set());
+    for (let i = 0; i < n; i++) { const j = id[i]; cnt[j]++; f[j] = Math.max(f[j], ff[i]); for (let k = 0; k < 4; k++) w[j * B + bi.get(si[i * 4 + k])] += sw[i * 4 + k]; }
+    for (let j = 0; j < c; j++) for (let b = 0; b < B; b++) w[j * B + b] /= cnt[j];
+    for (let t = 0; t < I.count; t += 3) { const a = id[I.getX(t)], b = id[I.getX(t + 1)], d = id[I.getX(t + 2)]; nb[a].add(b).add(d); nb[b].add(a).add(d); nb[d].add(a).add(b); }
+    for (let r = 0; r < rounds; r++) { const o = w.slice(); for (let j = 0; j < c; j++) { if (!(f[j] > 0) || !nb[j].size) continue; const q = 0.6 * f[j] / nb[j].size; for (let b = 0; b < B; b++) { let s = 0; for (const k of nb[j]) s += w[k * B + b]; o[j * B + b] = w[j * B + b] * (1 - 0.6 * f[j]) + s * q; } } w = o; }
+    for (let i = 0; i < n; i++) { const j = id[i] * B; if (!(f[id[i]] > 0)) continue; const top = []; for (let b = 0; b < B; b++) if (w[j + b] > 1e-4) top.push([w[j + b], bones[b]]); top.sort((a, b) => b[0] - a[0]); top.length = Math.min(4, top.length); const s = top.reduce((q, e) => q + e[0], 0) || 1; for (let k = 0; k < 4; k++) { si[i * 4 + k] = top[k] ? top[k][1] : 0; sw[i * 4 + k] = top[k] ? top[k][0] / s : 0; } }
+  }
   _bodyWeights(m, g0, body, legwear) {
     const T = this.THREE; if (!body || !body.geometry || !body.skeleton || !m.skeleton) return null;
     const bg = body.geometry, BP = bg.attributes.position, BI = bg.attributes.skinIndex, BW = bg.attributes.skinWeight, CI = g0.attributes.skinIndex; if (!BP || !BI || !BW || !CI) return null;
@@ -1831,10 +2258,12 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     }
     const P = g0.attributes.position, n = P.count, si = new Float32Array(n * 4), sw = new Float32Array(n * 4), CW = g0.attributes.skinWeight, ff = new Float32Array(n);
     const ti = cn.indexOf(cn.find((nm) => this.canon(nm) === 'thigh_l')), waist = ti >= 0 ? new T.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[ti].clone().invert()).y + 0.1 : -1e9;
+    let low = 1e9; for (let i = 0; i < n; i++) low = Math.min(low, v.fromBufferAttribute(P, i).applyMatrix4(cm).y);
+    const hipY = waist - 0.1, long = ti >= 0 && low < hipY - 0.5;   /* long trousers, and a suit in one piece with its trousers, keep their own weights from mid thigh down: the four nearest points of a coarse leg change from one to the next, and the knee bent in flat plates */
     for (let i = 0; i < n; i++) {
       v.fromBufferAttribute(P, i).applyMatrix4(cm);
       let sleeve = false; if (!legwear) for (let c = 0; c < 4; c++) if (CW.getComponent(i, c) > 0.05 && /arm|hand|thumb|index|middle|ring|pinky|finger|clavicle/i.test(cn[CI.getComponent(i, c)] || '')) sleeve = true;
-      const f = legwear ? 1 : sleeve ? 0 : Math.min(1, Math.max(0, (waist + 0.08 - v.y) / 0.08)); ff[i] = f;
+      const knee = long ? Math.min(1, Math.max(0, (v.y - hipY + 0.28) / 0.14)) : 1, f = legwear ? knee : sleeve ? 0 : Math.min(knee, 1, Math.max(0, (waist + 0.08 - v.y) / 0.08)); ff[i] = f;
       if (f <= 0) { for (let c = 0; c < 4; c++) { si[i * 4 + c] = CI.getComponent(i, c); sw[i * 4 + c] = CW.getComponent(i, c); } continue; } const gx = Math.floor(v.x / G), gy = Math.floor(v.y / G), gz = Math.floor(v.z / G), near = [];
       for (let r = 1; r <= 3 && near.length < 4; r++) { near.length = 0;
         for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) { const L = grid.get(key(gx + a, gy + b, gz + c)); if (L) for (const j of L) near.push([(bx[j * 3] - v.x) ** 2 + (bx[j * 3 + 1] - v.y) ** 2 + (bx[j * 3 + 2] - v.z) ** 2, j]); } }
@@ -1845,9 +2274,15 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
       const top = [...acc].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((s, e) => s + e[1], 0) || 1;
       for (let c = 0; c < 4; c++) { si[i * 4 + c] = top[c] ? top[c][0] : 0; sw[i * 4 + c] = top[c] ? top[c][1] / sum : 0; }
     }
+    this._smoothWeights(g0, si, sw, ff);
     const g = g0.clone(); g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
-    const N = g.attributes.normal; if (N) { const Q = g.attributes.position.clone();   // (and a top's skirt below the waist 2 cm off, so it stays over the legwear it is worn over)
-      for (let i = 0; i < n; i++) { const o = legwear ? 0.01 : 0.02 * ff[i]; if (o > 0) Q.setXYZ(i, Q.getX(i) + o * N.getX(i), Q.getY(i) + o * N.getY(i), Q.getZ(i) + o * N.getZ(i)); }
+    /* points that lie in one place go out one way: along each one's own normal, those either side of a sharp facet or a seam parted by up to 2 cm, and a seated man's jeans had hairline cracks and a black
+       three-cornered hole at the knee (blind reviews r142, r143) */
+    const NM = g.attributes.normal; let N = NM; if (NM) { const at = new Map(), id = new Int32Array(n), sum = []; for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 5e3) + ',' + Math.round(P.getY(i) * 5e3) + ',' + Math.round(P.getZ(i) * 5e3); let j = at.get(k); if (j === undefined) { at.set(k, j = sum.length / 3); sum.push(0, 0, 0); } id[i] = j; sum[j * 3] += NM.getX(i); sum[j * 3 + 1] += NM.getY(i); sum[j * 3 + 2] += NM.getZ(i); }
+      const w = new Float32Array(n * 3), own = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const j = id[i] * 3, l = Math.hypot(sum[j], sum[j + 1], sum[j + 2]), x = NM.getX(i), y = NM.getY(i), z = NM.getZ(i), q = l > 0.2 ? [sum[j] / l, sum[j + 1] / l, sum[j + 2] / l] : [0, 0, 0]; w.set(q, i * 3); own.set(l > 0.2 && q[0] * x + q[1] * y + q[2] * z > 0.6 ? q : [x, y, z], i * 3); }
+      N = new T.BufferAttribute(w, 3); g.setAttribute('normal', new T.BufferAttribute(own, 3)); }
+    if (N) { const Q = g.attributes.position.clone();   // (and a top's skirt below the waist 2 cm off, so it stays over the legwear it is worn over)
+      for (let i = 0; i < n; i++) { const o = legwear ? 0.01 : g0.userData.tucked ? 0 : 0.02 * ff[i];   /* (a tee tucked into shorts stays inside them: pushed out and laid over the lap it came through their waistband) */ if (o > 0) Q.setXYZ(i, Q.getX(i) + o * N.getX(i), Q.getY(i) + o * N.getY(i), Q.getZ(i) + o * N.getZ(i)); }
       g.setAttribute('position', Q); }
     return g;
   }
@@ -1936,7 +2371,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
   _bagEase(r, dt) { const c = r.carry; if (!c) return; c.t += dt; const u = Math.min(1, c.t / POSE_FADE), w = 1 - u * u * (3 - 2 * u); if (w <= 0.001) { r.carry = null; return; } r.mesh.position.x += c.x * w; r.mesh.position.y += c.y * w; r.mesh.position.z += c.z * w; r.mesh.rotation.y += c.ry * w; r.mesh.rotation.x += (c.rx || 0) * w; }
   _bagSet(p, bag) { dropBag(p.bagRig); p.bag = bag; if (p.gait) { if (p.gait.rig) p.gait.rig.restore(); p.gait = null; } this._bagOn(p); return !!p.bagRig; }
   /** how a wheeled case is handled this frame: towed as far as the person is walking, carried on the stairs */
-  _bagHow(p) { if (!p.bagRig || p.bagRig.kind !== 'trolley') return null; const w = p.settleTurn || p.settleGait || (p.leaving && (p.state === 'go' || p.state === 'walk')) || (p.routed && p.state !== 'sit') ? 1 : p.gait ? p.gait.wU : (p.cur && /^walk/.test(p.cur.getClip().name) ? 1 : 0);   /* (a leaver only once they move off: standing still at the door, the parked case glided 0.2 - 0.36 m to the hand with no hand on it - review 64) (stepping round or to a new spot, the case is taken by the handle: left standing, it swept round its owner on the floor untouched - review 52. Waiting at the door to get off, or on a route on or off a train (queuing at the door, the first steps off it - where the tow dipped to 0.75 and back), it is held by the handle too: set down there, it slid 0.34 - 0.95 m across the floor to the hand of the walker who took them over - review 62) */ this._bh = this._bh || {}; this._bh.walk = w; this._bh.lift = !!p.stair; this._bh.turn = !!(p.settleTurn || p.settleGait); this._bh.settle = !p.walking && p.state !== 'walk' && p.state !== 'go'; this._bh.dt = this._bagDt || 1 / 60; return this._bh; }
+  _bagHow(p) { if (!p.bagRig || p.bagRig.kind !== 'trolley') { if (!p.bagRig || p.state !== 'sit' || !p.obj) return null; const f = this._bf || (this._bf = {}); f.floor = p.y - p.obj.position.y; return f; }   /* (seated: where the floor is, for the bag set down at feet that may hang) */ const w = p.settleTurn || p.settleGait || (p.leaving && (p.state === 'go' || p.state === 'walk')) || (p.routed && p.state !== 'sit') ? 1 : p.gait ? p.gait.wU : (p.cur && /^walk/.test(p.cur.getClip().name) ? 1 : 0);   /* (a leaver only once they move off: standing still at the door, the parked case glided 0.2 - 0.36 m to the hand with no hand on it - review 64) (stepping round or to a new spot, the case is taken by the handle: left standing, it swept round its owner on the floor untouched - review 52. Waiting at the door to get off, or on a route on or off a train (queuing at the door, the first steps off it - where the tow dipped to 0.75 and back), it is held by the handle too: set down there, it slid 0.34 - 0.95 m across the floor to the hand of the walker who took them over - review 62) */ this._bh = this._bh || {}; this._bh.walk = w; this._bh.lift = !!p.stair; this._bh.turn = !!(p.settleTurn || p.settleGait); this._bh.settle = !p.walking && p.state !== 'walk' && p.state !== 'go'; this._bh.dt = this._bagDt || 1 / 60; return this._bh; }
   /** a case carried up or down the stairs is held up by a bent arm (people review 1: the big case stayed at foot level and ran through the steps) */
   _carryStep(p, dt) { const g = p.gait; if (!g || !p.bagRig || p.bagRig.kind !== 'trolley') return; const c = g.carry || (g.carry = [0, 0]), want = p.stair ? 0.5 : 0; c[0] += (want - c[0]) * (1 - Math.exp(-6 * dt)); if (c[0] < 0.002 && !want) c[0] = 0; }
   /** test hook: set a person's smile by hand (0..1) */
@@ -2100,8 +2535,8 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
   }
   /** will the gait take this person's legs? (it is on, they are animated people, and the rig is one it can drive; a rig not yet looked at counts: _gaitStep looks at it next) */
   _gaitDue(p) { return this.gaitOn && !p.static && p.char[p.lod && p.char.lodNode ? 'gbLo' : 'gbHi'] !== null; }
-  /** pelvis on the seat top; if that would push the shoes through the floor, shoes win; if the feet would hang, sink the pelvis up to 6 cm into the cushion */
-  _sitOff(m, seatRel) { const yA = seatRel - m.contact, feet = yA + m.minY; return feet < 0 ? -m.minY : yA - Math.min(feet, 0.06); }
+  /** pelvis on the seat top; if that would push the shoes through the floor, shoes win; if the feet would hang, sink the pelvis SIT_SINK more into the cushion (_legsDown has brought them as low as the legs go) */
+  _sitOff(m, seatRel) { const yA = seatRel - m.contact, feet = yA + m.minY; return feet < 0 ? -m.minY : yA - Math.min(feet, SIT_SINK); }
   /** the haggis of PET_OWNER: follows where its owner was drawn last frame, in the owner's own group; the lead runs to the owner's left hand */
   _petStep(p, dt) {
     const pet = p.pet, o = p.obj, par = o.parent; if (!par) return;
@@ -2276,20 +2711,81 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     }
     return made;
   }
-  /** a person whose shins are longer than the seat is high sits as a tall person does on a low seat: knees up. Each sit clip is baked again for them (once, for the first
+  /** a person whose legs do not fit the seat's height. Shorter than it is high: _legsDown. Longer: they sit as a tall person does on a low seat, knees up. Each sit clip is baked again for them (once, for the first
    *  seat height asked) with both thighs pitched up about the pelvis's own side-to-side axis and the calves turned back, so each shin keeps its slope and the soles stay
    *  flat while they rise to the floor. Up to 32 degrees; past that, or with no thigh/calf keys, the clip is left as it was (and the feet test may still stand them) */
   _kneesUp(c, seatRel) {
     if (c.kneeSeat !== undefined) return; c.kneeSeat = seatRel;
     for (const cat of ['sit', 'sitalt', 'sitphone']) if (c.pools[cat]) c.pools[cat] = c.pools[cat].map((clip) => {
       const gap = (m) => seatRel - m.contact + m.minY;   // soles' height over the floor with the pelvis on the seat (< 0: through it)
-      const d0 = gap(this.measure(c, clip)); if (d0 > -0.012) return clip;
+      const d0 = gap(this.measure(c, clip));
+      if (d0 > 0.004) { const nc = this._legsDown(c, clip, d0, cat !== 'sitphone'); if (nc) { this.meas.delete(c.id + ':' + clip.name); this.meas.delete(c.id + ':' + clip.name + ':L'); } return nc || clip; }
+      if (d0 > -0.012) return clip;
       let lo = 0, hi = 45 * Math.PI / 180, best = null;
       for (let it = 0; it < 7; it++) { const a = (lo + hi) / 2, nc = this._kneeClip(c, clip, a); if (!nc) return clip; this.meas.delete(c.id + ':' + clip.name); const d = gap(this.measure(c, nc)); this.meas.delete(c.id + ':' + clip.name);
         if (d > -0.012) { best = nc; hi = a; } else lo = a; }
       if (!best) { const nc = this._kneeClip(c, clip, hi); this.meas.delete(c.id + ':' + clip.name); if (nc && gap(this.measure(c, nc)) > d0 + 0.01) best = nc; }   // (not all the way: still better than as it was)
       this.meas.delete(c.id + ':' + clip.name); this.meas.delete(c.id + ':' + clip.name + ':L'); return best || clip;
     });
+    for (const cat of ['sit', 'sitalt']) if (c.pools[cat]) c.pools[cat] = c.pools[cat].map((clip) => { const nc = this._lapHands(c, clip); if (nc) { this.meas.delete(c.id + ':' + clip.name); this.meas.delete(c.id + ':' + clip.name + ':L'); } return nc || clip; });
+  }
+  /** hands laid on the far model's coarse lap before the full one had loaded (up to 3 cm out on it): laid again, the new angles written into the clips already playing */
+  _relap(c) {
+    if (c.node) for (const cat of ['sit', 'sitalt']) for (const clip of c.pools[cat] || []) { if (clip.lap !== 'far') continue; const nc = this._lapHands(c, clip.lapFrom); clip.lap = 'full'; if (nc) nc.tracks.forEach((t, i) => { if (t !== clip.lapFrom.tracks[i]) clip.tracks[i].values.set(t.values); }); }
+  }
+  /** The sit clips hold the hands in the air beside the knees (turned out with the arms, armfit.js), and in a wide sleeve seen from the other side there was no hand at all ("the sleeve tapers to a closed point",
+   *  both reviews r153). Here each palm is laid on its own thigh, wherever this person's clothes put the top of it: the wrist goes to a point 64 % of the way to the knee, the elbow stays out on the side it was,
+   *  the fingers lie along the thigh turned in a little. Not for skirts and kilts, whose lap is another shape. Null: clip left alone */
+  _lapHands(c, clip) {
+    if (!this.THREE || !this.SU || !(c.node || c.lodNode) || !clip.tracks || c.kid || c.pet || this._skirted(c)) return null;
+    const T = this.THREE, obj = this._clone(c), B = {}; obj.traverse((o) => { if (o.isBone && !B[o.name]) B[o.name] = o; });
+    for (const s of ['l', 'r']) if (['thigh_', 'calf_', 'upperarm_', 'lowerarm_', 'hand_', 'middle_01_', 'index_01_', 'pinky_01_'].some((n) => !B[n + s])) return null;
+    const mixer = new T.AnimationMixer(obj); mixer.clipAction(clip).play(); mixer.setTime(0); obj.updateMatrixWorld(true);
+    const V = () => new T.Vector3(), pos = (b) => b.getWorldPosition(V()), wq = (b) => b.getWorldQuaternion(new T.Quaternion()), Y = new T.Vector3(0, 1, 0), legs = {};
+    for (const s of ['l', 'r']) { const h = pos(B['thigh_' + s]), k = pos(B['calf_' + s]), d = k.clone().sub(h); legs[s] = [0.64, 0.9].map((u) => { const p = h.clone().addScaledVector(d, u); return { p, top: p.y + 0.05 }; }); }
+    this._lapTop(obj, [...legs.l, ...legs.r]);
+    const at = new Map(), basis = (f, l) => { const x = f.clone().normalize(), z = x.clone().cross(l).normalize(), y = z.clone().cross(x); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); };
+    const aim = (s) => {   /* where the wrist goes (G) and which way the fingers point (F) */
+      const [a, b] = legs[s], A = a.p.clone().setY(a.top), F = b.p.clone().setY(b.top).sub(A).normalize(), other = legs[s === 'l' ? 'r' : 'l'][0].p, inward = other.clone().sub(a.p).setY(0).normalize(), nrm = F.clone().cross(inward); if (nrm.y < 0) nrm.negate();
+      F.applyAxisAngle(Y, (new T.Vector3().crossVectors(F, inward).y > 0 ? 1 : -1) * 0.12);   F.y -= 0.24 * Math.min(1, Math.max(0, 1 - F.y / 0.12)); F.normalize();   /* (turned in 7 degrees, and the fingers let down on the cloth, which falls away to the knee; not on a crossed leg, which rises to it) */
+      return { G: A.addScaledVector(nrm.normalize(), 0.02).addScaledVector(inward, -0.012), F, inward }; };
+    { /* the cloth can stand higher under the knuckles than at either point: lifted by what they would sink into it */
+      const kn = ['l', 'r'].map((s) => { const { G, F } = aim(s), p = G.addScaledVector(F, pos(B['middle_01_' + s]).distanceTo(pos(B['hand_' + s]))); return { s, p, top: p.y - 0.05 }; });
+      this._lapTop(obj, kn); for (const q of kn) legs[q.s][0].top += Math.min(0.03, Math.max(0, q.top + 0.006 - q.p.y)); }
+    const pose = (t) => { let P = at.get(t); if (P) return P; at.set(t, P = {}); mixer.setTime(t); obj.updateMatrixWorld(true);
+      for (const s of ['l', 'r']) { const up = B['upperarm_' + s], fa = B['lowerarm_' + s], ha = B['hand_' + s], S = pos(up), E = pos(fa), H = pos(ha); if (fa.parent !== up || ha.parent !== fa) continue;
+        const { G, F, inward } = aim(s), l1 = S.distanceTo(E), l2 = E.distanceTo(H), SG = G.clone().sub(S), r = Math.min(SG.length(), (l1 + l2) * 0.985), dir = SG.normalize();
+        /* the elbow: in the plane it was in, at the bend the reach asks for */
+        const pole = E.clone().sub(S); pole.addScaledVector(dir, -pole.dot(dir)); if (pole.lengthSq() < 1e-5) pole.copy(inward).negate(); pole.normalize().addScaledVector(inward, -0.1); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+        const x = (r * r + l1 * l1 - l2 * l2) / (2 * r), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), E1 = S.clone().addScaledVector(dir, x).addScaledVector(pole, h), H1 = S.clone().addScaledVector(dir, r);
+        const q1 = new T.Quaternion().setFromUnitVectors(E.clone().sub(S).normalize(), E1.clone().sub(S).normalize()).multiply(wq(up)), mid = E1.clone().add(H.clone().sub(E).applyQuaternion(new T.Quaternion().setFromUnitVectors(E.clone().sub(S).normalize(), E1.clone().sub(S).normalize()))).sub(E1).normalize();
+        const q2 = new T.Quaternion().setFromUnitVectors(mid, H1.clone().sub(E1).normalize()).multiply(q1).multiply(fa.quaternion);
+        const now = basis(pos(B['middle_01_' + s]).sub(H), pos(B['index_01_' + s]).sub(pos(B['pinky_01_' + s]))), want = basis(F, inward), q3 = want.multiply(now.invert()).multiply(wq(ha));
+        P['upperarm_' + s] = wq(up.parent).invert().multiply(q1); P['lowerarm_' + s] = q1.clone().invert().multiply(q2); P['hand_' + s] = q2.clone().invert().multiply(q3); }
+      return P; };
+    const tracks = clip.tracks.map((tr) => { const m = /^((?:upperarm|lowerarm|hand)_[lr])\.quaternion$/.exec(tr.name); if (!m) return tr;
+      const nt = tr.clone(); for (let k = 0; k < tr.times.length; k++) { const q = pose(tr.times[k])[m[1]]; if (q) nt.values.set([q.x, q.y, q.z, q.w], k * 4); } return nt; });
+    mixer.stopAllAction(); const nc = new T.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode); nc.lap = c.node ? 'full' : 'far'; nc.lapFrom = clip; return nc;
+  }
+  /** the top of the lap over those points, trousers and all (what goes with the legs only: a loose shirt front or a belly over the hip held the hands off it). obj: a posed clone; spots: [{ p, top }], top raised to the highest point of the legs within 4 cm of p */
+  _lapTop(obj, spots) {
+    const v = new this.THREE.Vector3();
+    obj.traverse((m) => { if (!m.isSkinnedMesh || !m.skeleton || !/^(skin_|cloth_)/.test((m.material && m.material.name) || '')) return; m.skeleton.update(); const g = m.geometry, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, leg = m.skeleton.bones.map((b) => /^(thigh|calf)/.test(b.name));
+      const n = g.attributes.position.count, P = new Float32Array(n * 3), on = new Float32Array(n), ix = g.index, nt = (ix ? ix.count : n) / 3, D = 0.03;
+      for (let i = 0; i < n; i++) { let w = 0; for (let k = 0; k < 4; k++) if (leg[SI.getComponent(i, k)]) w += SW.getComponent(i, k); if (w < 0.3) continue; on[i] = w; m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).toArray(P, i * 3); }
+      /* the surface, not its corners: a far model has none within a hand's breadth */
+      for (let t = 0; t < nt; t++) { const [a, b, c] = [0, 1, 2].map((k) => ix ? ix.getX(t * 3 + k) : t * 3 + k); if (!on[a] || !on[b] || !on[c] || on[a] + on[b] + on[c] < 2) continue;
+        const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2], den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-10) continue;
+        for (const q of spots) { if (Math.min(ax, bx, cx) > q.p.x + D || Math.max(ax, bx, cx) < q.p.x - D || Math.min(az, bz, cz) > q.p.z + D || Math.max(az, bz, cz) < q.p.z - D) continue;
+          for (const [dx, dz] of [[0, 0], [D, 0], [-D, 0], [0, D], [0, -D]]) { const x = q.p.x + dx - cx, z = q.p.z + dz - cz, u = ((bz - cz) * x + (cx - bx) * z) / den, w = ((cz - az) * x + (ax - cx) * z) / den; if (u < 0 || w < 0 || u + w > 1) continue;
+            const y = u * P[a * 3 + 1] + w * P[b * 3 + 1] + (1 - u - w) * P[c * 3 + 1]; if (y > q.top && y < q.p.y + 0.14) q.top = y; } } } });
+  }
+  /** for the tests: how each hand lies in a sit clip _lapHands has baked, measured on a posed clone: [how far the knuckles are from the middle line of their own thigh seen from above, the least and the most they stand over the cloth under them] (m), over both hands */
+  lapAudit(c, clip) {
+    const T = this.THREE, obj = this._clone(c), B = {}; obj.traverse((o) => { if (o.isBone && !B[o.name]) B[o.name] = o; }); const mixer = new T.AnimationMixer(obj); mixer.clipAction(clip).play(); let off = 0, lo = 9, hi = -9; const pos = (b) => b.getWorldPosition(new T.Vector3());
+    for (const t of [0, 0.5]) { mixer.setTime(t * clip.duration); obj.updateMatrixWorld(true); const at = ['l', 'r'].map((s) => { const h = pos(B['thigh_' + s]), d = pos(B['calf_' + s]).sub(h), k = pos(B['middle_01_' + s]), m = k.clone().sub(h), u = (m.x * d.x + m.z * d.z) / (d.x * d.x + d.z * d.z); off = Math.max(off, Math.hypot(m.x - u * d.x, m.z - u * d.z)); const p = k.clone().setY(h.y + u * d.y); return { k, p, top: p.y }; });
+      this._lapTop(obj, at); for (const q of at) { lo = Math.min(lo, q.k.y - q.top); hi = Math.max(hi, q.k.y - q.top); } }
+    mixer.stopAllAction(); return [off, lo, hi].map((v) => +v.toFixed(3));
   }
   /** clip with the thighs pitched up by a (radians) about the pelvis's x axis, the calves countering it so their world turn is unchanged */
   _kneeClip(c, clip, a) {
@@ -2314,6 +2810,39 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
       ok++; return nt;
     });
     mixer.stopAllAction(); return ok >= 4 ? new T.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode) : null;
+  }
+  /** short legs: the clip with the soles `drop` metres lower. The thighs slope down from the hips (the cushion ends 12 cm in front of them), up to LEG_DOWN; shins and feet keep their
+   *  turn in the world, and a hand resting on a thigh goes down with it (arms: false for the phone clip, whose hands are not on the lap). What is left of the drop, the feet hang, toes down */
+  _legsDown(c, clip, drop, arms) {
+    if (!this.THREE || !this.SU || !(c.node || c.lodNode) || !clip.tracks) return null;
+    const T = this.THREE, obj = this._clone(c), B = {}; obj.traverse((o) => { if (o.isBone && !B[o.name]) B[o.name] = o; });
+    if (['thigh', 'calf', 'foot'].some((n) => !B[n + '_l'] || !B[n + '_r'])) return null;
+    const mixer = new T.AnimationMixer(obj); mixer.clipAction(clip).play();
+    const V = () => new T.Vector3(), pos = (b) => b.getWorldPosition(V()), X = new T.Vector3(1, 0, 0);
+    // how far: by the leg whose foot is the lower
+    mixer.setTime(0); obj.updateMatrixWorld(true); const low = pos(B.foot_l).y < pos(B.foot_r).y ? 'l' : 'r', h0 = pos(B['thigh_' + low]), k0 = pos(B['calf_' + low]), L = h0.distanceTo(k0), sn = (k0.y - h0.y) / L;
+    const a = LEGS_LEVEL.has(c.id) ? 0 : Math.min(LEG_DOWN, Math.asin(sn) - Math.asin(Math.max(-1, sn - drop / L))), left = drop - L * (sn - Math.sin(Math.asin(sn) - a)), toe = TOE_DROP * Math.min(1, Math.max(0, (left - 0.02) / 0.03));
+    const R = new T.Quaternion().setFromAxisAngle(X, -a), Rf = new T.Quaternion().setFromAxisAngle(X, -toe), at = new Map();
+    const pose = (t) => {   // the changed bones' own rotations at time t
+      let P = at.get(t); if (P) return P; at.set(t, P = {}); mixer.setTime(t); obj.updateMatrixWorld(true);
+      const wq = (b) => b.getWorldQuaternion(new T.Quaternion()), local = (n, parentQ, q) => { P[n] = parentQ.clone().invert().multiply(q); return q; }, legs = {};
+      for (const s of ['l', 'r']) { const th = B['thigh_' + s], ca = B['calf_' + s], fo = B['foot_' + s]; legs[s] = [pos(th), pos(ca)]; const cq = wq(ca), fq = wq(fo), t1 = local('thigh_' + s, wq(th.parent), R.clone().multiply(wq(th))); local('calf_' + s, t1, cq); local('foot_' + s, cq, Rf.clone().multiply(fq)); }
+      if (arms) for (const s of ['l', 'r']) {
+        const up = B['upperarm_' + s], fa = B['lowerarm_' + s], ha = B['hand_' + s]; if (!up || !fa || !ha || fa.parent !== up || ha.parent !== fa) continue;
+        const S = pos(up), E = pos(fa), H = pos(ha); let best = null;
+        for (const [p, q] of Object.values(legs)) { const e = q.clone().sub(p), u = Math.max(0, Math.min(1.15, H.clone().sub(p).dot(e) / e.lengthSq())), pt = e.multiplyScalar(u), d = pt.clone().add(p).distanceTo(H); if (!best || d < best.d) best = { d, pt }; }
+        const over = H.y - Math.max(legs.l[0].y, legs.r[0].y); if (best.d > 0.26 || over > 0.16) continue;   // (not on the lap)
+        const G = H.clone().add(best.pt.clone().applyQuaternion(R)).sub(best.pt), l1 = S.distanceTo(E), l2 = E.distanceTo(H), r = Math.min(S.distanceTo(G), (l1 + l2) * 0.995), ax = E.clone().sub(S).cross(H.clone().sub(E)); if (ax.lengthSq() < 1e-8) continue; ax.normalize();
+        const bend = (x) => Math.acos(Math.max(-1, Math.min(1, (x * x - l1 * l1 - l2 * l2) / (2 * l1 * l2)))), turn = new T.Quaternion().setFromAxisAngle(ax, bend(r) - bend(S.distanceTo(H)));   // (the elbow opens or closes to the new reach)
+        const H1 = H.clone().sub(E).applyQuaternion(turn).add(E), aim = new T.Quaternion().setFromUnitVectors(H1.sub(S).normalize(), G.clone().sub(S).normalize());   // (and the whole arm turns to it)
+        const uq = local('upperarm_' + s, wq(up.parent), aim.clone().multiply(wq(up))), eq = local('lowerarm_' + s, uq, aim.clone().multiply(turn).multiply(wq(fa))); local('hand_' + s, eq, R.clone().multiply(wq(ha)));
+      }
+      return P; };
+    const tracks = clip.tracks.map((tr) => {
+      const m = /^((?:thigh|calf|foot|upperarm|lowerarm|hand)_[lr])\.quaternion$/.exec(tr.name); if (!m) return tr;
+      const nt = tr.clone(); for (let k = 0; k < tr.times.length; k++) { const q = pose(tr.times[k])[m[1]]; if (q) nt.values.set([q.x, q.y, q.z, q.w], k * 4); } return nt;
+    });
+    mixer.stopAllAction(); return new T.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
   }
   _canSit(c, s) {   // every vertex of the seated body, in every sit clip, must stay under the ceiling profile and inside the side walls at this seat
     // a knee-length winter coat (punkduck_winter_coat, MakeHuman's rig) balloons into a crumpled shell over the thighs in every sit clip: its wearers stand (review 4)
@@ -2456,7 +2985,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     if (this.enabled === false) return;
     const cam = camWorld || null, v = this._v; this._clock += dt; let swaps = 0;
     // LOD0 (~8k tris) only for the nearest few people within ~11 m; everyone else uses the ~2.2k-tri LOD1 model
-    let hiSet = null, swapOk = null; if (cam) { const arr = []; for (const q of this.people) { if (!q.obj || q.hidden) continue; q.obj.getWorldPosition(v); arr.push([v.distanceTo(cam) - (q.lod ? 0 : 2) - (LOD_POOR.has(q.char.id) ? 8 : 0), q]); } arr.sort((a, b) => a[0] - b[0]); hiSet = new Set(); for (const [d, q] of arr) { if ((hiSet.size >= this.maxHi && d > 8) || d > (this.quality === 'low' ? 11 : 18)) break; hiSet.add(q); }
+    let hiSet = null, swapOk = null; if (cam) { const arr = []; for (const q of this.people) { if (!q.obj || q.hidden) continue; q.obj.getWorldPosition(v); arr.push([v.distanceTo(cam) - (q.lod ? 0 : 2) - (LOD_POOR.has(q.char.id) ? 8 : 0), q]); } arr.sort((a, b) => a[0] - b[0]); hiSet = new Set(); for (const [d, q] of arr) { if ((hiSet.size >= (share.hi < 1 ? Math.max(2, Math.round(this.maxHi * share.hi)) : this.maxHi) && d > 8) || d > (this.quality === 'low' ? 11 : 18)) break; hiSet.add(q); }
       const ok = (q) => q.char.lodNode && q.char.node, up = arr.filter(([, q]) => ok(q) && q.lod && hiSet.has(q)), down = arr.filter(([, q]) => ok(q) && !q.lod && !hiSet.has(q)).reverse(); swapOk = new Set();   /* (4 swaps a frame, the nearest up and the farthest down first: taken in list order, a full train pulling in left 10 - 13 riders within 18 m on the far model, the nearest 7.4 m away - review 80) */
       for (let i = 0; swapOk.size < 4 && (i < up.length || i < down.length); i++) { if (i < up.length) swapOk.add(up[i][1]); if (i < down.length && swapOk.size < 4) swapOk.add(down[i][1]); } }   // (8 m, not 10: at 10 the riders of an arriving train took the budget and the platform at 12-18 m went to the far model 76% more often - review 81) (everyone within 8 m is on the full model whatever the budget: review 4 still saw up to 10 far models within 6 m beside a train, review 80 a full arriving train's riders on it at 7.4 m) (and at high quality the full model to 18 m, budget allowing: the far model's baked faces split and smear mouths at 11 - 15 m - review 65, and were still seen at 13.9 m - review 79)
     this._goNow = false; this._exitNow = false; this._separate(dt); this._chats(dt, cam);
@@ -2596,7 +3125,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     for (let s = 0; s < 2; s++) {
       if (held && !ph) continue;
       // a phone is held with the fingers bent round its edges, not on a flat open hand (review 35/36): a call in the right hand
-      const want = ph ? (ph.kind === 'call' ? (s === PHONE_SIDE ? 0.55 * ph.w : 0) : 0) :   /* (texting: the fingers stay flat on the phone's back - bent, they left it floating over them, review 39) */ gh === s || (onPole && p.poleHand === s) ? 1 : 0; f.c[s] = snap || f.c[s] < 0 ? want : f.c[s] + (want - f.c[s]) * Math.min(1, dt * 7); const c = f.c[s], q = this._fq || (this._fq = new this.THREE.Quaternion()), X = this._fx || (this._fx = new this.THREE.Vector3(1, 0, 0));
+      const want = ph ? (ph.kind === 'call' ? (s === PHONE_SIDE ? 0.55 * ph.w : 0) : 0) :   /* (texting: the fingers stay flat on the phone's back - bent, they left it floating over them, review 39) */ gh === s || (onPole && p.poleHand === s) ? 1 : /piper/.test(p.char.id) ? 0.3 : 0; f.c[s] = snap || f.c[s] < 0 ? want : f.c[s] + (want - f.c[s]) * Math.min(1, dt * 7); const c = f.c[s], q = this._fq || (this._fq = new this.THREE.Quaternion()), X = this._fx || (this._fx = new this.THREE.Vector3(1, 0, 0));
       for (const b of f.side[s]) { const a = b.rel + (b.grip - b.rel) * c; b.bone.quaternion.copy(b.rest).multiply(q.setFromAxisAngle(X, a)); }
     }
   }

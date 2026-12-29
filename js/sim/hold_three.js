@@ -27,11 +27,12 @@ const pole = (kind, side, r, u, f) => (kind === 'call'
 /** The piper's arms: the right hand on the top of the chanter, the left arm round the bag with the hand on its front. The pipes are rigid on the chest (spine_03), so the wrists are placed in that
  *  bone's frame, from where the pipes were built in the rest pose (tools/assets_people_mpfb.py, build_pipes; metres, x = the person's right, y up, z back, soles at 0). The clips swing both arms free,
  *  and the pipes hung on the shoulder held by nothing (blind reviews r265, r266). ok is false on a skeleton without the bones. */
-const PIPES = { r: { O: [0.075, 0.875, -0.225], Y: [-0.93, 0.05, -0.12], Z: [-0.12, -0.1, 1] }, l: { O: [-0.235, 0.955, -0.165], Y: [0.86, 0.12, -0.32], Z: [0.3, 0.05, 1] } };
+/* (both hands on the chanter, the left above, the fingers across its front and the palms to the body: Q is how far down the chanter the middle finger lies) */
+const PIPES = { l: { Q: 0.3, Y: [0.93, -0.2, -0.16], Z: [0.1, -0.35, 0.93], pole: [-0.8, -0.65, 0.3] }, r: { Q: 0.66, Y: [-0.93, 0.02, -0.16], Z: [-0.1, -0.35, 0.93], pole: [0.75, -0.65, 0.35] } };
 /* the blowpipe was built to stop at the collar and the chanter ran down inside the kilt ("the blowpipe ends in mid-chest, nowhere near his mouth", "his hands hold no chanter" - blind reviews r137): both are
  *  drawn here instead, in the frame of the rest pose. The blowpipe follows the mouth as the head turns; the chanter hangs from its stock, out in front, under the hands */
 const BLOW = { stock: [-0.036, 1.098, -0.142], mouth: [-0.004, 1.326, -0.139], box: [[-0.08, 1.09, -0.19], [0, 1.21, -0.12]] };
-const CHANT = { top: [-0.060, 0.850, -0.150], foot: [-0.012, 0.585, -0.285], boxes: [[[-0.09, 0.54, -0.23], [0.02, 0.853, -0.13]]] };
+const CHANT = { top: [-0.050, 1.010, -0.172], foot: [-0.018, 0.700, -0.300], stock: [[-0.085, 0.80, -0.22], [-0.01, 0.905, -0.1]], boxes: [[[-0.09, 0.54, -0.23], [0.02, 0.853, -0.13]]] };
 /** a mesh's faces whose three corners all lie in one of these boxes, left out (once: the geometry is shared by every copy of the piper) */
 function dropBoxes(m, boxes, tag) {
   const g = m.geometry; if (g.userData[tag] || !g.index) return; g.userData[tag] = true; const P = g.attributes.position, I = g.index.array, keep = [], inside = (i) => boxes.some(([a, b]) => P.getX(i) > a[0] && P.getX(i) < b[0] && P.getY(i) > a[1] && P.getY(i) < b[1] && P.getZ(i) > a[2] && P.getZ(i) < b[2]);
@@ -47,14 +48,14 @@ export class PipeRig {
     /* the chest in the rest pose, from the bind matrices: the frame the pipes were built in */
     let sk = null; obj.traverse((o) => { if (o.isSkinnedMesh && !sk && o.skeleton.bones.includes(this.sp)) sk = o; }); this.ok = !!sk; if (!sk) return;
     const M = new THREE.Matrix4().copy(sk.skeleton.boneInverses[sk.skeleton.bones.indexOf(this.sp)]), at = (v) => new THREE.Vector3(...v).applyMatrix4(M).toArray(), dir = (v) => new THREE.Vector3(...v).transformDirection(M).toArray();   /* rest space to the chest's own */
-    this.at = {}; for (const s of SIDES) { const P = PIPES[s], Y = G.nrm(P.Y), Z = G.nrm(G.sub(P.Z, G.mul(Y, G.dot(P.Z, Y)))); this.at[s] = { O: at(P.O), Y: dir(Y), Z: dir(Z), pole: dir(s === 'r' ? [0.75, -0.6, 0.35] : [-0.9, -0.3, 0.5]) }; }
+    this.at = {}; for (const s of SIDES) { const P = PIPES[s], Y = G.nrm(P.Y), Z = G.nrm(G.sub(P.Z, G.mul(Y, G.dot(P.Z, Y)))), Q = G.add(CHANT.top, G.mul(G.sub(CHANT.foot, CHANT.top), P.Q)), O = G.sub(G.sub(Q, G.mul(Y, by['middle_01_' + s] ? by['middle_01_' + s].position.length() + 0.025 : 0.115)), G.mul(Z, 0.024)); this.at[s] = { O: at(O), Y: dir(Y), Z: dir(Z), pole: dir(P.pole) }; }
     /* the two pipes the hands and the mouth are on */
     let wood = null, ivory = null; obj.traverse((o) => { if (o.isSkinnedMesh && o.material) { if (o.material.name === 'pipes_wood') wood = o; else if (o.material.name === 'pipes_ivory') ivory = o; } }); this.head = by.head;
     if (wood && ivory && by.head) {
-      dropBoxes(wood, [BLOW.box, ...CHANT.boxes], 'pipesOff'); dropBoxes(ivory, CHANT.boxes, 'pipesOff'); const Mh = new THREE.Matrix4().copy(sk.skeleton.boneInverses[sk.skeleton.bones.indexOf(by.head)]);
-      const pipe = (nm, a, b, inHead, wst, ist) => { let g = obj.getObjectByName(nm); if (!g) { g = new THREE.Group(); g.name = nm; for (const [st, m] of [[wst, wood.material], [ist, ivory.material]]) { const q = new THREE.Mesh(turned(THREE, st), m); q.castShadow = wood.castShadow; q.receiveShadow = wood.receiveShadow; g.add(q); } obj.add(g); } return { g, a: at(a), b: inHead ? new THREE.Vector3(...b).applyMatrix4(Mh).toArray() : at(b), inHead }; };
+      dropBoxes(wood, [BLOW.box, ...CHANT.boxes], 'pipesOff'); dropBoxes(ivory, CHANT.boxes, 'pipesOff'); let bag = null; obj.traverse((o) => { if (o.isSkinnedMesh && o.material && o.material.name === 'pipes_bag') bag = o; }); if (bag) dropBoxes(bag, [CHANT.stock], 'pipesOff'); const Mh = new THREE.Matrix4().copy(sk.skeleton.boneInverses[sk.skeleton.bones.indexOf(by.head)]);
+      const pipe = (nm, a, b, inHead, wst, ist, cst) => { let g = obj.getObjectByName(nm); if (!g) { g = new THREE.Group(); g.name = nm; for (const [st, m] of [[wst, wood.material], [ist, ivory.material], [cst, bag && bag.material]]) { if (!st || !m) continue; const q = new THREE.Mesh(turned(THREE, st), m); q.castShadow = wood.castShadow; q.receiveShadow = wood.receiveShadow; g.add(q); } obj.add(g); } return { g, a: at(a), b: inHead ? new THREE.Vector3(...b).applyMatrix4(Mh).toArray() : at(b), inHead }; };
       this.pipes = [pipe('blowpipe', BLOW.stock, BLOW.mouth, true, [[-0.02, 0.0001], [-0.02, 0.0105], [0.10, 0.0105], [0.12, 0.0085], [0.74, 0.0075], [0.76, 0.0001]], [[0.72, 0.0001], [0.72, 0.0098], [0.755, 0.0105], [0.79, 0.0085], [0.97, 0.0058], [1.03, 0.0050], [1.035, 0.0001]]),
-        pipe('chanter', CHANT.top, CHANT.foot, false, [[-0.03, 0.0001], [-0.03, 0.0125], [0.05, 0.0125], [0.07, 0.0092], [0.60, 0.0105], [0.92, 0.0135], [0.93, 0.0001]], [[0.91, 0.0001], [0.91, 0.0150], [0.93, 0.0215], [0.965, 0.0235], [0.99, 0.0205], [1.0, 0.0120], [1.0, 0.0001]])];
+        pipe('chanter', CHANT.top, CHANT.foot, false, [[-0.03, 0.0001], [-0.03, 0.0125], [0.05, 0.0125], [0.07, 0.0092], [0.60, 0.0105], [0.92, 0.0135], [0.93, 0.0001]], [[0.91, 0.0001], [0.91, 0.0150], [0.93, 0.0215], [0.965, 0.0235], [0.99, 0.0205], [1.0, 0.0120], [1.0, 0.0001]], [[-0.13, 0.0001], [-0.13, 0.0185], [0.035, 0.0165], [0.035, 0.0001]])];
     }
   }
   /** lay the two pipes where the chest and the head are now */

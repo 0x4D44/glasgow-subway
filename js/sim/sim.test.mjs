@@ -498,8 +498,7 @@ test('fleet: alignNext puts the next arrival a chosen time away, and where() rea
 // The garments are low-poly: where a T-shirt's surface dips under the body, bare skin shows through it (the grey tee with holes at the shoulders; a sweater's
 // chest; the calves under a kilt's hose). tools/people_skinfit.py pushes those skin vertices under the garment and stamps each person it repairs
 // (extras.skinfit on the mesh node). js/sim/skincheck.mjs is a separate ruler - it counts skin samples that sit outside a garment in the rest pose, ten per
-// triangle - so the repair is not marked by its own measure. SKIN_BUDGET is what the committed models measure, plus 15% and ten samples; SKIN_EXPORTED is the
-// same ruler on the models as the exporter wrote them, before the repair. A people.glb that was regenerated and forgot to run the repair fails both.
+// triangle - so the repair is not marked by its own measure. SKIN_BUDGET is what the committed models measure, plus 15% and ten samples.
 // A rebuild keeps the tighter of the old budget and the rule. 2026-11-07 (kilt refit): only people_lod man_student rose (42 -> 66 samples, from the
 // decimation of an unchanged person on a new build host); the player-visible measure, tools/people_holes.mjs, barely moved (LOD 99.2 -> 102.7 cm2 per view).
 // 2026-11-07 (full detail 9.5k -> 8k tris): 49 tightened; people.glb adult_harem 14 -> 32, adult_suit_bun 231 -> 291, teen_runner 56 -> 93, woman_dress
@@ -512,67 +511,67 @@ test('fleet: alignNext puts the next arrival a chosen time away, and where() rea
 // (29 haircuts, 5 elders changed, the crossed-leg sit, the pipes, the beard); and after review 3 (11 more haircuts, casual suits recoloured, LOD shoes); and after review 4 (12 people
 // into shorts, a fedora, the oxford shirt's far model); and after review 5 (39 faces of their own, staff vests); and after review 7 (vest cut on clean lines, far-model coats/suits kept to UV seams, two tartans, five haircuts); and after review 8 (the vest cut from the body, the suit cut away under it); and after review 9 (the vest painted on to the suit, elder_shorts's hair); and after review 11 (fuller brows for 27 men, the far staff suit at 3200 faces).
 // and after review 14 (two faces: a softer race mix, fuller brows, lashes, a eurasian skin); and after review 15 (no face target slides the mouth or nose sideways); and after review 20 (brows tinted to light hair, adult_vneck's brows, elder_shorts' haircut); and after review 21 (brows the colour the hair renders); and after review 22 (brows at the hair's own colour); and after review 23 (blonde hair lifted, flat-black brows); the LOD budgets of the four hatted people after review 24 (full hair and hat on the far model), and of six more after review 25
-const SKIN_REPAIRED = ['boy_kilt', 'girl_school_kilt', 'man_commuter', 'man_kilt_casual', 'man_trews', 'teen_boy', 'teen_hood', 'woman_midi', 'ya_tube_heels', 'adult_camisole', 'elder_woman_dress'];   // = RECIPE in tools/people_skinfit.py
-const SKIN_EXPORTED = {
-  'people.glb': { boy_kilt: 1534, girl_school_kilt: 2058, man_commuter: 364, man_kilt_casual: 2008, man_trews: 315, teen_boy: 325, teen_hood: 1487, woman_midi: 601, ya_tube_heels: 0, adult_camisole: 13, elder_woman_dress: 527 },
-  'people_lod.glb': { boy_kilt: 261, girl_school_kilt: 349, man_commuter: 134, man_kilt_casual: 373, man_trews: 122, teen_boy: 130, teen_hood: 758, woman_midi: 126, ya_tube_heels: 27, adult_camisole: 1, elder_woman_dress: 68 },
-};
+// 2026-12-25, for the rebuild of 16 December (99 -> 84 people, near bodies of about three times the triangles, so the same bare area counts for about three times the samples), which
+// did not run tools/people_skinfit.py. Arthur's choice: new budgets by the rule. 70 rose (near 59, far 11), 33 fell; whoever met the old budget keeps the tighter of the two. The
+// player-visible measure of the 17 near and 16 far people looked at (tools/people_holes.mjs) was 135.9 -> 131.0 cm2 per view near, 67.3 -> 64.6 far. The repair brought it to 134.5 and 67.3: the game has
+// trimmed the skin under clothes itself since November (bodyfit.js), so the files are kept as exported. This test therefore no longer asks for the repair's stamp on eleven people, nor
+// for a share of an unrepaired export to be gone; for them too the budget is what notices a build that shows more skin.
 const SKIN_BUDGET = {
-  'people.glb': { adult_baggy_knit: 219, adult_beret: 933, adult_camisole: 10, adult_cap_shorts: 497, adult_casual2: 10, adult_casual5: 489, adult_fisherman_leggings: 563, adult_harem: 16, adult_heel_boots: 1248, adult_leggings_knit: 10, adult_lusekofta: 229, adult_piper: 213, adult_smile_blouse: 1786, adult_sport_cap: 200, adult_string_vest: 77, adult_suit_bun: 281, adult_tattoo_muscle: 96, adult_tie_suit: 242, adult_tophat: 56, adult_vneck: 28, boy: 552, boy_cap: 639, boy_kilt: 512, boy_shorts: 207, boy_small: 10, elder_man_cap: 189, elder_man_suit: 93, elder_woman_coat: 883, elder_woman_dress: 69, girl: 129, girl_ginger: 100, girl_leggings: 10, girl_school_kilt: 586, girl_shorts: 252, girl_small: 211, man_beard: 10, man_commuter: 66, man_elder: 10, man_highland: 366, man_hoodie: 1644, man_kilt_casual: 557, man_longcoat: 449, man_puffer: 211, man_trews: 64, staff_hivis: 13, staff_woman: 10, sum_chino_shorts_m: 419, sum_crop_denim: 82, sum_denim_shorts_m: 318, sum_tee_leggings: 325, sum_tube_denim: 36, teen_boy: 177, teen_crop_leggings: 10, teen_cutoffs: 182, teen_ginger: 1011, teen_girl: 1135, teen_hippy: 1046, teen_hood: 1051, teen_runner: 74, teen_skater: 371, teen_skirt: 103, teen_tee: 189, teen_tube: 1961, woman_bob: 10, woman_coat: 306, woman_dress: 61, woman_elder: 598, woman_midi: 73, woman_mini: 116, woman_puffer: 157, woman_sash: 89, woman_scarf: 153, woman_student: 1016, ya_fedora: 105, ya_ginger_braid: 19, ya_ginger_lad: 10, ya_ginger_long: 626, ya_knit: 2043, ya_shorts: 244, ya_smile_dress: 75, ya_smile_halter: 223, ya_smile_polo: 809, ya_tube_heels: 10, ya_winter: 752 },
-  'people_lod.glb': { adult_baggy_knit: 196, adult_beret: 428, adult_camisole: 12, adult_cap_shorts: 337, adult_casual2: 19, adult_casual5: 312, adult_fisherman_leggings: 167, adult_harem: 36, adult_heel_boots: 1019, adult_leggings_knit: 10, adult_lusekofta: 300, adult_piper: 26, adult_smile_blouse: 295, adult_sport_cap: 196, adult_string_vest: 10, adult_suit_bun: 36, adult_tattoo_muscle: 12, adult_tie_suit: 12, adult_tophat: 2209, adult_vneck: 67, boy: 75, boy_cap: 858, boy_kilt: 137, boy_shorts: 87, boy_small: 10, elder_man_cap: 433, elder_man_suit: 10, elder_woman_coat: 1048, elder_woman_dress: 75, girl: 99, girl_ginger: 80, girl_leggings: 42, girl_school_kilt: 118, girl_shorts: 67, girl_small: 10, man_beard: 10, man_commuter: 102, man_elder: 10, man_highland: 15, man_hoodie: 931, man_kilt_casual: 183, man_longcoat: 404, man_puffer: 136, man_trews: 84, staff_hivis: 14, staff_woman: 10, sum_chino_shorts_m: 92, sum_crop_denim: 11, sum_denim_shorts_m: 112, sum_tee_leggings: 93, sum_tube_denim: 22, teen_boy: 126, teen_crop_leggings: 10, teen_cutoffs: 142, teen_ginger: 369, teen_girl: 713, teen_hippy: 650, teen_hood: 619, teen_runner: 47, teen_skater: 99, teen_skirt: 103, teen_tee: 105, teen_tube: 395, woman_bob: 10, woman_coat: 10, woman_dress: 11, woman_elder: 296, woman_midi: 57, woman_mini: 54, woman_puffer: 75, woman_sash: 53, woman_scarf: 116, woman_student: 802, ya_fedora: 766, ya_ginger_braid: 14, ya_ginger_lad: 10, ya_ginger_long: 353, ya_knit: 131, ya_shorts: 119, ya_smile_dress: 10, ya_smile_halter: 166, ya_smile_polo: 359, ya_tube_heels: 14, ya_winter: 1046 },
+  'people.glb': { adult_baggy_knit: 446, adult_beret: 1362, adult_camisole: 34, adult_cap_shorts: 776, adult_casual2: 10, adult_casual5: 861, adult_fisherman_leggings: 890, adult_harem: 33, adult_heel_boots: 2210, adult_leggings_knit: 10, adult_lusekofta: 329, adult_piper: 741, adult_smile_blouse: 3745, adult_sport_cap: 400, adult_string_vest: 77, adult_suit_bun: 660, adult_tattoo_muscle: 96, adult_tie_suit: 370, adult_tophat: 56, adult_vneck: 28, boy: 1466, boy_cap: 1515, boy_kilt: 2668, boy_shorts: 417, boy_small: 10, elder_man_cap: 705, elder_man_suit: 314, elder_woman_coat: 1714, elder_woman_dress: 1078, girl: 129, girl_ginger: 100, girl_leggings: 10, girl_school_kilt: 3765, girl_shorts: 461, girl_small: 295, man_beard: 10, man_commuter: 1021, man_elder: 10, man_highland: 1140, man_hoodie: 2619, man_kilt_casual: 4256, man_longcoat: 792, man_puffer: 303, man_trews: 887, staff_hivis: 13, staff_woman: 10, sum_chino_shorts_m: 630, sum_crop_denim: 109, sum_denim_shorts_m: 456, sum_tee_leggings: 525, sum_tube_denim: 35, teen_boy: 557, teen_crop_leggings: 10, teen_cutoffs: 255, teen_ginger: 1974, teen_girl: 2083, teen_hippy: 1871, teen_hood: 3375, teen_runner: 74, teen_skater: 644, teen_skirt: 200, teen_tee: 338, teen_tube: 3728, woman_bob: 10, woman_coat: 557, woman_dress: 51, woman_elder: 1197, woman_midi: 1167, woman_mini: 285, woman_puffer: 219, woman_sash: 117, woman_scarf: 153, woman_student: 1966, ya_fedora: 105, ya_ginger_braid: 15, ya_ginger_lad: 10, ya_ginger_long: 990, ya_knit: 3139, ya_shorts: 400, ya_smile_dress: 63, ya_smile_halter: 498, ya_smile_polo: 1304, ya_tube_heels: 10, ya_winter: 1889 },
+  'people_lod.glb': { adult_baggy_knit: 174, adult_beret: 428, adult_camisole: 12, adult_cap_shorts: 164, adult_casual2: 46, adult_casual5: 312, adult_fisherman_leggings: 164, adult_harem: 35, adult_heel_boots: 994, adult_leggings_knit: 10, adult_lusekofta: 300, adult_piper: 15, adult_smile_blouse: 295, adult_sport_cap: 55, adult_string_vest: 10, adult_suit_bun: 26, adult_tattoo_muscle: 12, adult_tie_suit: 12, adult_tophat: 103, adult_vneck: 57, boy: 75, boy_cap: 285, boy_kilt: 322, boy_shorts: 85, boy_small: 10, elder_man_cap: 132, elder_man_suit: 10, elder_woman_coat: 1030, elder_woman_dress: 75, girl: 99, girl_ginger: 70, girl_leggings: 42, girl_school_kilt: 408, girl_shorts: 96, girl_small: 10, man_beard: 10, man_commuter: 185, man_elder: 10, man_highland: 15, man_hoodie: 914, man_kilt_casual: 392, man_longcoat: 404, man_puffer: 123, man_trews: 127, staff_hivis: 14, staff_woman: 10, sum_chino_shorts_m: 86, sum_crop_denim: 11, sum_denim_shorts_m: 110, sum_tee_leggings: 93, sum_tube_denim: 22, teen_boy: 203, teen_crop_leggings: 10, teen_cutoffs: 135, teen_ginger: 361, teen_girl: 713, teen_hippy: 650, teen_hood: 895, teen_runner: 47, teen_skater: 99, teen_skirt: 103, teen_tee: 105, teen_tube: 378, woman_bob: 10, woman_coat: 10, woman_dress: 10, woman_elder: 291, woman_midi: 149, woman_mini: 54, woman_puffer: 72, woman_sash: 53, woman_scarf: 99, woman_student: 802, ya_fedora: 42, ya_ginger_braid: 14, ya_ginger_lad: 10, ya_ginger_long: 353, ya_knit: 82, ya_shorts: 119, ya_smile_dress: 10, ya_smile_halter: 166, ya_smile_polo: 359, ya_tube_heels: 45, ya_winter: 1038 },
 };
-// (2026-11-14: people.glb 0.6 -> 0.62. teen_hood's export fell 1902 -> 1487 with the area-shared budget and its repaired count ~958 -> 906: less to remove,
-// 39% of it removed; its player-visible holes went 8.8 -> 6.8 cm2 per view.)
-// (2026-11-15: people_lod.glb 0.7 -> 0.72. After review 2's rebuild teen_hood's LOD repair left 532 of 758 samples, one over 0.7; what is left lies under his trousers,
-// which bodyfit.trimUnderTrousers now drops at load time, so the file-level ratio no longer decides what is seen.)
-for (const [file, ratio] of [['people.glb', 0.62], ['people_lod.glb', 0.72]]) {
-  test(`people: ${file} - the skin stays under the garments, and the repaired people carry the repair mark`, () => {
+for (const file of ['people.glb', 'people_lod.glb']) {
+  test(`people: ${file} - the skin stays under the garments`, () => {
     const g = readGlb(fileURLToPath(new URL('../../models/' + file, import.meta.url))), ids = personIds(g);
     assert.equal(ids.length, 84, '84 people in ' + file);
     assert.deepEqual(Object.keys(SKIN_BUDGET[file]).sort(), ids, 'a budget for every person - add one for a new person');
-    const showing = {}; for (const id of ids) showing[id] = skinThrough(g, id).showing;
-    for (const id of ids) assert.ok(showing[id] <= SKIN_BUDGET[file][id], `${file} ${id}: ${showing[id]} skin samples show through a garment (budget ${SKIN_BUDGET[file][id]}) - rerun tools/people_skinfit.py --write`);
-    for (const id of SKIN_REPAIRED) {
-      const node = g.json.nodes.find((n) => n.name === `person_${id}_mesh`);
-      assert.equal(node.extras && node.extras.skinfit && node.extras.skinfit.v, 1, `${file} ${id} carries the skinfit mark`);
-      // (2026-11-14: the garments are whole since the budget is shared by area, so some exports show little - man_student 3616 -> 221. Under 300 samples there
-      // is not that share left to remove: there the repair must simply not make it worse, to within ten samples.)
-      const ex = SKIN_EXPORTED[file][id], lim = ex >= 300 ? ratio * ex : ex + 10;
-      assert.ok(showing[id] <= lim, `${file} ${id}: ${showing[id]} samples showing vs ${ex} unrepaired (the repair must remove at least ${Math.round((1 - ratio) * 100)}% of an export of 300 or more, and never add ten)`);
-    }
+    for (const id of ids) { const n = skinThrough(g, id).showing; assert.ok(n <= SKIN_BUDGET[file][id], `${file} ${id}: ${n} skin samples show through a garment (budget ${SKIN_BUDGET[file][id]}) - look with tools/people_holes.mjs; tools/people_skinfit.py can repair it where that helps`); }
   });
 }
 
 // ---- people: the hair and eyebrows of the LOD people ----------------------------------------------------------------------------------------------------
-// The LOD export decimates the thin open shell of the "ponytail01" hair (girl, girl_school_kilt, teen_girl, woman_puffer) down to a few big wedges - the cap
-// over the scalp is gone and the LOD girl is a bald head with a ponytail - and cuts everybody's eyebrows to heavy black wedges. tools/people_lodhair.py copies
-// the full-detail hair (the four, 6 mm) and brows (everybody, 1 mm) into people_lod.glb, out along their normals so the decimated head does not swallow
-// them, and stamps each person it repaired (extras.lodparts). A people_lod.glb that was regenerated and forgot to run the repair fails here.
-const LOD_HAIR_REPAIRED = ['girl', 'teen_girl', 'woman_puffer'];   // = RECIPE_HAIR in tools/people_lodhair.py, but for girl_school_kilt, whose hair is grown for each file apart (tools/people_rehair.mjs)
+// The far model of a person is a decimated one, and the parts of a head do not survive that: the thin open shell of the "ponytail01" hair came down to a few big wedges (a bald head
+// with a ponytail) and everybody's eyebrows to heavy black wedges. Up to November 2026 tools/people_lodhair.py copied the full-detail hair and brows into people_lod.glb afterwards, and
+// stamped each person (extras.lodparts). The build of 16 December does it by itself: tools/assets_people_mpfb.py leaves hair and brows (its `cards`) out of the decimation, lifts the hair
+// 15 mm off the coarser head and seats the brows on that head, which stands about 8 mm lower than the full one. So there is no stamp to look for, and a brow measured from where the
+// full model has it is the head's 8 mm away - as it should be: the old copies, left at the full model's height, sat 9 to 15 mm too high above the far model's eyes. What
+// the stamp and the distance stood for is asked of the parts themselves: every triangle of the full one, its shape, its place over the EYES of the same head, and not sunk in the skin.
+const LOD_HAIR = ['girl', 'teen_girl', 'woman_puffer'];   // the ponytail people, but for girl_school_kilt, whose hair is grown for each file apart (tools/people_rehair.mjs)
 test('people: people_lod.glb carries the full-detail hair of the ponytail people and the eyebrows of everybody', () => {
   const full = readGlb(fileURLToPath(new URL('../../models/people.glb', import.meta.url))), lod = readGlb(fileURLToPath(new URL('../../models/people_lod.glb', import.meta.url)));
   const ids = personIds(lod);
   assert.equal(ids.length, 84);
-  const find = (g, id, prefix) => {
-    const node = g.json.nodes.find((n) => n.name === `person_${id}_mesh`);
-    return { node, prim: g.json.meshes[node.mesh].primitives.find((q) => (g.json.materials[q.material].name || '').startsWith(prefix)) };
-  };
-  for (const [part, prefix, who, maxLift] of [['hair', 'alpha_hair', LOD_HAIR_REPAIRED, 0.0065], ['brows', 'alpha_brows', ids, 0.0015]]) {
+  const find = (g, id, prefix) => g.json.meshes[g.json.nodes.find((n) => n.name === `person_${id}_mesh`).mesh].primitives.find((q) => (g.json.materials[q.material].name || '').startsWith(prefix));
+  const pos = (g, p) => accessor(g, p.attributes.POSITION), middle = (P) => [0, 1, 2].map((c) => { let t = 0; for (let k = c; k < P.length; k += 3) t += P[k]; return t / (P.length / 3); });
+  const moved = (id, prefix) => { const a = middle(pos(full, find(full, id, prefix))), b = middle(pos(lod, find(lod, id, prefix))); return b.map((v, c) => v - a[c]); };
+  // how much of a part lies in front of the face's skin (a person looks along -z)
+  const inFront = (P, id) => { const s = find(lod, id, 'skin_'), V = pos(lod, s), I = accessor(lod, s.indices); let on = 0, all = 0, y0 = Infinity, y1 = -Infinity;
+    for (let k = 1; k < P.length; k += 3) { y0 = Math.min(y0, P[k]); y1 = Math.max(y1, P[k]); }
+    const F = []; for (let t = 0; t < I.length; t += 3) { const q = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], ys = q.map((i) => V[i + 1]); if (Math.max(...ys) >= y0 && Math.min(...ys) <= y1) F.push(q); }
+    for (let k = 0; k < P.length; k += 3) { const x = P[k], y = P[k + 1]; let z = Infinity;
+      for (const [a, b, c] of F) { const bx = V[b] - V[a], by = V[b + 1] - V[a + 1], cx = V[c] - V[a], cy = V[c + 1] - V[a + 1], d = bx * cy - cx * by; if (Math.abs(d) < 1e-12) continue;
+        const u = ((x - V[a]) * cy - cx * (y - V[a + 1])) / d, v = (bx * (y - V[a + 1]) - (x - V[a]) * by) / d; if (u >= 0 && v >= 0 && u + v <= 1) z = Math.min(z, V[a + 2] + u * (V[b + 2] - V[a + 2]) + v * (V[c + 2] - V[a + 2])); }
+      if (z < Infinity) { all++; if (P[k + 2] < z) on++; } }
+    return on / all; };
+  for (const [part, prefix, who, shape] of [['hair', 'alpha_hair', LOD_HAIR, 0.020], ['brows', 'alpha_brows', ids, 0.0015]]) {
     for (const id of who) {
       const f = find(full, id, prefix), l = find(lod, id, prefix);
-      assert.ok(f.prim && l.prim, `${id}: a ${part} primitive in both files`);
-      const mark = l.node.extras && l.node.extras.lodparts && l.node.extras.lodparts[part];
-      assert.equal(mark && mark.v, 1, `${id}: people_lod.glb carries the ${part} repair mark - rerun tools/people_lodhair.py --write`);
+      assert.ok(f && l, `${id}: a ${part} primitive in both files`);
       const tris = (g, p) => g.json.accessors[p.indices].count / 3;
-      assert.equal(tris(lod, l.prim), tris(full, f.prim), `${id}: the LOD ${part} has the full ${part}'s triangles`);
-      const PF = accessor(full, f.prim.attributes.POSITION), PL = accessor(lod, l.prim.attributes.POSITION);
+      assert.equal(tris(lod, l), tris(full, f), `${id}: the LOD ${part} has the full ${part}'s triangles`);
+      const PF = pos(full, f), PL = pos(lod, l), head = moved(id, 'alpha_brows');
       assert.equal(PL.length, PF.length, `${id}: the same vertices`);
-      let far = 0; for (let k = 0; k < PF.length; k += 3) far = Math.max(far, Math.hypot(PL[k] - PF[k], PL[k + 1] - PF[k + 1], PL[k + 2] - PF[k + 2]));
-      assert.ok(far <= maxLift, `${id}: the LOD ${part} sits ${(far * 1000).toFixed(1)} mm from the full one (at most ${maxLift * 1000} mm)`);
+      let far = 0; for (let k = 0; k < PF.length; k += 3) far = Math.max(far, Math.hypot(PL[k] - PF[k] - head[0], PL[k + 1] - PF[k + 1] - head[1], PL[k + 2] - PF[k + 2] - head[2]));
+      assert.ok(far <= shape, `${id}: the LOD ${part} is ${(far * 1000).toFixed(1)} mm out of the full one's shape, the head's own shift apart (at most ${shape * 1000} mm)`);
+      if (part === 'brows') {
+        const eye = moved(id, 'eye_'), off = head.map((v, c) => Math.abs(v - eye[c]) * 1000);
+        assert.ok(off[0] <= 3 && off[1] <= 1.5 && off[2] <= 1.5, `${id}: the LOD brows sit ${off.map((v) => v.toFixed(1))} mm (across, up, forward) from their place over the eyes`);
+        const seen = inFront(PL, id); assert.ok(seen >= 0.5, `${id}: ${Math.round(seen * 100)} % of the LOD brows lie in front of the face (at least half)`);
+      }
       // a well-formed primitive: every attribute has one entry per vertex, and the triangles index real vertices
       const n = PL.length / 3;
-      for (const k of ['NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0']) assert.equal(lod.json.accessors[l.prim.attributes[k]].count, n, `${id} ${part}: ${k} has one entry per vertex`);
-      let top = 0; for (const v of accessor(lod, l.prim.indices)) top = Math.max(top, v);
+      for (const k of ['NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0']) assert.equal(lod.json.accessors[l.attributes[k]].count, n, `${id} ${part}: ${k} has one entry per vertex`);
+      let top = 0; for (const v of accessor(lod, l.indices)) top = Math.max(top, v);
       assert.ok(top < n, `${id} ${part}: the triangles index real vertices`);
     }
   }
@@ -776,6 +775,31 @@ test('people: a long-legged person whose knees can come up sits, on the baked cl
   assert.equal(c._canSit(ch, seat), true, 'with the knees up the soles reach the floor');
   const k = ch.pools.sit[0]; assert.notEqual(k, clip, 'the sit pool now holds the baked clip'); assert.ok(k.a > 0.2 && k.a < 0.35, 'knees up by about 16 degrees, no more: ' + k.a);
   const gap = 0.43 - 0.1 + M.get(k).minY; assert.ok(gap > -0.012 && gap < 0.01, 'soles within a centimetre of the floor: ' + gap.toFixed(3));
+});
+// Short legs: seats used to be handed out 6.5 cm low and a person whose feet hung was sunk 6 cm more, so a child sat 12 cm deep in the cushion. They sit on it now, a centimetre
+// further in at most, and the clip is baked again with the thighs sloping down over its front edge (_legsDown); shins stay as steep as they were and the hands go with the thighs.
+test('people: a person with short legs sits on the cushion, with the legs brought down and not the body', () => {
+  const T = THREE, c = Object.create(AnimCrowd.prototype);
+  for (const minY of [-0.33, -0.3, -0.2]) { const y = c._sitOff({ contact: 0.1, minY }, 0.43) + 0.1; assert.ok(y < 0.4301 && y > 0.4199, `soles at ${minY}: the pelvis is ${((0.43 - y) * 100).toFixed(1)} cm into the seat`); }
+  const rig = () => {   // hips at 0.5 m, thighs level and forwards (-z) 0.3 m, shins straight down 0.3 m: the soles are 0.2 m up. The hands lie on the thighs
+    const root = new T.Group(), bone = (n, par, x, y, z) => { const b = new T.Bone(); b.name = n; b.position.set(x, y, z); par.add(b); return b; }, hips = bone('pelvis', root, 0, 0.5, 0);
+    for (const [s, x] of [['l', -0.1], ['r', 0.1]]) { bone('foot_' + s, bone('calf_' + s, bone('thigh_' + s, hips, x, 0, 0), 0, 0, -0.3), 0, -0.3, 0); bone('hand_' + s, bone('lowerarm_' + s, bone('upperarm_' + s, hips, x, 0.4, 0), 0, -0.22, 0.05), 0, -0.1, -0.25); }
+    return root; };
+  const names = ['thigh', 'calf', 'foot', 'upperarm', 'lowerarm', 'hand'].flatMap((n) => [n + '_l', n + '_r']);
+  const clip = new T.AnimationClip('sit_a', 1, names.map((n) => new T.QuaternionKeyframeTrack(n + '.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1])));
+  const at = (cl) => { const o = rig(), mx = new T.AnimationMixer(o), out = {}; mx.clipAction(cl).play(); mx.setTime(0.5); o.updateMatrixWorld(true); o.traverse((b) => { if (b.isBone) out[b.name] = b.getWorldPosition(new T.Vector3()); }); return out; };
+  c.THREE = T; c.SU = {}; c._clone = rig;
+  const was = at(clip);
+  for (const [drop, got] of [[0.03, 0.03], [0.2, 0.3 * Math.sin(12 * Math.PI / 180)]]) {   // a little: all of it. A lot: 12 degrees of thigh, and the feet hang
+    const now = at(c._legsDown({ node: {} }, clip, drop, true));
+    for (const s of ['l', 'r']) {
+      const down = was['foot_' + s].y - now['foot_' + s].y; assert.ok(Math.abs(down - got) < 1e-3, `asked for ${drop} m the foot goes down ${down.toFixed(4)}`);
+      assert.ok(now['thigh_' + s].distanceTo(was['thigh_' + s]) < 1e-6, 'the hips stay on the seat');
+      assert.ok(Math.abs(now['foot_' + s].z - now['calf_' + s].z) < 1e-4, 'the shin is as upright as it was');
+      const over = (q) => { const e = q['calf_' + s].clone().sub(q['thigh_' + s]).normalize(), h = q['hand_' + s].clone().sub(q['thigh_' + s]); return h.sub(e.multiplyScalar(h.dot(e))).length(); };
+      assert.ok(Math.abs(over(now) - over(was)) < 0.006, `the hand stays ${over(was).toFixed(3)} m off the thigh: ${over(now).toFixed(3)}`);
+    }
+  }
 });
 // The game builds its crowds from people_lod.glb alone and attaches people.glb later (index.js _streamFullPeople), so the simplified model's skirt fit cannot
 // measure the legs on the full skin: it takes them from legradii.js. Every skirted person needs an entry, or their LOD skirt fit would measure its own coarse skin.

@@ -26,8 +26,11 @@ export function shortenStrips(THREE, hg, toL, at, gap = 0.2) {
   if (!cuts.length) return 0;
   const back = new THREE.Matrix4();
   for (const m of [...strips, ...halos]) { let g = m.geometry, own = false; const ring = m.name === 'light_halo', P0 = g.attributes.position, moves = [], sizes = [];
-    each(m, P0, (i, x, y, z) => { for (const c of cuts) { if (Math.abs(x - c.x) > 0.12 + (ring ? 0.2 : 0)) continue; const lo = Math.min(c.end, c.far) - 0.08, hi = Math.max(c.end, c.far) + 0.08; if (z < lo || z > hi) continue;
-      if (Math.abs(z - c.end) < 0.08) moves.push([i, c.to - c.end]); if (!ring) sizes.push([i, Math.abs(c.far - c.to) / 2]); break; } });
+    if (ring) {   /* a fitting's glow is one block of rings: every corner on the cut end's side goes back with the end. Moving only the corners close to the end folded the inner rings over the outer ones, and the light added up to white shards on the ceiling */
+      const n = m.geometry.userData.block, C = []; if (!n) continue; each(m, P0, (i, x, y, z) => { const c = C[(i / n) | 0] || (C[(i / n) | 0] = [0, 0]); c[0] += x / n; c[1] += z / n; });
+      each(m, P0, (i, x, y, z) => { const b = C[(i / n) | 0], c = cuts.find((q) => Math.abs(b[0] - q.x) < 0.2 && Math.abs(b[1] - (q.end + q.far) / 2) < 0.3); if (c && (z - b[1]) * (c.end - c.far) > 0) moves.push([i, c.to - c.end]); });
+    } else each(m, P0, (i, x, y, z) => { for (const c of cuts) { if (Math.abs(x - c.x) > 0.12) continue; const lo = Math.min(c.end, c.far) - 0.08, hi = Math.max(c.end, c.far) + 0.08; if (z < lo || z > hi) continue;
+      if (Math.abs(z - c.end) < 0.08) moves.push([i, c.to - c.end]); sizes.push([i, Math.abs(c.far - c.to) / 2]); break; } });
     if (!moves.length) continue; own = true; g = m.geometry = g.clone(); const P = g.attributes.position; back.multiplyMatrices(inv, m.matrixWorld); const imw = back.clone().invert(), s = toL(0, 1)[1] - toL(0, 0)[1];   /* (the template's geometry is shared: this hall's copy only) */
     for (const [i, d] of moves) { v.fromBufferAttribute(P, i).applyMatrix4(back); v.z += d * s; v.applyMatrix4(imw); P.setXYZ(i, v.x, v.y, v.z); } P.needsUpdate = own;
     const sp = g.attributes.stripP, sh = g.attributes.stripH; if (sp && sh) for (const [i, h] of sizes) { sp.setY(i, Math.sign(sp.getY(i)) * h); sh.setY(i, h); } }
@@ -166,7 +169,11 @@ export function buildStation(THREE, o) {
     hg.updateMatrixWorld(true);
     try { contactShade(THREE, hg, hall.info); } catch (e) { console.warn('[sim] contact shade', e && e.message); }
     // bore stubs at the hall ends: the lit-concrete lining read as a glaring white ring against the unlit tunnel; fade it toward the dark bore
-    { const dm = new Map(); hg.traverse((m) => { if (m.isMesh && /^end_walls/.test(m.name) && m.material && m.material.name === 'ring_concrete') { if (!dm.has(m.material)) { const c = m.material.clone(); c.color.multiplyScalar(0.4); dm.set(m.material, c); } m.material = dm.get(m.material); } }); }
+    { const dm = new Map(); hg.traverse((m) => { if (m.isMesh && /^end_walls/.test(m.name) && m.material && m.material.name === 'ring_concrete') { if (!dm.has(m.material)) { const c = m.material.clone(); c.color.multiplyScalar(0.4); c.vertexColors = true; dm.set(m.material, c); } m.material = dm.get(m.material);
+        /* and dying away down its own length: one flat tone to its far end, it stopped at a hard-edged black disc - a painted hole, not a bore (reviews r141) */
+        const g = m.geometry.clone(), P = g.attributes.position, v = new THREE.Vector3(), Z = []; let z0 = 1e9, z1 = 0; for (let i = 0; i < P.count; i++) { const z = Math.abs(v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld).z); Z.push(z); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+        if (z1 - z0 > 1) { const C = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) C.fill(1 - (Z[i] - z0) / (z1 - z0), 3 * i, 3 * i + 3); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); m.geometry = g; }
+        else { g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.count * 3).fill(1), 3)); m.geometry = g; } } }); }
     const sg = HL.sg, own = HL.ownX, toL = (x, z) => [sg * (x - own), sg * z];
     // obstacles from the furniture meshes: occupancy cells (0.3 m) of vertices/edge samples between knee and head height
     const cells = new Set(), CS = 0.3;
@@ -435,7 +442,7 @@ export function buildStation(THREE, o) {
   // benches
   for (const z of [cz0 + 3, cz0 + 17]) { Bv.box(cx - 6.4, Hc + 0.42, z, cx - 5.4, Hc + 0.5, z + 2, [0.5, 0.36, 0.2], 1); obstacles.push({ x0: cx - 6.5, x1: cx - 5.3, z0: z - 0.05, z1: z + 2.05, y: Hc }); }
   // concourse signs
-  const way = (txt, bg) => canvasTex(THREE, 512, 128, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; let fs = 64; g.font = `600 ${fs}px Arial`; while (g.measureText(txt).width > w - 150 && fs > 20) { fs -= 4; g.font = `600 ${fs}px Arial`; } g.textBaseline = 'middle'; g.fillText(txt, 130, 66); drawRoundel(g, 64, 64, 40, style.accent); });
+  const way = (txt, bg) => canvasTex(THREE, 512, 128, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; let fs = 64; g.font = `600 ${fs}px "Subway Sans", Arial`; while (g.measureText(txt).width > w - 150 && fs > 20) { fs -= 4; g.font = `600 ${fs}px "Subway Sans", Arial`; } g.textBaseline = 'middle'; g.fillText(txt, 130, 66); drawRoundel(g, 64, 64, 40, style.accent); });
   plane(rc, Hc + 3.4, cz1 - 0.05, 0, -1, 3.2, 0.8, new THREE.MeshBasicMaterial({ map: way('Way out', '#14532d'), side: THREE.DoubleSide }));
   plane(rc, Hc + 3.9, cz0 + 0.05, 0, 1, 3.4, 0.85, new THREE.MeshBasicMaterial({ map: way('Platforms', '#0f2a4a'), side: THREE.DoubleSide }));
   if (useHall) {
@@ -477,8 +484,8 @@ export function buildStation(THREE, o) {
       anchors.stairs.push(pt.stair);
       // way-out sign hung over the foot, both faces, on two rods from the ceiling
       const sz = sgn * stairZ(sp, -0.35), top = sp.ceilMin, sx = pt.x;
-      for (const f of [1, -1]) plane(sx, 2.85, sz + f * 0.05, 0, f, 2.2, 0.55, signMat);   /* (2.2 x 0.55 m, from 1.6 x 0.4: "tiny and unreadable even at mid distance" - blind review r199) */
-      for (const rx of [-0.7, 0.7]) { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, top - 3.05, 6), rodMat); rod.position.set(sx + rx, (top + 3.05) / 2, sz); group.add(rod); }
+      for (const f of [1, -1]) plane(sx, 2.7, sz + f * 0.05, 0, f, 2.2, 0.55, signMat);   /* (15 cm lower: down the platform the INNER / OUTER plates in front of it cut into its top - review r140) */   /* (2.2 x 0.55 m, from 1.6 x 0.4: "tiny and unreadable even at mid distance" - blind review r199) */
+      for (const rx of [-0.7, 0.7]) { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, top - 2.9, 6), rodMat); rod.position.set(sx + rx, (top + 2.9) / 2, sz); group.add(rod); }
     }
   }
   plane(cx, Hc + 3.1, gz - 0.1, 0, -1, 4.2, 0.7, new THREE.MeshBasicMaterial({ map: way('Tickets - Gates', '#6b2020'), side: THREE.DoubleSide }));

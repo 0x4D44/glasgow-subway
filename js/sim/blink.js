@@ -3,6 +3,8 @@
 // it swings down over the eye like a doll's lid and back up.  Where the eyes are and what colour the lid is are read from the model (eyeRig); when to blink
 // is plain maths (blinkStep), unit-tested.
 
+import { retone } from './face.js';
+
 export const BLINK = {
   close: 0.07, shut: 0.03, open: 0.11,   // s: lid down, held, up (a blink is 0.1-0.4 s; the closing is the faster half)
   gapMin: 1.8, gapMax: 7.5,              // s between blinks (people blink some 10-20 times a minute at rest)
@@ -94,7 +96,7 @@ function lidMaterial(T, skin, uv) {
       const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0; for (let k = 0; k < d.length; k += 4) { r += d[k]; gg += d[k + 1]; b += d[k + 2]; }
       col.setRGB(r / 64 / 255, gg / 64 / 255, b / 64 / 255, T.SRGBColorSpace); read = true; }
   } catch (e) { /* a picture the canvas may not read: the default colour */ }
-  col.multiply(skin.color).multiplyScalar(0.8);
+  col.multiply(skin.color); if (skin.userData && skin.userData.skin) col.setRGB(...retone(col.toArray(), skin.userData.skin)); col.multiplyScalar(0.8);
   m = new T.MeshStandardMaterial({ name: 'eyelid', color: col, roughness: 0.75, metalness: 0 }); m.userData.read = read; lidMats.set(key, m); return m;
 }
 
@@ -157,10 +159,10 @@ export function ballMaterial(rig) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;')
       .replace('#include <map_fragment>', '#include <map_fragment>\n{ float l = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ); diffuseColor.rgb = mix( vec3( l ), diffuseColor.rgb, ' + f(E.sat) + ' ); diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( ' + E.sclera.map(f).join(', ') + ' ), smoothstep( 0.45, 0.75, l ) ); }')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float o = ' + f(E.upper) + ' * smoothstep( ' + f(E.upperFrom) + ', ' + f(E.upperTo) + ', vBall.y ) + ' + f(E.lower) + ' * smoothstep( 0.1, 0.35, - vBall.y ) + ' + f(E.corner) + ' * smoothstep( 0.3, 0.65, abs( vBall.x ) );' +
-        ' o = clamp( o, 0.0, 0.85 ); { vec3 rv = reflect( - normalize( vViewPosition ), normalize( normal ) ); reflectedLight.indirectSpecular += vec3( ' + f(E.glint) + ' * pow( max( dot( rv, normalize( vec3( ' + E.glintDir.map(f).join(', ') + ' ) ) ), 0.0 ), ' + f(E.glintExp) + ' ) ); }' +
+        ' o = clamp( o, 0.0, 0.85 )' + (src.userData.made ? ' * 0.3' : '') + '; { vec3 rv = reflect( - normalize( vViewPosition ), normalize( normal ) ); reflectedLight.indirectSpecular += vec3( ' + f(E.glint) + (src.userData.made ? '' : ' * clamp( dot( irradiance + reflectedLight.directDiffuse * PI / max( diffuseColor.rgb, vec3( 0.03 ) ), vec3( 0.333 ) ) * 0.42, 0.08, 1.2 )') + ' * pow( max( dot( rv, normalize( vec3( ' + E.glintDir.map(f).join(', ') + ' ) ) ), 0.0 ), ' + f(E.glintExp) + ' ) ); }' +
         ' reflectedLight.directDiffuse *= 1.0 - o; reflectedLight.indirectDiffuse *= 1.0 - o; reflectedLight.directSpecular *= 1.0 - ' + f(E.spec) + ' * o; reflectedLight.indirectSpecular *= 1.0 - ' + f(E.spec) + ' * o;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= 1.0 - ' + f(E.spec) + ' * o; clearcoatSpecularIndirect *= 1.0 - ' + f(E.spec) + ' * o;\n#endif\n}');   /* (spec: the cornea's catchlight mostly survives the lid's shadow - at 0.7 - 0.8 the eyes had none, face review 2) */
   };
-  m.customProgramCacheKey = function () { return 'ballocc6'; };
+  m.customProgramCacheKey = function () { return 'ballocc8' + (src.userData.made ? 'm2' : ''); };   /* (the made people's eyes carry a lid shade of their own, people.js 'eyelid': with both, no white showed in any of them - "near-black, lifeless eyes", "near-black slits", reviews r152, both) */
   ballMats.set(rig, m); return m;
 }
 

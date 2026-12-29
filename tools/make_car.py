@@ -118,8 +118,8 @@ def car(estate, far=False):
     m = Mesh(); L2 = 2.05
     # level: height at the front, at the tail; reach forward, back; half width; squareness of the plan's nose and tail
     rr = -1.66 if estate else -1.42
-    LV = [(0.19, 0.21, 1.86, -1.88, 0.79, 4.6, 5.0), (0.235, 0.25, 1.965, -1.965, 0.86, 4.6, 5.0), (0.33, 0.34, 2.035, -2.03, 0.886, 4.5, 5.0), (0.48, 0.5, 2.05, -2.05, 0.894, 4.4, 5.0),
-          (0.6, 0.64, 2.03, -2.04, 0.895, 4.3, 5.0), (0.7, 0.77, 1.975, -2.02, 0.892, 4.2, 5.0), (0.765, 0.86, 1.89, -1.985, 0.88, 4.2, 4.9), (0.815, 0.915, 1.75, -1.955, 0.852, 4.3, 4.8),
+    LV = [(0.19, 0.21, 1.86, -1.88, 0.79, 4.6, 5.0), (0.235, 0.25, 1.965, -1.965, 0.86, 4.6, 5.0), (0.33, 0.34, 2.035, -2.03, 0.886, 4.5, 5.0), (0.48, 0.515, 2.05, -2.068, 0.896, 4.4, 5.0),
+          (0.6, 0.575, 2.03, -2.022, 0.884, 4.3, 5.0), (0.7, 0.75, 1.975, -2.012, 0.893, 4.2, 5.0), (0.765, 0.86, 1.89, -1.985, 0.88, 4.2, 4.9), (0.815, 0.915, 1.75, -1.955, 0.852, 4.3, 4.8),
           (0.862, 0.945, 1.5, -1.935, 0.818, 4.4, 4.7), (0.91, 0.958, 1.2, -1.92, 0.793, 4.5, 4.7), (0.94, 0.972, 1.02, -1.905, 0.778, 4.6, 4.7),
           (1.06, 1.08, 0.82, -1.87 if estate else -1.80, 0.742, 4.6, 4.7), (1.2, 1.215, 0.575, -1.82 if estate else -1.67, 0.697, 4.5, 4.6), (1.32, 1.325, 0.35, -1.76 if estate else -1.54, 0.65, 4.2, 4.4),
           (1.385, 1.38, 0.19, rr - 0.05, 0.605, 3.8, 4.0), (1.425, 1.415, 0.02, rr + 0.07, 0.53, 3.3, 3.5), (1.45, 1.435, -0.2, rr + 0.32, 0.38, 2.8, 2.9), (1.461, 1.443, -0.5, -1.05, 0.12, 2.3, 2.3), (1.463, 1.445, -0.7, -0.85, 0.0, 2, 2)]
@@ -143,16 +143,19 @@ def car(estate, far=False):
     if (N[..., 2] * G[..., 2]).sum() < 0: N = -N
     N[:, -3:] = (0, 1, 0)
     # what the skin is made of: convex outlines cut out of it, each a list of functions of (x, y, |z|) that are positive inside, the first that holds a piece winning
-    Cx, bx = (lambda y: (-1.66 if estate else -1.34) + 0.45 * (y - 0.96)), (lambda y: -0.1 + 0.08 * (y - 0.96))
+    Cx, bx = (lambda y: (-1.735 if estate else -1.5) + (0.24 if estate else 0.62) * (y - 0.96)), (lambda y: -0.1 + 0.08 * (y - 0.96))
     def window(e): return [lambda x, y, a: y - 0.987 + e, lambda x, y, a: 1.345 + e - y, lambda x, y, a: 0.70 - 1.72 * (y - 0.96) + 1.6 * e - x, lambda x, y, a: x - Cx(y) + e]
     def screen(e): return [lambda x, y, a: y - 0.975 + e, lambda x, y, a: 1.362 + e - y, lambda x, y, a: 0.69 - 0.3 * (y - 0.96) + e - a, lambda x, y, a: x - 0.05]
-    def back(e): return [lambda x, y, a: y - 1.0 + e, lambda x, y, a: 1.34 + e - y, lambda x, y, a: 0.625 - 0.25 * (y - 0.96) + e - a, lambda x, y, a: -1.25 - x]
+    def back(e): return [lambda x, y, a: y - 1.0 + e, lambda x, y, a: 1.34 + e - y, lambda x, y, a: 0.672 - 0.3 * (y - 0.96) + e - a, lambda x, y, a: -1.25 - x]
     bar = lambda x0, w: [lambda x, y, a: x - x0 - bx(y) + w, lambda x, y, a: x0 + bx(y) + w - x]
     lamp = lambda e: [lambda x, y, a: y - 0.628 + e - 0.09 * (a - 0.45), lambda x, y, a: 0.728 + e + 0.05 * (a - 0.45) - y, lambda x, y, a: a - 0.47 - 0.5 * (0.73 - y) + e, lambda x, y, a: x - 1.66 + e + 0.5 * (0.68 - y)]
     rear = lambda e: [lambda x, y, a: y - 0.715 + e, lambda x, y, a: 0.885 + e - y, lambda x, y, a: a - 0.52 + e, lambda x, y, a: -1.78 + e - 0.3 * (y - 0.8) - x]
+    # the tail lamp's cells: a reversing light and an indicator along its foot, the dark dividers between, the red above
+    cell = lambda a0, a1: [lambda x, y, a: y - 0.727, lambda x, y, a: 0.768 - y, lambda x, y, a: a - a0, lambda x, y, a: a1 - a, lambda x, y, a: -1.8 - x]
+    seam = [lambda x, y, a: y - 0.722, lambda x, y, a: 0.779 - y, lambda x, y, a: a - 0.525, lambda x, y, a: -1.8 - x]
     UP = ([('car_trim', window(0) + bar(0, 0.042))] + ([('car_trim', window(0) + bar(-1.02, 0.035))] if estate else []) + [('mat_carglass', window(0)), ('car_trim', window(0.018))])
     UP = UP + [('mat_carglass', screen(0)), ('car_trim', screen(0.022)), ('mat_carglass', back(0)), ('car_trim', back(0.022))]
-    LOW = [('car_trim', [lambda x, y, a: 0.292 - y]), ('car_lampH', lamp(0)), ('car_trim', lamp(0.007)), ('car_lampR', rear(0)), ('car_trim', rear(0.007)),
+    LOW = [('car_trim', [lambda x, y, a: 0.292 - y]), ('car_lampH', lamp(0)), ('car_trim', lamp(0.007)), ('car_lampF', cell(0.535, 0.605)), ('car_lampA', cell(0.62, 0.72)), ('car_lampH', seam), ('car_lampR', rear(0)), ('car_trim', rear(0.007)),
            ('car_trim', [lambda x, y, a: y - 0.658, lambda x, y, a: 0.712 - y, lambda x, y, a: 0.43 + 0.5 * (y - 0.68) - a, lambda x, y, a: x - 1.5]),
            ('car_trim', [lambda x, y, a: y - 0.325, lambda x, y, a: 0.462 - y, lambda x, y, a: 0.66 - 0.6 * (y - 0.325) - a, lambda x, y, a: x - 1.5]), ('car_trim', [lambda x, y, a: 0.415 - y, lambda x, y, a: -1.7 - x])]
     def split(poly, g):
@@ -235,7 +238,7 @@ def car(estate, far=False):
     # both faces of the running-light strips are drawn by the street's double-sided lamp material only where it faces out, so give the other winding too
     tail = lambda z, y: end(z, y, -1)
     for sz in (-1, 1):
-        P = [(tail(sz * z, 0.8) - 0.004, 0.8 + dy, sz * z) for z in np.linspace(0.52, 0.72, 6) for dy in (-0.012, 0.012)]; F = quads(6, 2); m.flat('car_lampF', P, np.concatenate([F, F[:, ::-1]]), 80)
+        P = [(tail(sz * z, 0.83) - 0.004, 0.83 + dy, sz * z) for z in np.linspace(0.535, 0.72, 6) for dy in (-0.005, 0.005)]; F = quads(6, 2); m.flat('car_lampF', P, np.concatenate([F, F[:, ::-1]]), 80)
     hb = -1.76 if estate else -1.54
     rbox(m, 'car_lampR', (0.03, 0.022, 0.3), (hb + 0.03, 1.352, 0), 0.008); rbox(m, 'car_trim', (0.02, 0.05, 0.16), (tail(0, 0.72) - 0.004, 0.72, 0), 0.006); rbox(m, 'car_rim', (0.012, 0.07, 0.07), (tail(0, 0.83) - 0.004, 0.84, 0), 0.005); rbox(m, 'car_rim', (0.012, 0.06, 0.06), (nose(0, 0.69) + 0.006, 0.69, 0), 0.005)
     rbox(m, 'car_plateF', (0.012, 0.111, 0.52), (nose(0, 0.52) + 0.008, 0.535, 0), 0.003); rbox(m, 'car_plateR', (0.012, 0.111, 0.52), (tail(0, 0.6) - 0.01, 0.6, 0), 0.003)

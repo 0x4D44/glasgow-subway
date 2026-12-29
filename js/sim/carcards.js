@@ -49,9 +49,15 @@ function addCard(buf, side, z0, z1, rect) {
   const r = RI - CARD.inset, n = 4, base = buf.pos.length / 3, [u0, v0, u1, v1] = rect;
   for (let k = 0; k <= n; k++) {
     const a = (CARD.a0 + (CARD.a1 - CARD.a0) * k / n) * Math.PI / 180, x = side * r * Math.cos(a), y = CZ + r * Math.sin(a), v = v1 + (v0 - v1) * k / n;
-    for (const z of [z0, z1]) { buf.pos.push(x, y, z); const fu = side > 0 ? (z - z0) / (z1 - z0) : (z1 - z) / (z1 - z0); buf.uv.push(u0 + (u1 - u0) * fu, v); }
+    for (const z of [z0, z1]) { buf.pos.push(x, y, z); const fu = side > 0 ? (z - z0) / (z1 - z0) : (z1 - z) / (z1 - z0); buf.uv.push(u0 + (u1 - u0) * fu, v); buf.col.push(1, 1, 1); }
   }
   for (let k = 0; k < n; k++) { const a = base + k * 2; buf.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  /* the holder: an aluminium channel round the card, 11 mm wide and standing 5 mm off it, shaded along its lower lip. Without one the cards lay on the lining like transfers. In the card's own mesh (a white
+     patch of the atlas under a grey vertex colour), so it costs no draw call */
+  const da = 0.6, dz = 0.011, ri = r - 0.005, W = [0.457, 0.223];
+  const strip = (aa, ab, za, zb, ca, cb) => { const b = buf.pos.length / 3; for (const [a, c] of [[aa, ca], [ab, cb]]) { const t = a * Math.PI / 180; for (const z of [za, zb]) { buf.pos.push(side * ri * Math.cos(t), CZ + ri * Math.sin(t), z); buf.uv.push(W[0], W[1]); buf.col.push(c, c, c * 1.03); } } buf.idx.push(b, b + 1, b + 3, b, b + 3, b + 2); };
+  strip(CARD.a0 - da, CARD.a0, z0 - dz, z1 + dz, 0.16, 0.5); strip(CARD.a1, CARD.a1 + da, z0 - dz, z1 + dz, 0.24, 0.42);
+  for (let k = 0; k < n; k++) { const p = CARD.a0 + (CARD.a1 - CARD.a0) * k / n, q = CARD.a0 + (CARD.a1 - CARD.a0) * (k + 1) / n; strip(p, q, z0 - dz, z0, 0.36, 0.36); strip(p, q, z1, z1 + dz, 0.36, 0.36); }
 }
 
 /** Bulkhead face z (car frame) at the given end (e = -1 / +1): a ray from the car's middle along z at the screen's spot, against the whole car. */
@@ -118,7 +124,7 @@ export function fitTrainAdverts(THREE, tv, atlases, seed = 'train') {
   const res = { cards: 0, screens: 0 };
   if (!tv || !atlases || tv._advertsFitted) return res; tv._advertsFitted = true;
   const order = advertOrder(seed + '/cards', CARDS); let k = 0;
-  const cardMat = atlases.cards ? new THREE.MeshLambertMaterial({ name: 'car_card', map: atlases.cards, emissive: 0xffffff, emissiveMap: atlases.cards, emissiveIntensity: 0.25, side: THREE.DoubleSide }) : null;
+  const cardMat = atlases.cards ? new THREE.MeshLambertMaterial({ name: 'car_card', map: atlases.cards, emissive: 0xffffff, emissiveMap: atlases.cards, emissiveIntensity: 0.25, vertexColors: true, side: THREE.DoubleSide }) : null;
   tv.pis = new Pis(THREE, atlases.landscape);
   const scrMat = new THREE.MeshBasicMaterial({ name: 'pis_screen', map: tv.pis.tex, toneMapped: false }), bezMat = new THREE.MeshLambertMaterial({ name: 'pis_bezel', color: 0x1b1c1f });
   tv.ownMats = (tv.ownMats || []).concat([cardMat, scrMat, bezMat].filter(Boolean));
@@ -127,9 +133,9 @@ export function fitTrainAdverts(THREE, tv, atlases, seed = 'train') {
     const sal = tv.byName['car_' + ci + '_saloon'], toSal = new THREE.Matrix4().copy(info.toCar).invert();
     const add = (geo, mat, name) => { geo.applyMatrix4(toSal); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, mat); m.name = name; sal.add(m); return m; };
     if (cardMat) {
-      const buf = { pos: [], uv: [], idx: [] };
+      const buf = { pos: [], uv: [], idx: [], col: [] };
       for (const s of [-1, 1]) for (const f of planRow(freeIntervals(info.taken[s], info.lo, info.hi, 0, CARD.w), [{ kind: 'card', w: CARD.w }], CARD.gap)) { addCard(buf, s, f.z0, f.z1, cardRect(order[k++ % CARDS])); res.cards++; }
-      if (buf.idx.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2)); g.setIndex(buf.idx); add(g, cardMat, 'car_' + ci + '_cards'); }
+      if (buf.idx.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3)); g.setIndex(buf.idx); add(g, cardMat, 'car_' + ci + '_cards'); }
     }
     // screens on each gangway bulkhead (not the cab end), on the -x side of the opening (the SOS box is on +x), facing into the car
     tv.cars[ci].updateMatrixWorld(true);

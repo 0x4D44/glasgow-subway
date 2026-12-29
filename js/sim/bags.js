@@ -3,7 +3,7 @@
 //
 // A rucksack is fitted to its wearer.  The back, the shoulders and the chest are measured from the person's own mesh at rest (fitBody): the bag rests on the shoulder
 // blades, and each strap is laid over the outside of the body - over the shoulder along the convex outline of the torso at that place, then round the ribs under the
-// arm to the bottom corner of the bag.  Bag and straps ride on the upper spine, so they lean and turn with the chest.
+// arm to the bottom corner of the bag.  The bag rides on the upper spine; the straps are skinned to the bones of the body under them, so they go with the shoulders.
 // A hand bag hangs from the knuckles of the left hand and stays upright, as a thing on handles does; it is kept clear of the thigh.  The left hand, because the right
 // is the one that gestures and takes a phone call; someone with a bag in the hand does not type on a phone with both thumbs.
 // Sitting down, a bag goes on the lap.
@@ -12,7 +12,8 @@
 // no shoulder bags or handbags on a long strap, which would need a strap fitted across a moving body.
 
 export const BAGS = {
-  strapW: 0.042, strapT: 0.007, lift: 0.006,     // a rucksack strap: width, thickness, and how far it is held off the body
+  strapW: 0.054, strapT: 0.011, lift: 0.004,     // a rucksack strap where it is padded, over the shoulder: width, thickness, and how far it is held off the body
+  webW: 0.026, webT: 0.004,                      // and the webbing it narrows to, round the ribs
   col: 0.026,                                     // half the width of the slice of the body a strap's line is measured in
   clear: 0.012,                                   // a hand bag is kept this far off the thigh
 };
@@ -121,6 +122,8 @@ function rrect(cx, y, cz, a, b, r) {
   }
   return o;
 }
+/** no cloth is blacker than this: black nylon gives back 4 - 5 % of the light, and the darkest dyes were at 1 % - "form and fabric vanish in a brightly lit hall" (reviews r154, both) */
+const dyed = (T, c, lo) => { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; if (l < lo) { c.r += (lo - l) * 0.95; c.g += (lo - l); c.b += (lo - l) * 1.1; } return c; };
 const shade = (T, hex, k) => new T.Color(hex).multiplyScalar(k);
 
 // the luggage made in Blender (tools/assets_luggage.py -> models/luggage.glb): name -> { parts: [{ geo, mat }], ud }.  Without it the bags are the plain ones made here.
@@ -132,23 +135,74 @@ export function setLuggage(gltf) {
   LUG = Object.keys(L).length ? L : null; return LUG ? Object.keys(L).length : 0;
 }
 export const luggageNames = () => (LUG ? Object.keys(LUG) : []);
+/** the weave of a bag's cloth, 10 cm to the tile: a plain weave with a heavier rib each centimetre, as a tint and as a relief */
+function clothOn(T, m) {
+  if (typeof document === 'undefined') return; const K = kit(T);
+  if (!K.weave) {
+    const n = 256, mk = () => { const c = document.createElement('canvas'); c.width = c.height = n; return c; }, a = mk(), b = mk(), ga = a.getContext('2d'), gb = b.getContext('2d'), A = ga.createImageData(n, n), B = gb.createImageData(n, n), H = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const over = ((x >> 2) + (y >> 2)) & 1, u = (x & 3) / 3 * 2 - 1, v = (y & 3) / 3 * 2 - 1; H[y * n + x] = (over ? 1 - u * u * 0.7 : 0.8 - v * v * 0.7) + (x % 32 < 2 || y % 32 < 2 ? 0.16 : 0); }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4, h = H[y * n + x], sp = ((x * 73 + y * 151 + (x * y) % 97) % 17) / 17, g = Math.min(255, 205 + 30 * h + 8 * sp); A.data[i] = A.data[i + 1] = A.data[i + 2] = g; A.data[i + 3] = 255;
+      const dx = H[y * n + (x + 1) % n] - H[y * n + (x + n - 1) % n], dy = H[((y + 1) % n) * n + x] - H[((y + n - 1) % n) * n + x], l = Math.hypot(dx * 0.5, dy * 0.5, 1); B.data[i] = 127.5 - dx * 0.5 / l * 127.5; B.data[i + 1] = 127.5 + dy * 0.5 / l * 127.5; B.data[i + 2] = 127.5 + 127.5 / l; B.data[i + 3] = 255; }
+    ga.putImageData(A, 0, 0); gb.putImageData(B, 0, 0); K.weave = [a, b].map((c, i) => { const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (!i) t.colorSpace = T.SRGBColorSpace; return t; });
+  }
+  m.map = K.weave[0]; m.normalMap = K.weave[1]; m.normalScale.set(0.6, 0.6); m.roughness = 0.86;
+}
 /** one piece of luggage in a colour: a Group of meshes that share the model's geometry; the cloth takes the colour, its panels a darker shade of it */
 function lugObj(T, name, hex) {
   const L = LUG && LUG[name]; if (!L) return null; const K = kit(T), g = new T.Group(); g.name = 'bag_' + name; if (!K.lmat) K.lmat = new Map();
   for (const pt of L.parts) { const n = pt.mat.name, tint = n === 'lug_main' || n === 'lug_second', key = tint ? n + hex : n; let m = K.lmat.get(key);
-    if (!m) { m = pt.mat.clone(); m.name = n; if (tint) { m.color.set(hex); if (n === 'lug_second') m.color.multiplyScalar(0.58); } K.lmat.set(key, m); }
+    if (!m) { m = pt.mat.clone(); m.name = n; if (tint) { dyed(T, m.color.set(hex), 0.05); if (n === 'lug_second') m.color.multiplyScalar(0.62); clothOn(T, m); } K.lmat.set(key, m); }
     const me = new T.Mesh(pt.geo, m); me.name = 'bag_part'; g.add(me); }
   return g;
 }
 const LUG_OF = { case: 'satchel', handbag: 'handbag', holdall: 'holdall', shopper: 'shopper' }, PLAIN_OF = { handbag: 'tote', holdall: 'tote', shopper: 'carrier', trolley: 'case' };
 
+/** The straps as one skinned shape.  runs: [{ pts, nrm, corner (which point is the turn under the arm) }]; near(p): the body's bones at a place, [[bone, weight], ...].
+ *  Each strap is padded over the shoulder, turns under the arm in a curve and narrows to webbing.  Returns { geo, bones: [name, ...] }. */
+function strapGeo(T, runs, s, near, inv, push, gap) {
+  const P = [], U = [], I = [], SI = [], SW = [], bones = [], NR = 13, STEP = 0.012, nz = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  for (const run of runs) {
+    const at = [0]; for (let i = 1; i < run.pts.length; i++) at.push(at[i - 1] + Math.hypot(...run.pts[i].map((c, k) => c - run.pts[i - 1][k])));
+    const len = at[at.length - 1], N = Math.max(8, Math.round(len / STEP)), turn = at[run.corner]; let q = [], n = [], j = 0;
+    for (let i = 0; i <= N; i++) { const d = len * i / N; while (j < at.length - 2 && at[j + 1] < d) j++; const t = Math.min(1, (d - at[j]) / Math.max(1e-6, at[j + 1] - at[j])), mix = (a) => a[j].map((c, k) => c + (a[j + 1][k] - c) * t); q.push(mix(run.pts)); n.push(nz(mix(run.nrm))); }
+    const ease = (a, lam) => a.map((p, i) => (i === 0 || i === N ? p : p.map((c, x) => c + ((a[i - 1][x] + a[i + 1][x]) / 2 - c) * lam(i))));
+    for (let k = 0; k < 16; k++) { q = ease(q, (i) => 0.08 + 0.42 * Math.exp(-(((len * i / N - turn) / 0.07) ** 2))); n = ease(n, () => 0.5).map(nz); }
+    for (let k = 0; k < 8; k++) { q = q.map((p, i) => push(p, i / N)); q = ease(q, () => 0.5); }   // (held off the body and eased in turns: pushed out once, at the end, it had kinks)
+    /* then let down on to the body it lies over: laid along outlines drawn tight round thick slices, it stood 2 - 3 cm off a child's chest and shoulders. The least gap within 4 cm either way, well smoothed, so that it neither ripples nor cuts in */
+    if (gap) for (let k = 0; k < 4; k++) { const E = (i) => { const x = Math.min(1, len * i / N / 0.07, len * (N - i) / N / 0.07); return x * x * (3 - 2 * x); }, raw = q.map((p, i) => { const a = q[Math.max(0, i - 1)], b = q[Math.min(N, i + 1)], t = nz(b.map((c, z) => c - a[z])), m = n[i]; return gap(p, m, nz([t[1] * m[2] - t[2] * m[1], t[2] * m[0] - t[0] * m[2], t[0] * m[1] - t[1] * m[0]])); });
+      let g = raw.map((_, i) => { let m = 9; for (let z = Math.max(0, i - 3); z <= Math.min(N, i + 3); z++) if (raw[z] != null) m = Math.min(m, raw[z]); return m > 8 ? 0 : Math.max(0, m); }); for (let z = 0; z < 14; z++) g = g.map((x, i) => (g[Math.max(0, i - 1)] + 2 * x + g[Math.min(N, i + 1)]) / 4); q = q.map((p, i) => p.map((c, x) => c - n[i][x] * g[i] * E(i))); }
+    const b0 = P.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const d = len * i / N, a = q[Math.max(0, i - 1)], b = q[Math.min(N, i + 1)], tg = nz(b.map((c, k) => c - a[k])), m = n[i], sd = nz([tg[1] * m[2] - tg[2] * m[1], tg[2] * m[0] - tg[0] * m[2], tg[0] * m[1] - tg[1] * m[0]]);
+      const up = [sd[1] * tg[2] - sd[2] * tg[1], sd[2] * tg[0] - sd[0] * tg[2], sd[0] * tg[1] - sd[1] * tg[0]], e = Math.min(1, Math.max(0, (d - turn - 0.01) / 0.07)), k = e * e * (3 - 2 * e), w = (BAGS.strapW + (BAGS.webW - BAGS.strapW) * k) * s / 2, th = (BAGS.strapT + (BAGS.webT - BAGS.strapT) * k) * Math.min(1, s * s * 1.05);   /* (a child's strap is thinner as well as narrower: at a grown-up's 11 mm it looked like a hoop) */
+      const f = Math.min(1, d / 0.06, (len - d) / 0.06), bw = new Map(); for (const [bn, x] of near(q[i])) bw.set(bn, (bw.get(bn) || 0) + x * f); bw.set('spine_03', (bw.get('spine_03') || 0) + 1 - f);   // (the ends go with the bag)
+      const top = [...bw].sort((x, y) => y[1] - x[1]).slice(0, 4), sum = top.reduce((x, y) => x + y[1], 0), ix = [0, 0, 0, 0], wt = [0, 0, 0, 0]; top.forEach(([bn, x], z) => { let g = bones.indexOf(bn); if (g < 0) g = bones.push(bn) - 1; ix[z] = g; wt[z] = x / sum; });
+      for (let c = 0; c < NR; c++) {   // a flat oval, its seam on the side that lies on the body
+        const g = -Math.PI / 2 + 2 * Math.PI * c / (NR - 1), co = Math.cos(g), si = Math.sin(g), x = Math.sign(co) * Math.pow(Math.abs(co), 0.55), y = 0.5 + 0.5 * Math.sign(si) * Math.pow(Math.abs(si), 0.8);
+        for (let z = 0; z < 3; z++) P.push(q[i][z] + sd[z] * x * w + up[z] * y * th); U.push((x + 1) / 2, d / 0.05); SI.push(...ix); SW.push(...wt);
+      }
+      if (i < N) for (let c = 0; c < NR - 1; c++) { const o = b0 + i * NR + c; I.push(o, o + 1, o + NR + 1, o, o + NR + 1, o + NR); }
+    }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(SW, 4)); g.setIndex(I);
+  g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox(); return { geo: g, bones, inv: bones.map((b) => inv(b)) };
+}
+/** the cloth of the straps: dark woven webbing, bound at the edges, with a row of stitches inside each */
+function strapMat(T) {
+  const K = kit(T); if (K.strap) return K.strap; const m = K.strap = new T.MeshStandardMaterial({ color: '#34363c', roughness: 0.88, metalness: 0, side: T.DoubleSide }); m.name = 'bag_strap';
+  if (typeof document === 'undefined') return m;
+  const c = document.createElement('canvas'), n = c.width = c.height = 128, g = c.getContext('2d'); g.fillStyle = '#3a3c42'; g.fillRect(0, 0, n, n);
+  for (let y = 0; y < n; y += 4) for (let x = 0; x < n; x += 4) { g.fillStyle = ((x + y) / 4) & 1 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.16)'; g.fillRect(x, y, 4, 4); }
+  g.fillStyle = '#232428'; g.fillRect(0, 0, 13, n); g.fillRect(n - 13, 0, 13, n); g.fillStyle = '#7d8088'; for (let y = 2; y < n; y += 16) { g.fillRect(19, y, 3, 10); g.fillRect(n - 22, y, 3, 10); }
+  const t = m.map = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapT = T.RepeatWrapping; t.anisotropy = 8; m.color.set('#ffffff'); return m;
+}
 const kits = new WeakMap();
 function kit(T) { let k = kits.get(T); if (!k) { k = { mat: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: T.DoubleSide }), geo: new Map() }; k.mat.name = 'bag'; kits.set(T, k); } return k; }
 
 /** the body of a rucksack: x across, y up from its bottom, z = 0 the face that lies on the wearer's back, the bag behind it (z < 0) */
 function ruckGeo(T, d, hex) {
   const key = `ruck|${d.W.toFixed(3)}|${d.H.toFixed(3)}|${d.D.toFixed(3)}|${hex}`, K = kit(T); let g = K.geo.get(key); if (g) return g;
-  const S = new Shape(), main = new T.Color(hex), dark = shade(T, hex, 0.62), trim = new T.Color('#1a1b1e');
+  const S = new Shape(), main = dyed(T, new T.Color(hex), 0.04), dark = main.clone().multiplyScalar(0.62), trim = new T.Color('#1a1b1e');
   const prof = [[0, 0.74, 0.62], [0.05, 0.93, 0.9], [0.28, 1, 1], [0.68, 0.97, 0.94], [0.9, 0.82, 0.72], [1, 0.52, 0.4]], rings = [];
   for (const [t, a, b] of prof) { const hw = d.W / 2 * a, hd = d.D / 2 * b; rings.push(rrect(0, t * d.H, -hd, hw, hd, Math.min(hw, hd) * 0.7)); }
   S.loft(rings, main);
@@ -159,14 +213,40 @@ function ruckGeo(T, d, hex) {
   S.ribbon([[-hw, hy - 0.012, hz], [-hw * 0.6, hy + 0.022, hz], [hw * 0.6, hy + 0.022, hz], [hw, hy - 0.012, hz]], [[-0.5, 1, 0], [0, 1, 0], [0, 1, 0], [0.5, 1, 0]], 0.022, 0.005, trim);
   g = S.build(T); K.geo.set(key, g); return g;
 }
+/** the picture on a tote or a carrier bag: its colour, creases, and an (invented) shop's print */
+function printMat(T, kind, hex) {
+  const K = kit(T), key = 'print|' + kind + hex; let m = K.geo.get(key); if (m) return m;
+  const tote = kind === 'tote'; m = new T.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: tote ? 0.9 : 0.42, metalness: 0, side: T.DoubleSide }); m.name = 'bag_print'; K.geo.set(key, m);
+  if (typeof document === 'undefined') { m.color.set(hex); return m; }
+  const n = 512, c = document.createElement('canvas'), g = c.getContext('2d'), col = new T.Color(hex), light = col.r + col.g + col.b > 0.9, ink = light ? (tote ? '#2c4a55' : '#176b40') : '#f3f0e6'; c.width = c.height = n; g.fillStyle = hex; g.fillRect(0, 0, n, n);
+  let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  if (tote) for (let y = 0; y < n; y += 4) for (let x = 0; x < n; x += 4) { g.fillStyle = ((x + y) >> 2) & 1 ? `rgba(255,255,255,${0.03 + 0.05 * rnd()})` : `rgba(0,0,0,${0.03 + 0.05 * rnd()})`; g.fillRect(x, y, 4, 4); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = g.strokeStyle = ink;
+  if (tote) { g.lineWidth = 7; g.beginPath(); g.arc(n / 2, n * 0.5, 92, 0, 7); g.stroke(); g.lineWidth = 5; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(n / 2, n * 0.45); g.quadraticCurveTo(n / 2 + s * 30, n * 0.41, n / 2 + s * 62, n * 0.45); g.lineTo(n / 2 + s * 62, n * 0.56); g.quadraticCurveTo(n / 2 + s * 30, n * 0.52, n / 2, n * 0.56); g.closePath(); g.stroke(); }
+    g.font = '700 40px Georgia, serif'; g.fillText('BYRES BOOKS', n / 2, n * 0.77); g.font = 'italic 24px Georgia, serif'; g.fillText('a wee read for the train', n / 2, n * 0.85); }
+  else { g.fillRect(n * 0.12, n * 0.5, n * 0.76, n * 0.21); g.fillStyle = hex; g.font = '800 62px Arial, sans-serif'; g.fillText('MESSAGES', n / 2, n * 0.61, n * 0.7); g.fillStyle = ink; g.font = '600 25px Arial, sans-serif'; g.fillText('your corner shop', n / 2, n * 0.77); }
+  /* the film's folds: broad soft pleats running down from the gathered top, dark on one side and light on the other. A hundred fine drawn lines read as fur (reviews r155) */
+  if (!tote) for (let k = 0; k < 22; k++) { const x = rnd() * n, y = rnd() * n * 0.5, l = 110 + rnd() * 230, b = (rnd() - 0.5) * 70, w = 7 + rnd() * 13, d = 0.02 + 0.03 * rnd();
+    for (const [o, col2, q] of [[-0.45, '0,0,0', 1], [0.45, '255,255,255', 1.8]]) for (let e = 1; e <= 5; e++) { g.strokeStyle = `rgba(${col2},${d * q * 0.6})`; g.lineCap = 'round'; g.lineWidth = w * e / 5; g.beginPath(); g.moveTo(x + o * w, y); g.quadraticCurveTo(x + o * w + b * 0.2, y + l * 0.5, x + o * w + b, y + l); g.stroke(); } }
+  const t = m.map = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return m;
+}
 /** a bag carried in the hand: the top of its handles at the origin, the bag below; thin across x, wide along z.  Returns { geo, w, h, d, drop }.
  *  down: a tote or a carrier set down on the floor, in the same frame - slumped wide at the bottom, its top sagging over, the handles fallen either side. (Stood on the floor in its hanging shape,
  *  handles in the air, it looked end on like a white skittle in the aisle: shot 05 of r267) */
 function handGeo(T, kind, hex, s, down = false) {
   const key = `${kind}|${hex}|${s.toFixed(2)}${down ? '|down' : ''}`, K = kit(T); let o = K.geo.get(key); if (o) return o;
-  const S = new Shape(), main = new T.Color(hex), dark = shade(T, hex, 0.6), trim = new T.Color('#1a1b1e');
+  const printed = !down && /^(tote|carrier)$/.test(kind), S = new Shape(), main = new T.Color(printed ? '#ffffff' : hex), dark = shade(T, printed ? '#ffffff' : hex, 0.6), trim = new T.Color('#1a1b1e'), UV = [];   /* (a printed bag's colour is in its picture, printMat: here only light and shade) */
   let w, h, d, drop;
   const body = (prof, col, flat) => { const rings = []; for (const [t, a, b] of prof) rings.push(rrect(0, -drop - h + t * h, 0, d / 2 * b, w / 2 * a, Math.min(d / 2 * b, w / 2 * a) * (flat ? 0.25 : 0.55))); S.loft(rings, col, flat); };
+  const lum = main.r + main.g + main.b, band = lum > 1.6 ? new T.Color(kind === 'tote' ? '#3f6f78' : '#1f7a4a') : lum > 0.5 ? new T.Color('#f1efe8') : shade(T, hex, 2.2);   /* (the printed band of one set down) */
+  /* a soft bag: 30 rings through a profile, points along its broad sides, folds that gather towards the mouth and slump at the foot; hem: a dark line of stitches at that height */
+  const soft = (prof, amp, hem) => {
+    const at = (t) => { let k = 0; while (k < prof.length - 2 && prof[k + 1][0] < t) k++; const p = prof[k], q = prof[k + 1], u = Math.min(1, Math.max(0, (t - p[0]) / (q[0] - p[0]))), e = u * u * (3 - 2 * u); return [p[1] + (q[1] - p[1]) * e, p[2] + (q[2] - p[2]) * e]; };
+    const R = [], C = []; for (let i = 0; i <= 30; i++) {
+      const t = i / 30, [a, b] = at(t), hx = d / 2 * b, hz = w / 2 * a, base = rrect(0, -drop - h + t * h, 0, hx, hz, Math.min(hx, hz) * 0.6), Q = []; base.forEach((p, j) => { Q.push(p); if (j === 11 || j === 23) { const n = base[(j + 1) % 24]; for (let k = 1; k < 16; k++) Q.push([p[0], p[1], p[2] + (n[2] - p[2]) * k / 16]); } });
+      const f = Math.min(1, t / 0.06) * Math.min(1, 0.45 + 0.8 * Math.abs(t - 0.4)), sh = [];
+      R.push(Q.map(([x, y, z]) => { const sx = Math.sign(x) || 1, q = z / w, g = Math.sin(q * 26 * (1 + 0.25 * t) + sx * 1.3) * 0.5 + Math.sin(q * 11 - t * 7 + sx * 2) * 0.6 + Math.sin(q * 17 + t * 19) * 0.12; sh.push(0.9 + 0.1 * g); C.push([t, q, g]); return [x + sx * f * amp * d * g, y, z + 0.012 * w * Math.sin(t * 13 + sx)]; })); }
+    const v0 = S.P.length / 3; S.loft(R, main); C.forEach(([t, q, g], i) => { const e = (0.9 + 0.09 * g) * (hem && Math.abs(t - hem) < 0.01 ? 0.75 : 1), o = (v0 + i) * 3; S.C[o] = S.C[o + 1] = S.C[o + 2] = e; UV[v0 + i] = [q, t]; }); };
   const handle = (z0, x, ht, col, wd) => {   // a smooth arch of 13 points (5 drew it as a bent bar)
     const P = [], N = []; for (let i = 0; i <= 12; i++) { const t = i / 6 - 1, a = Math.abs(t), y = -drop - 0.01 + (drop + 0.01) * (1 - a * a), dy = -2 * t * (drop + 0.01), dz = z0;
       P.push([x * a, y, z0 * t]); const l = Math.hypot(dy, dz) || 1; N.push([0, dz / l, -dy / l]); }
@@ -174,7 +254,7 @@ function handGeo(T, kind, hex, s, down = false) {
   if (down) {
     if (kind === 'tote') { w = 0.36 * s; h = 0.36 * s; d = 0.11 * s; drop = 0.2 * s; } else { w = 0.3 * s; h = 0.36 * s; d = 0.14 * s; drop = 0.07 * s; }   /* (the sizes below) */
     /* a printed band round it, folds down its sides, the mouth pinched together and the handles flopped over it: plain, smooth and white it was still a milk bottle from the end of the car */
-    const cloth = kind === 'tote', wide = cloth ? 1.35 : 1.3, top = cloth ? 0.74 : 0.66, lean = (t) => d * 0.42 * t * t, lum = main.r + main.g + main.b, band = lum > 1.6 ? new T.Color(cloth ? '#3f6f78' : '#1f7a4a') : lum > 0.5 ? new T.Color('#f1efe8') : shade(T, hex, 2.2);
+    const cloth = kind === 'tote', wide = cloth ? 1.35 : 1.3, top = cloth ? 0.74 : 0.66, lean = (t) => d * 0.42 * t * t;
     const PR = [[0, 0.86, 0.84], [0.03, 0.93, 0.96], [0.1, 0.98, 1], [0.2, 1, 0.99], [0.3, 0.99, 0.94], [0.4, 0.97, 0.82], [0.48, 0.94, 0.66], [0.56, 0.9, 0.46], [0.62, 0.84, 0.26], [top, 0.78, 0.2]].filter((q, i, A) => i === A.length - 1 || q[0] < top - 0.02);
     const ring = ([t, a, b]) => { const hx = d / 2 * b * wide, hz = w / 2 * a, cr = Math.min(1, t / 0.12), pinch = Math.max(0, (t - 0.42) / 0.25); const R = rrect(lean(t), -drop - h + t * h, 0, hx, hz, Math.min(hx, hz) * 0.6), Q = []; R.forEach((p, i) => { Q.push(p); if (i === 11 || i === 23) { const n = R[(i + 1) % 24]; for (let k = 1; k < 10; k++) Q.push([p[0], p[1], p[2] + (n[2] - p[2]) * k / 10]); } });   /* (points along the broad sides too, or they stay flat) */ return Q.map(([x, y, z]) => { const sx = Math.sign(x - lean(t)) || 1, fold = cr * d * (0.035 * Math.sin(z / w * 23 + t * 6 + sx) + 0.045 * Math.sin(z / w * 11 - t * 9 + sx * 2));
       return [x + sx * fold * (1 - 0.5 * pinch) + 0.05 * d * Math.sin(z / w * 9 + t * 7), y - h * 0.09 * pinch * Math.pow(Math.abs(z) / hz, 2) - 0.02 * h * t * Math.abs(Math.sin(z / w * 7 + 0.6)), z]; }); };
@@ -187,11 +267,11 @@ function handGeo(T, kind, hex, s, down = false) {
         P.push([lean(top) + sd * (out + 0.007 + (cloth ? 0 : 0.05 * s * k * k)), y, z0 * q * (1 + 0.25 * k) + 0.02 * s * sd * k]); N.push([sd, 0.35, 0]); } S.ribbon(P, N, cloth ? 0.024 : 0.034, 0.004, cloth ? dark : main); }
   } else if (kind === 'tote') {   // a cloth shopping bag on two long handles
     w = 0.36 * s; h = 0.36 * s; d = 0.11 * s; drop = 0.2 * s;
-    body([[0, 0.84, 0.8], [0.03, 0.88, 0.95], [0.08, 0.9, 1], [0.2, 0.93, 1], [0.35, 0.95, 0.97], [0.5, 0.96, 0.92], [0.65, 0.98, 0.84], [0.8, 0.99, 0.7], [0.92, 1, 0.52], [0.97, 1, 0.38], [1, 1, 0.3]], main);   /* (11 rings, was 5) */
-    handle(w * 0.2, d * 0.14, drop, dark, 0.024); handle(w * 0.2, -d * 0.14, drop, dark, 0.024);
+    soft([[0, 0.84, 0.8], [0.03, 0.88, 0.95], [0.08, 0.9, 1], [0.2, 0.93, 1], [0.35, 0.95, 0.97], [0.5, 0.96, 0.92], [0.65, 0.98, 0.84], [0.8, 0.99, 0.7], [0.92, 1, 0.52], [0.97, 1, 0.38], [1, 1, 0.3]], 0.035, 0.934);
+    for (const sx of [1, -1]) { handle(w * 0.2, sx * d * 0.17, drop, dark, 0.024); for (const sz of [1, -1]) S.ribbon([[sx * d * 0.17, -drop - 0.012, sz * w * 0.2], [sx * d * 0.27, -drop - h * 0.08, sz * w * 0.2], [sx * d * 0.4, -drop - h * 0.2, sz * w * 0.2]], [[sx, 0.4, 0], [sx, 0.35, 0], [sx, 0.3, 0]], 0.024, 0.004, dark); }   // (and the ends of the straps, sewn down its sides)
   } else if (kind === 'carrier') {   // a plastic carrier bag, full at the bottom, gathered at the top
     w = 0.3 * s; h = 0.36 * s; d = 0.14 * s; drop = 0.07 * s;
-    body([[0, 0.7, 0.7], [0.07, 0.9, 1], [0.35, 1, 0.94], [0.7, 0.92, 0.55], [0.93, 0.7, 0.2], [1, 0.55, 0.1]], main);
+    soft([[0, 0.7, 0.7], [0.03, 0.82, 0.9], [0.07, 0.9, 1], [0.2, 0.97, 0.98], [0.35, 1, 0.94], [0.52, 0.98, 0.78], [0.7, 0.92, 0.55], [0.82, 0.82, 0.36], [0.93, 0.7, 0.2], [1, 0.55, 0.1]], 0.075);
     handle(w * 0.1, 0.004, drop, main, 0.03); handle(w * 0.1, -0.004, drop, main, 0.03);
   } else {   // a laptop case: stiff, flat, one short handle
     w = 0.4 * s; h = 0.29 * s; d = 0.085 * s; drop = 0.045 * s;
@@ -199,13 +279,19 @@ function handGeo(T, kind, hex, s, down = false) {
     const fl = []; for (const t of [0.5, 0.97]) fl.push(rrect(0, -drop - h + t * h, 0, d / 2 + 0.004, w / 2 * 0.99, 0.01)); S.loft(fl, dark, true);   // the flap
     handle(w * 0.14, 0, drop, trim, 0.02);
   }
-  const geo = S.build(T), P = geo.attributes.position, C = geo.attributes.color;
+  let geo = S.build(T);
+  if (printed) {   // its picture on both broad sides, the right way round on each: so a triangle takes the side it is on, and none is shared
+    const n = geo.attributes.position.count, uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const q = UV[i]; uv[i * 2] = q ? q[0] : 0; uv[i * 2 + 1] = q ? q[1] : -9; }
+    geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); const bb = geo.boundingBox, bs = geo.boundingSphere; geo = geo.toNonIndexed(); geo.boundingBox = bb; geo.boundingSphere = bs; const p = geo.attributes.position, u = geo.attributes.uv;
+    for (let i = 0; i < p.count; i += 3) { const sd = p.getX(i) + p.getX(i + 1) + p.getX(i + 2) > 0 ? 1 : -1; for (let k = i; k < i + 3; k++) { const plain = u.getY(k) < -1; u.setXY(k, plain ? 0.03 : 0.5 - sd * u.getX(k) * 0.96, plain ? 0.03 : u.getY(k)); } }
+  }
+  const P = geo.attributes.position, C = geo.attributes.color;
   for (let i = 0; i < P.count; i++) { const t = Math.min(1, Math.max(0, (P.getY(i) + drop + h) / h)), k = 0.62 + 0.38 * Math.sqrt(t); C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k); }   // darker toward the floor it stands on: one flat colour read as a cut-out (graphics reviews r135)
   o = { geo, w, h, d, drop }; K.geo.set(key, o); return o;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- fitting
-const ARM = /^(upperarm|lowerarm|hand|index|middle|pinky|ring|thumb)_/, LEG = /^(thigh|calf|foot|ball)_/, HEAD = /^head$/;
+const ARM = /^(upperarm|lowerarm|hand|index|middle|pinky|ring|thumb)_/, LEG = /^(thigh|calf|foot|ball)_/, HEAD = /^head$/, NECK = /^neck/;
 
 /** Measure a person for bags.  rest: a clone of the character in its rest pose, at the origin (its bones named plainly).  h: the person's height.
  *  Returns { ok, longHair, fz, midx, side, hip, size, top, fB, inv (the upper spine's frame, to hang the rucksack on), straps (a geometry, or null) } or null. */
@@ -219,48 +305,62 @@ export function fitBody(T, rest, h = 1.75) {
   rest.traverse((m) => {
     if (!m.isSkinnedMesh || !m.material) return; const name = m.material.name || ''; if (/^(eye_|scalp_|alpha_brows)/.test(name)) return;
     const hair = /^alpha_/.test(name), g = m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw4 = g.attributes.skinWeight; if (!si || !sw4) return;
-    m.skeleton.update(); const cls = m.skeleton.bones.map((b) => (ARM.test(b.name) ? 1 : LEG.test(b.name) ? 2 : HEAD.test(b.name) ? 3 : 0));
+    m.skeleton.update(); const cls = m.skeleton.bones.map((b) => (ARM.test(b.name) ? 1 : LEG.test(b.name) ? 2 : HEAD.test(b.name) ? 3 : NECK.test(b.name) ? 4 : 0));
     for (let i = 0; i < pos.count; i++) {
-      const w = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) w[cls[si.getComponent(i, k)] || 0] += sw4.getComponent(i, k);
+      const w = [0, 0, 0, 0, 0]; for (let k = 0; k < 4; k++) w[cls[si.getComponent(i, k)] || 0] += sw4.getComponent(i, k);
       if (!hair && (w[1] > 0.35 || w[3] > 0.3)) continue;
       m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); const x = fz * (v.x - midx), f = fz * v.z;
       if (hair) { if (v.y < shY + 0.02 && f < spF) hairBack++; continue; }
       if (v.y < hipY + 0.02 && v.y > hipY - 0.4) hip = Math.max(hip, Math.abs(x));
       if (w[2] > 0.3 || v.y < hipY - 0.08) continue;
-      torso.push([x, v.y, f]);
+      torso.push([x, v.y, f, m, i, w[4]]);
     }
   });
   const out = { ok: false, longHair: hairBack > 12, fz, midx, side, hip: hip || 0.17, straps: null };
   if (torso.length < 60) return out;
+  const thin = Math.min(1, Math.max(0, (1100 - torso.length / Math.min(1, (h / 1.75) ** 1.2)) / 500)), lift = BAGS.lift + 0.014 * thin, half = 0.022 + 0.02 * thin; out.torso = torso.length;   // (a far model's few points miss the swell of the cloth between them: straps are held further off it, and it is measured in thicker slices)
   const size = ruckSize(sw, shY - hipY, h), top = shY - 0.035 * size.s, bot = top - size.H;
   const back = torso.filter((p) => Math.abs(p[0]) < size.W / 2 && p[1] > bot && p[1] < top && p[2] < spF + 0.02).map((p) => p[2]).sort((a, b) => a - b); if (back.length < 8) return out;
   const fB = back[Math.floor(back.length * 0.03)] - 0.003;   // the bag lies on what sticks out most: the shoulder blades
-  // the body's radius round the spine, by height and bearing: the way a strap goes round the ribs
-  const fc = (fB + Math.max(...torso.filter((p) => p[1] > bot && p[1] < top).map((p) => p[2]))) / 2, DY = 0.03, NA = 24, y0 = bot - 0.06, rows = Math.ceil((top + 0.1 - y0) / DY), R = new Float32Array(rows * NA);
-  for (const p of torso) { const r = Math.floor((p[1] - y0) / DY); if (r < 0 || r >= rows) continue; const a = Math.atan2(p[0], p[2] - fc), c = ((Math.floor((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA, d = Math.hypot(p[0], p[2] - fc); if (d > R[r * NA + c]) R[r * NA + c] = d; }
-  const rad = (y, a) => { const r = Math.min(rows - 1, Math.max(0, Math.floor((y - y0) / DY))), c = ((Math.floor((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA; let m = 0; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr; if (rr < 0 || rr >= rows) continue; m = Math.max(m, R[rr * NA + (c + dc + NA) % NA]); } return m; };
-  const S = new Shape(), strap = new T.Color('#1b1c20'), yEnd = shY - 0.2 * size.s, xs = Math.min(0.7 * sw, size.W / 2 - 0.03); let made = 0;
+  // the body's radius round the spine at a height and bearing, as something drawn tight round it finds it: the convex outline of a slice.  The way a strap goes round the ribs
+  const fc = (fB + Math.max(...torso.filter((p) => p[1] > bot && p[1] < top).map((p) => p[2]))) / 2, ND = 72, slices = new Map(), CO = [], SN = []; for (let d = 0; d < ND; d++) { CO.push(Math.cos(d * 2 * Math.PI / ND)); SN.push(Math.sin(d * 2 * Math.PI / ND)); }
+  const slice = (y) => { const key = Math.round(y / 0.01); let H = slices.get(key); if (H) return H; H = new Float32Array(ND); for (const p of torso) if (Math.abs(p[1] - key * 0.01) < half && !(p[5] > 0.3)) for (let d = 0; d < ND; d++) { const v2 = p[0] * SN[d] + (p[2] - fc) * CO[d]; if (v2 > H[d]) H[d] = v2; } slices.set(key, H); return H; };
+  const rad1 = (y, a) => { const H = slice(y), ca = Math.cos(a), sa = Math.sin(a); let m = 9; for (let d = 0; d < ND; d++) { const c = CO[d] * ca + SN[d] * sa; if (c > 0.25) m = Math.min(m, H[d] / c); } return m > 8 ? 0 : m; };
+  const rad = (y, a) => { const f = Math.floor(y / 0.01), t = y / 0.01 - f; return rad1(f * 0.01, a) * (1 - t) + rad1((f + 1) * 0.01, a) * t; };
+  const runs = [], yEnd = shY - 0.2 * size.s, xs = h < 1.45 ? 0.82 * sw : Math.min(0.7 * sw, size.W / 2 - 0.03);   /* (a child's bag is narrow for the shoulders: at its own width the straps ran up the neck) */
+  let made = 0;
   for (const sd of [-1, 1]) {
     const over = (c) => c.filter((p) => p[1] >= yEnd && p[0] > fB - 0.03).length;   // (points over the shoulder: on the far model's sparse mesh 42 in the band left 3 there, and the strap was not made - man_kilt_casual)
-    let tol = BAGS.col, col = []; for (let k = 0; k < 4 && (col.length < 14 || over(col) < 6); k++, tol *= 1.7) col = torso.filter((p) => Math.abs(p[0] - sd * xs) < tol).map((p) => [p[2], p[1]]);
-    const line = overShoulder(col, [fB - 0.03, top - 0.03 * size.s], yEnd); if (!line) continue;
-    const pts = [], nrm = [], L = line.length;
+    let tol = BAGS.col, col = []; for (let k = 0; k < 4 && (col.length < 14 || over(col) < 6); k++, tol *= 1.7) col = torso.filter((p) => Math.abs(p[0] - sd * xs) < tol && !(p[5] > 0.3)).map((p) => [p[2], p[1]]);
+    const line = overShoulder(col, [fB - 0.02, top - 0.06 * size.s], yEnd); if (!line) continue;
+    const pts = [], nrm = [], L = line.length; let pk = 0; for (let i = 1; i < L; i++) if (line[i][1] > line[pk][1]) pk = i;
+    const x0 = Math.min(xs, size.W * 0.25), y0 = line[0][1], yp = line[pk][1], out_ = (i) => { const t = Math.min(1, Math.max(0, (yp - line[i][1]) / Math.max(0.05, yp - yEnd))); return xs + 0.2 * sw * t * t; }, run = (i) => (i >= pk ? out_(i) /* (down the chest it leans out to the armpit: straight down, it turned a hard corner in front of the ribs - blind reviews r144, both) */ : xs - (xs - x0) * Math.min(1, Math.max(0, (yp - line[i][1]) / Math.max(0.03, yp - y0))));   // (sewn on nearer the middle of the bag than the shoulder it goes over: the bag is rounded off at the top corners)
     for (let i = 0; i < L; i++) {   // lifted off the body along the outline's own normal
       const a = line[Math.max(0, i - 1)], b = line[Math.min(L - 1, i + 1)], tf = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tf, ty) || 1, n = [0, tf / l, -ty / l];   // (left of the way it runs: up at the top, forward down the chest)
-      pts.push([sd * xs, line[i][1] + n[1] * BAGS.lift, line[i][0] + n[2] * BAGS.lift]); nrm.push(n);
+      pts.push([sd * run(i), line[i][1] + n[1] * lift, line[i][0] + n[2] * lift]); nrm.push(n);
     }
     // round the ribs, under the arm, to the bottom corner of the bag
     const e = pts[L - 1], bx = sd * (size.W / 2 - 0.03), by = bot + 0.08 * size.s, bf = fB - 0.02, a0 = Math.atan2(e[0], e[2] - fc), a1 = Math.atan2(bx, bf - fc), r0 = Math.hypot(e[0], e[2] - fc), r1 = Math.hypot(bx, bf - fc), N = 9;
     for (let k = 1; k <= N; k++) {
-      const t = k / N, a = a0 + (a1 - a0) * t, y = e[1] + (by - e[1]) * t, r = Math.max(r0 + (r1 - r0) * t, k < N ? rad(y, a) + BAGS.lift : 0);
+      const t = k / N, a = a0 + (a1 - a0) * t, y = e[1] + (by - e[1]) * t, r = Math.max(r0 + (r1 - r0) * t, k < N ? rad(y, a) + lift : 0);
       pts.push([Math.sin(a) * r, y, fc + Math.cos(a) * r]); nrm.push([Math.sin(a), 0, Math.cos(a)]);
     }
-    S.ribbon(pts, nrm, BAGS.strapW * size.s, BAGS.strapT, strap); made++;
+    runs.push({ pts, nrm, corner: L - 1 }); made++;
   }
   // the frame the bag is built in (x across, y up, z forward, at the person's feet), as seen from the upper spine
   const F = new T.Matrix4().makeRotationY(fz > 0 ? 0 : Math.PI); F.setPosition(midx, 0, 0);
   out.inv = new T.Matrix4().copy(B.spine_03.matrixWorld).invert().multiply(F); out.size = size; out.top = top; out.bot = bot; out.fB = fB; out.strapN = made;
-  out.straps = made ? S.build(T) : null; out.ok = true;
+  if (made) {
+    // each place on a strap goes with the bones of the nearest points of the body
+    const near = (p) => { const N = []; let far = 9; for (const t of torso) { const e = t[1] - p[1]; if (e * e >= far) continue; const x = t[0] - p[0], z = t[2] - p[2], d = x * x + e * e + z * z; if (d >= far) continue; let k = N.length; while (k > 0 && N[k - 1][0] > d) k--; N.splice(k, 0, [d, t]); if (N.length > 8) N.pop(); if (N.length === 8) far = N[7][0]; }
+      const o = new Map(); let sum = 0; for (const [d, t] of N) { const k = 1 / (d + 4e-4), g = t[3].geometry.attributes, bs = t[3].skeleton.bones; for (let z = 0; z < 4; z++) { const w = g.skinWeight.getComponent(t[4], z) * k; if (w > 0) { const nm = bs[g.skinIndex.getComponent(t[4], z)].name; o.set(nm, (o.get(nm) || 0) + w); sum += w; } } } return [...o].map(([nm, w]) => [nm, w / sum]); };
+    const push = (p, t) => { const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, on = sm((shY - 0.05 * size.s - p[1]) / 0.06) * sm((1 - t) / 0.12); if (on <= 0) return p; const a = Math.atan2(p[0], p[2] - fc), r = Math.hypot(p[0], p[2] - fc), k = 1 + on * Math.max(0, (rad(p[1], a) + lift + 0.003) / r - 1); return [p[0] * k, p[1], fc + (p[2] - fc) * k]; };
+    const TR = []; if (thin < 0.3) { const by = new Map(); torso.forEach((t, k) => { let m = by.get(t[3]); if (!m) by.set(t[3], m = new Map()); m.set(t[4], k); }); for (const [m, map] of by) { const ix = m.geometry.index; for (let i = 0, c = ix ? ix.count : m.geometry.attributes.position.count; i < c; i += 3) { const v = [0, 1, 2].map((z) => map.get(ix ? ix.getX(i + z) : i + z)); if (v.some((k) => k == null)) continue; const [a, b, d] = v.map((k) => torso[k]); if (Math.max(a[1], b[1], d[1]) < bot) continue; TR.push([a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2], d[0] - a[0], d[1] - a[1], d[2] - a[2]]); } } }
+    const ray = (o, n) => { let best = 9; const dx = -n[0], dy = -n[1], dz = -n[2]; for (const t of TR) { if (Math.abs(t[1] - o[1]) > 0.12 || Math.abs(t[0] - o[0]) > 0.12) continue; const px = dy * t[8] - dz * t[7], py = dz * t[6] - dx * t[8], pz = dx * t[7] - dy * t[6], det = t[3] * px + t[4] * py + t[5] * pz; if (Math.abs(det) < 1e-12) continue; const sx = o[0] - t[0], sy = o[1] - t[1], sz = o[2] - t[2], u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue; const qx = sy * t[5] - sz * t[4], qy = sz * t[3] - sx * t[5], qz = sx * t[4] - sy * t[3], v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue; const e = (t[6] * qx + t[7] * qy + t[8] * qz) / det; if (e > 0 && e < best) best = e; } return best; };
+    const gap = (p, n, sd) => { let m = 9; for (const k of [-0.8, 0, 0.8]) m = Math.min(m, ray(p.map((c, x) => c + n[x] * 0.03 + sd[x] * k * BAGS.strapW * size.s / 2), n)); return m > 0.1 ? null : m - 0.03 - 0.002; };
+    out.straps = strapGeo(T, runs, size.s, near, (nm) => new T.Matrix4().copy(B[nm].matrixWorld).invert().multiply(F), push, thin < 0.3 ? gap : null);
+  }
+  out.ok = true;
   return out;
 }
 
@@ -276,7 +376,7 @@ export function wearBag(T, obj, bag, fit, h = 1.75) {
     const on = new T.Group(); on.name = 'bag_on'; on.matrixAutoUpdate = false; on.matrix.copy(fit.inv); B.spine_03.add(on);
     let body = lugObj(T, bag.style === 'hike' ? 'ruck_hike' : 'ruck_day', bag.colour);
     if (body) body.scale.set(fit.size.W / 0.30, fit.size.H / 0.45, fit.size.D / 0.16); else { body = new T.Mesh(ruckGeo(T, fit.size, bag.colour), K.mat); body.name = 'bag_ruck'; } rig.home = new T.Vector3(0, fit.bot, fit.fB); rig.mesh = body; rig.on = on;
-    if (fit.straps) { rig.straps = new T.Mesh(fit.straps, K.mat); rig.straps.name = 'bag_straps'; on.add(rig.straps); }
+    if (fit.straps) { const st = rig.straps = new T.SkinnedMesh(fit.straps.geo, strapMat(T)); st.name = 'bag_straps'; st.frustumCulled = false; st.bind(new T.Skeleton(fit.straps.bones.map((b) => B[b]), fit.straps.inv.map((m) => m.clone())), new T.Matrix4()); obj.add(st); }   // (last, after the body's own meshes)
     rig.h = fit.size.H; rig.d = fit.size.D; rig.w = fit.size.W;
   } else if (bag.kind === 'trolley' && LUG && LUG.trolley_cabin) {
     // a wheeled suitcase: it stands on the floor by its owner, is towed behind them on two wheels when they walk, and is carried by its top handle on the stairs
@@ -288,7 +388,7 @@ export function wearBag(T, obj, bag, fit, h = 1.75) {
     const lg = lugObj(T, LUG_OF[bag.kind], bag.colour), kind = lg ? bag.kind : PLAIN_OF[bag.kind] || bag.kind;
     if (lg) { const ud = LUG[LUG_OF[bag.kind]].ud, k = bag.kind === 'case' ? Math.max(0.85, s) : s; lg.scale.setScalar(k); rig.mesh = lg; rig.h = ud.h * k; rig.d = ud.w * k; rig.w = ud.d * k; rig.drop = ud.drop * k; rig.lug = bag.kind === 'holdall'; rig.grip = B.middle_01_l || B.hand_l; rig.gripR = B.middle_01_r || B.hand_r; rig.tip = B.middle_02_l || null; rig.tipR = B.middle_02_r || null; }
     else {
-    const g = handGeo(T, kind, bag.colour, kind === 'case' ? Math.max(0.85, s) : s); rig.mesh = new T.Mesh(g.geo, K.mat); rig.mesh.name = 'bag_' + bag.kind; if (/^(tote|carrier)$/.test(kind)) { rig.geoUp = g.geo; rig.geoDown = handGeo(T, kind, bag.colour, s, true).geo; }
+    const g = handGeo(T, kind, bag.colour, kind === 'case' ? Math.max(0.85, s) : s); rig.mesh = new T.Mesh(g.geo, K.mat); rig.mesh.name = 'bag_' + bag.kind; if (/^(tote|carrier)$/.test(kind)) { rig.geoUp = g.geo; rig.geoDown = handGeo(T, kind, bag.colour, s, true).geo; rig.matUp = rig.mesh.material = printMat(T, kind, bag.colour); rig.matDown = K.mat; }
     rig.h = g.h; rig.d = g.d; rig.w = g.w; rig.drop = g.drop; rig.grip = B.middle_01_l || B.hand_l; rig.gripR = B.middle_01_r || B.hand_r; rig.tip = B.middle_02_l || null; rig.tipR = B.middle_02_r || null; }
   }
   rig.obj = obj; rig.m = new T.Matrix4(); rig.v = new T.Vector3(); rig.u = new T.Vector3();
@@ -305,7 +405,7 @@ export function stepBag(rig, sit, pole, fresh, o) {
   if (where !== rig.where) {
     rig.where = where; rig.gh = -1; if (mesh.parent) mesh.parent.remove(mesh);
     if (where === 'back') { rig.on.add(mesh); mesh.position.copy(rig.home); mesh.rotation.set(0, 0, 0); } else obj.add(mesh);
-    if (rig.straps) rig.straps.visible = where === 'back'; if (rig.geoDown) mesh.geometry = where === 'lap' ? rig.geoDown : rig.geoUp;
+    if (rig.straps) rig.straps.visible = where === 'back'; if (rig.geoDown) { mesh.geometry = where === 'lap' ? rig.geoDown : rig.geoUp; mesh.material = where === 'lap' ? rig.matDown : rig.matUp; }
   }
   if (where === 'back') return;
   const fz = fit.fz;
@@ -343,10 +443,10 @@ export function stepBag(rig, sit, pole, fresh, o) {
       at(B.foot_l, v); at(B.foot_r, u); const ax = (v.x + u.x) / 2;
       // in front of the toes, not the ankles: set against the ankles the left shin went into a rucksack (66 of 99 people) and long feet into a briefcase (review 10)
       let af = fz * Math.max(fz * v.z, fz * u.z); if (B.ball_l && B.ball_r) { at(B.ball_l, rig.v2 || (rig.v2 = v.clone())); at(B.ball_r, rig.u2 || (rig.u2 = u.clone())); af = fz * Math.max(fz * af, fz * rig.v2.z + 0.06, fz * rig.u2.z + 0.06); }
-      const base = Math.min(v.y, u.y) - 0.075 * rig.s, ruck = rig.kind === 'ruck';   // (a rucksack's origin is its base; a bag carried by its handles has the top of the handles at its origin)
       // a tote, a carrier bag, a shopper or a handbag is set down facing its owner, its broad side to the shins (review 15: stood edge on, from the aisle they read as slivers);
       // a holdall and a case keep their length across the feet - turned, they reach a neighbour's feet
       const turn = /^(tote|carrier|shopper|handbag)$/.test(rig.kind), ext = turn ? Math.min(rig.w, rig.d) : rig.d;   // (turned, its thin side is what reaches into the aisle - review 16 found the edge at the car's middle)
+      const ruck = rig.kind === 'ruck', base = Math.min(Math.min(v.y, u.y) - 0.075 * rig.s, o && o.floor !== undefined ? o.floor + ext * 0.07 : 1e9);   // (a rucksack's origin is its base; a bag carried by its handles has the top of the handles at its origin. Never higher than standing on the floor, its lean allowed for: a small child's feet hang)
       mesh.position.set(ax, ruck ? base : base + rig.h + rig.drop, af + fz * (ext * 0.5 + 0.02)); mesh.rotation.set(turn ? 0 : -fz * 0.14, ruck ? (fz > 0 ? 0 : Math.PI) : turn ? Math.PI / 2 : 0, turn ? fz * 0.14 : 0); }   // (end on to the seat row: broadside, a neighbour's bag stood inside it - review 12)   // (its base on the level of the soles: the ankle joints are ~7.5 cm up)
     else if (/case|tote/.test(rig.kind)) { mesh.position.set(hx + (kx - hx) * 0.1, top + rig.d * 0.5, hf + fz * (0.07 - rig.drop)); mesh.rotation.set(-fz * Math.PI / 2, 0, 0); }   // lying flat on the thighs, handles to the belly (review 1: every lap bag stood bolt upright)
     else { mesh.position.set(hx + (kx - hx) * 0.45, top + rig.h + rig.drop * 0.55, hf + (kf - hf) * 0.45); mesh.rotation.set(0, Math.PI / 2, 0); }   // standing on the lap, broadside on
@@ -524,4 +624,4 @@ function trailer(rig, o, t, gx, gz, yaw) {
 }
 
 /** take a bag off a clone (the clone is being thrown away; the geometries and the material are shared and stay) */
-export function dropBag(rig) { if (!rig) return; for (const o of [rig.mesh, rig.on, rig.straps]) if (o && o.parent) o.parent.remove(o); }
+export function dropBag(rig) { if (!rig) return; if (rig.straps) rig.straps.skeleton.dispose(); for (const o of [rig.mesh, rig.on, rig.straps]) if (o && o.parent) o.parent.remove(o); }

@@ -170,7 +170,7 @@ if ( uLegK > 0.0 ) {
 	   it came out again under the edge of the seat, and the seat's cover showed between the lap and the hem */
 	float fwd = sign( knee0.z + knee1.z - hip0.z - hip1.z ), sat = 1.0 - max( hang0, hang1 );
 	float over = max( ( legP.z - 0.5 * ( hip0.z + hip1.z ) ) * fwd - uLegSeat.y - 0.01, 0.0 );   /* (past the edge it may hang, the lower the further out: let go at once, the small girl's hem went through the corner of the seat in spikes) */
-	legP.y += max( uLegSeat.x + 0.006 - 1.2 * over - legP.y, 0.0 ) * sat;
+	legP.y += max( uLegSeat.x + 0.012 - 1.2 * over - legP.y, 0.0 ) * sat;
 	transformed = mix( transformed, legP, uLegK );
 }
 #endif
@@ -362,7 +362,7 @@ export function fitHoseLegs(THREE, root) {
   const skinCol = skinColour(T, skin, rig);
   // the tubes
   const pos = [], colr = [], si = [], sw = [], ind = [], N = H.seg, radii = [];
-  const st = [[0, 0.04, 1, 0], [0, 0.25, 1, 0], [0, 0.5, 1, 0], [0, 0.74, 1, 0], [0, 0.9, 0.82, 0.18], [0, 1, 0.5, 0.5], [1, 0.07, 0.2, 0.8], [1, 0.18, 0, 1], [1, 0.32, 0, 1], [1, 0.47, 0, 1], [1, H.to, 0, 1]];
+  const st = [[0, 0.04, 1, 0], [0, 0.25, 1, 0], [0, 0.5, 1, 0], [0, 0.68, 1, 0], [0, 0.74, 1, 0], [0, 0.79, 0.95, 0.05], [0, 0.845, 0.89, 0.11], [0, 0.9, 0.82, 0.18], [0, 0.95, 0.66, 0.34], [0, 1, 0.5, 0.5], [1, 0.035, 0.35, 0.65], [1, 0.07, 0.2, 0.8], [1, 0.125, 0.08, 0.92], [1, 0.18, 0, 1], [1, 0.32, 0, 1], [1, 0.47, 0, 1], [1, H.to, 0, 1]];
   for (let L = 0; L < 2; L++) {
     const hip = rig.J[L * 3], knee = rig.J[L * 3 + 1], ank = rig.J[L * 3 + 2], R = rh[L], t0 = Math.min(0.3, Math.max(0.03, top[L]));
     const sock = [[t0 - 0.006, 0.9, sockCol], [t0, 1.01, sockCol], [0.32, 1, sockCol], [0.47, 1, sockCol], [0.62, 1, sockCol], [0.78, 1, sockCol], [0.9, 1, sockCol], [0.98, 1, sockCol]].filter((e, i) => i < 2 || e[0] > t0 + 0.05);
@@ -816,6 +816,11 @@ export function armProbe(THREE, obj) {
 // the hair, as a thin cap on the skin: a gap in the hair now shows hair-coloured roots. The cap uses the skin's own vertices (no new geometry, same bones).
 // Which skin is "under the hair": seen from the middle of the head, some hair lies in that direction, near the skin. Small holes in that cover are closed up
 // (they are the very patches this is for); the face, the ears and the neck are never included.
+/* the cap's front edge: strand ends of uneven length, 1 - 3 mm wide, over the roots painted on the forehead. Cut along one level line it was the straight lid of a helmet, a finger's width above them */
+const STRANDY = `
+float scH(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+float scN(float x) { float i = floor(x), f = fract(x); return mix(scH(i), scH(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+float scStrand(vec2 q) { float a = atan(q.x, q.y); float s = scN(a * 95.0 + 400.0 + 6.0 * vScRest.y / uScD) * 0.55 + scN(a * 41.0 + 190.0) * 0.27 + scN(a * 8.0 + 40.0) * 0.3; return s * s; }`;
 const SCALP = { topUp: 1.5, topFw: 1.0, lineUp: 0.35, near: 0.6, under: 0.07, ang: 0.07, close: 0.34, sparse: 0.6, brow: 0.92, ear: 0.2, front: 0.3, back: 0.7, nape: 1.0, minTris: 12, smooth: 3 };   // lengths in eye-to-eye distances
 
 /** The hair models are 850 triangles a head and their outline showed it: "faceted silhouette", "chiselled helmet" (every round to r140). Every edge that bends is split, twice over, and the new
@@ -823,9 +828,26 @@ const SCALP = { topUp: 1.5, topFw: 1.0, lineUp: 0.35, near: 0.6, under: 0.07, an
  *  and nothing opens. Creases, and sheets lying back to back, are left. Returns the triangles added */
 export function roundHair(THREE, root, o = {}) {
   let added = 0, ey = 0, en = 0; root.traverse((m) => { if (m.isSkinnedMesh && m.material && /^eye_/.test(m.material.name || '')) { const E = m.geometry.attributes.position; for (let i = 0; i < E.count; i++) { ey += E.getY(i); en++; } } }); if (en) ey /= en;
-  root.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !/^alpha_hair/.test(m.material.name || '') || m.geometry.userData.rounded) return; m.geometry.userData.rounded = true; for (let k = 0; k < (o.levels || 2); k++) added += roundOnce(THREE, m.geometry, o.bend || 0.00045);
+  root.traverse((m) => { if (!m.isSkinnedMesh || !m.material || !/^alpha_hair/.test(m.material.name || '') || m.geometry.userData.rounded) return; m.geometry.userData.rounded = true; for (let k = 0; k < (o.levels != null ? o.levels : 2); k++) added += roundOnce(THREE, m.geometry, o.bend || 0.00045);
     /* (how far this is hairline, over the forehead and temples, and not the hanging ends of a bob: the shader breaks the one into strands and leaves the other) */
     if (en) { const P = m.geometry.attributes.position, U = new Float32Array(P.count); for (let i = 0; i < P.count; i++) { const t = Math.min(1, Math.max(0, (P.getY(i) - ey + 0.035) / 0.03)); U[i] = t * t * (3 - 2 * t); } m.geometry.setAttribute('aHairUp', new THREE.BufferAttribute(U, 1)); } }); return added;
+}
+/** Loose hairs. Every outline was as clean as a helmet's: now some hundred single hairs stand a few millimetres off each near head, part of the hair's own mesh (no draw call; 6 triangles a hair).
+ *  Each grows from a point of the surface, lies along it and lifts at its middle or its end, and is a blade standing on edge, so that it shows where the head turns away from the camera and is gone (the
+ *  shader fades what is side-on) where the hair is seen from in front. Long hair's fall; cropped hair's are short and go every way */
+export function looseHairs(THREE, root, count = 110) {
+  let made = 0, hat = false, ey = 0, en = 0; root.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^cloth_(cap_|tophat|beret|glengarry)/.test(nm)) hat = true; if (/^eye_/.test(nm)) { const E = m.geometry.attributes.position; for (let i = 0; i < E.count; i++) { ey += E.getY(i); en++; } } }); if (hat || !en) return 0; ey /= en;
+  root.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || '', g = m.geometry; if (!/^alpha_hair_.*\.png/.test(nm) || /afro/.test(nm) || g.userData.loose || g.userData.hatted || !g.index || !g.attributes.normal) return; g.userData.loose = true;
+    const crop = /short0|maxhair|grump/.test(nm), P = g.attributes.position, N = g.attributes.normal, n = P.count, names = Object.keys(g.attributes), add = {}, ix = Array.from(g.index.array); for (const k of names) add[k] = []; let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    let cx = 0, cz = 0, c = 0, top = -1e9; for (let i = 0; i < n; i++) if (P.getY(i) > ey) { cx += P.getX(i); cz += P.getZ(i); c++; top = Math.max(top, P.getY(i)); } if (!c) return; cx /= c; cz /= c; let next = n; const a = new THREE.Vector3(), nn = new THREE.Vector3(), d = new THREE.Vector3(), side = new THREE.Vector3(), q = new THREE.Vector3();
+    for (let tries = 0, got = 0; got < count * (crop ? 0.7 : 1) && tries < count * 14; tries++) { const v = Math.floor(rnd() * n); a.fromBufferAttribute(P, v); nn.fromBufferAttribute(N, v); const out = (a.x - cx) * nn.x + (a.z - cz) * nn.z + (a.y - ey - 0.02) * nn.y; if (a.y < ey + (crop ? 0.05 : -0.02) || out < 0.03 || (a.z < cz - 0.06 && a.y < ey + 0.075)) continue;   /* (the outer face only, and none over the brow) */
+      if (crop) d.set(rnd() - 0.5, rnd() * 0.6 - 0.1, rnd() - 0.5); else d.set((rnd() - 0.5) * 0.5 + (a.x - cx) * 4, -1, (rnd() - 0.5) * 0.5 + (a.z - cz) * 4); d.addScaledVector(nn, -d.dot(nn)); if (d.length() < 0.15) continue; d.normalize(); side.crossVectors(d, nn).normalize();
+      const L = crop ? 0.012 + 0.014 * rnd() : 0.03 + 0.045 * rnd(), lift = crop ? 0.0015 + 0.0035 * rnd() : 0.002 + 0.005 * rnd() * rnd(), end = rnd() < 0.45, w = 0.00035 + 0.0002 * rnd(), sway = (rnd() - 0.5) * 0.006; got++;
+      for (let k = 0; k < 4; k++) { const t = k / 3, h = end ? lift * t * t : lift * 4 * t * (1 - t) - 0.001 * t, bow = crop ? 0 : -L * L * t * t * 3.5; q.copy(a).addScaledVector(d, L * t).addScaledVector(nn, h + bow).addScaledVector(side, sway * t * t); const ww = w * (1 - 0.75 * t);
+        for (const e of [-1, 1]) for (const nm2 of names) { const T = g.attributes[nm2], o = add[nm2]; if (nm2 === 'position') o.push(q.x + nn.x * ww * e, q.y + nn.y * ww * e, q.z + nn.z * ww * e); else if (nm2 === 'normal') o.push(side.x, side.y, side.z); else if (nm2 === 'aHairUp') o.push(0); else for (let j = 0; j < T.itemSize; j++) o.push(T.getComponent(v, j)); }
+        if (k < 3) ix.push(next, next + 1, next + 2, next + 1, next + 3, next + 2); next += 2; } }
+    for (const nm2 of names) { const T = g.attributes[nm2], it = T.itemSize, arr = new (nm2 === 'skinIndex' ? Uint16Array : Float32Array)(next * it); for (let i = 0; i < n; i++) for (let j = 0; j < it; j++) arr[i * it + j] = T.getComponent(i, j); arr.set(add[nm2], n * it); g.setAttribute(nm2, new THREE.BufferAttribute(arr, it)); }
+    g.setIndex(ix); g.computeBoundingSphere(); g.computeBoundingBox(); made += (next - n) / 8; }); return made;
 }
 function roundOnce(THREE, g, bend) {
   const P = g.attributes.position, N = g.attributes.normal, n = P.count; if (!N || n > 30000) return 0; const src = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
@@ -921,6 +943,7 @@ export function fitScalp(THREE, root, o = {}) {
   cg.setIndex(out); if (g.boundingSphere) cg.boundingSphere = g.boundingSphere.clone(); if (g.boundingBox) cg.boundingBox = g.boundingBox.clone();
   const hm = hair[0].material, col = S.col ? new T.Color(S.col) : hairColour(T, hm).multiplyScalar(S.dim || 1);   /* (col: sRGB, read off the lit strands where the texture's mean is far darker than they render - review 82) */   /* (dim: the texture's mean under a light dyed tint reads lighter and flatter than the shaded strands - a wedge at the parting, review 81) */
   const mat = new T.MeshStandardMaterial({ color: col, roughness: Math.max(0.92, hm.roughness != null ? hm.roughness : 0), metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); mat.name = 'scalp_' + (hm.name || '');
+  mat.alphaToCoverage = true;   /* (its front edge is strand ends, below) */
   if (!sparse) {   // the edge of the cap is cut across its outermost triangles, half way between a covered vertex and a bare one, so the hairline is a smooth line and not the saw-teeth of the mesh
     // (low: behind the ears - not at the nape, between them - the cap stops this far below the eyes, in eye widths. Hair drawn up into a ponytail ends there in
   // see-through tips, and a cap reaching as far as the hair mesh showed under them as flat hair-coloured shapes: user report, a dark mark behind ya_winter's ear)
@@ -930,25 +953,25 @@ export function fitScalp(THREE, root, o = {}) {
     const U = { uScC: { value: new T.Vector3(cx, ey, cz) }, uScF: { value: new T.Vector2(fx, fz) }, uScD: { value: d } };
     mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aScCov; varying float vScCov; varying vec3 vScRest;\nvoid main() {').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvScCov = aScCov; vScRest = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying float vScCov; varying vec3 vScRest; uniform vec3 uScC; uniform vec2 uScF; uniform float uScD;
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying float vScCov; varying vec3 vScRest; uniform vec3 uScC; uniform vec2 uScF; uniform float uScD; float scEdge = 1.0;${STRANDY}
 void main() {
 \tif (vScCov < 0.5) discard;
 \tvec2 scq = vScRest.xz - uScC.xz; float scf = dot(scq, uScF), scs = abs(dot(scq, vec2(uScF.y, -uScF.x))), sct = atan(scs, scf);
-\tif (sct < 1.6 && (vScRest.y - uScC.y) / uScD < mix(${(S.brow + S.lineUp).toFixed(3)}, ${S.ear.toFixed(3)}, smoothstep(1.0, 1.8, sct))) discard;${S.low != null ? `
-\tif ((vScRest.y - uScC.y) / uScD < mix(-9.0, ${S.low.toFixed(3)}, smoothstep(1.4, 1.7, sct) * (1.0 - smoothstep(2.5, 2.8, sct)))) discard;` : ''}`); };
-    mat.customProgramCacheKey = () => 'scalpedge5:' + (S.brow + S.lineUp).toFixed(3) + ':' + S.ear.toFixed(3) + ':' + (S.low != null ? S.low.toFixed(3) : '-');   /* (the numbers are in the shader text: under one key every cap drew with the first one compiled, and sum_crop_bike's brow never reached the GPU - review 83) */
+\tif (sct < 1.6) { float scr = (vScRest.y - uScC.y) / uScD - mix(${(S.brow + S.lineUp).toFixed(3)}, ${S.ear.toFixed(3)}, smoothstep(1.0, 1.8, sct)) + 0.34 * scStrand(scq); scEdge = clamp(scr / max(fwidth(scr), 1e-4) + 0.5, 0.0, 1.0); if (scEdge <= 0.0) discard; }${S.low != null ? `
+\tif ((vScRest.y - uScC.y) / uScD < mix(-9.0, ${S.low.toFixed(3)}, smoothstep(1.4, 1.7, sct) * (1.0 - smoothstep(2.5, 2.8, sct)))) discard;` : ''}`).replace('#include <alphatest_fragment>', 'diffuseColor.a *= scEdge;\n#include <alphatest_fragment>'); };
+    mat.customProgramCacheKey = () => 'scalpedge7:' + (S.brow + S.lineUp).toFixed(3) + ':' + S.ear.toFixed(3) + ':' + (S.low != null ? S.low.toFixed(3) : '-');   /* (the numbers are in the shader text: under one key every cap drew with the first one compiled, and sum_crop_bike's brow never reached the GPU - review 83) */
   }
 
   if (sparse) {   // the hairline, in the head's own (bind) space: high over the brow, down past the temple to just over the ear, down again to the nape behind it
     const U = { uScC: { value: new T.Vector3(cx, ey, cz) }, uScF: { value: new T.Vector2(fx, fz) }, uScD: { value: d } };
     mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vScRest;\nvoid main() {').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvScRest = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vScRest; uniform vec3 uScC; uniform vec2 uScF; uniform float uScD;
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vScRest; uniform vec3 uScC; uniform vec2 uScF; uniform float uScD; float scEdge = 1.0;${STRANDY}
 void main() {
 \tvec2 scq = vScRest.xz - uScC.xz; float scf = dot(scq, uScF), scs = abs(dot(scq, vec2(uScF.y, -uScF.x))), sct = atan(scs, scf);
 \tfloat scl = mix(${(S.brow - 0.1).toFixed(3)}, ${S.ear.toFixed(3)}, smoothstep(0.85, 1.5, sct)); scl = mix(scl, ${(-S.nape + 0.1).toFixed(3)}, smoothstep(2.0, 2.5, sct));
-\tif ((vScRest.y - uScC.y) / uScD < scl) discard;`); };
-    mat.customProgramCacheKey = () => 'scalpline1:' + S.brow.toFixed(3) + ':' + S.ear.toFixed(3) + ':' + S.nape.toFixed(3);
+\tfloat scr = (vScRest.y - uScC.y) / uScD - scl + (sct < 1.9 ? 0.2 * scStrand(scq) : 0.0); scEdge = clamp(scr / max(fwidth(scr), 1e-4) + 0.5, 0.0, 1.0); if (scEdge <= 0.0) discard;`).replace('#include <alphatest_fragment>', 'diffuseColor.a *= scEdge;\n#include <alphatest_fragment>'); };
+    mat.customProgramCacheKey = () => 'scalpline3:' + S.brow.toFixed(3) + ':' + S.ear.toFixed(3) + ':' + S.nape.toFixed(3);
   }
   const cap = new T.SkinnedMesh(cg, mat); cap.name = 'scalp_cap'; cap.position.copy(skin.position); cap.quaternion.copy(skin.quaternion); cap.scale.copy(skin.scale);
   cap.frustumCulled = skin.frustumCulled; cap.castShadow = false; cap.receiveShadow = skin.receiveShadow; cap.renderOrder = skin.renderOrder;
@@ -956,13 +979,114 @@ void main() {
   return (g.userData.scalp = { tris: out.length / 3, verts, covered: verts - filled, filled, cand: nc, sparse, color: '#' + col.getHexString() });
 }
 
+/** A hair picture made even, in place (px: the RGBA bytes, w x h): what is left is its strands, light and dark about one middle grey, as strong here as there. The pictures had highlights and shade
+ *  the size of a hand painted in, and the ones lightened for fair and grey heads are clipped to white and cut to black between: on the head a tortoiseshell, a cow-hide, a plaid
+ *  (reviews to r272). Every texel is set by how far it stands from the mean of the strands about it (some 5 % of the picture round), measured in their own spread. Clear texels take the
+ *  middle grey, so nothing bleeds into the mips. Returns the mean colour the picture had, linear, and the mean it has now, or null for an empty picture: the shader puts the colour back */
+export function evenStrands(px, w, h) {
+  const k = Math.max(1, Math.round(w / 128)), gw = Math.ceil(w / k), gh = Math.ceil(h / k), n = gw * gh, A = new Float32Array(n), S = new Float32Array(n), Q = new Float32Array(n), lin = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  let r = 0, g = 0, b = 0, na = 0; for (let y = 0; y < h; y += 2) { const row = Math.floor(y / k) * gw; for (let x = 0, i = y * w * 4; x < w; x += 2, i += 8) { if (px[i + 3] < 100) continue; const L = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255, c = row + Math.floor(x / k); A[c]++; S[c] += L; Q[c] += L * L; r += lin[px[i]]; g += lin[px[i + 1]]; b += lin[px[i + 2]]; na++; } } if (!na) return null;
+  const T = new Float32Array(Math.max(gw, gh)), blur = (F) => { for (let pass = 0; pass < 4; pass++) { const across = pass % 2 === 0, N = across ? gw : gh, M = across ? gh : gw, st = across ? 1 : gw, sm = across ? gw : 1; for (let m = 0; m < M; m++) { const o = m * sm; for (let i = 0; i < N; i++) { let s = 0; for (let j = Math.max(0, i - 3); j <= Math.min(N - 1, i + 3); j++) s += F[o + j * st]; T[i] = s; } for (let i = 0; i < N; i++) F[o + i * st] = T[i]; } } };
+  blur(A); blur(S); blur(Q); const D = new Float32Array(n); for (let i = 0; i < n; i++) { const a = A[i] || 1, m = S[i] / a; D[i] = 0.16 / Math.max(Math.sqrt(Math.max(0, Q[i] / a - m * m)), 0.14 * m + 0.006); S[i] = m; }
+  let now = 0, nn = 0; const Z = new Float32Array(w * h), R0 = new Float32Array(gw + 1), R1 = new Float32Array(gw + 1);
+  for (let y = 0, i = 0; y < h; y++) { const fy = Math.min(gh - 1, Math.max(0, (y + 0.5) / k - 0.5)), y0 = Math.floor(fy), y1 = Math.min(gh - 1, y0 + 1), ty = fy - y0; for (let c = 0; c < gw; c++) { R0[c] = S[y0 * gw + c] * (1 - ty) + S[y1 * gw + c] * ty; R1[c] = D[y0 * gw + c] * (1 - ty) + D[y1 * gw + c] * ty; } R0[gw] = R0[gw - 1]; R1[gw] = R1[gw - 1];
+    for (let x = 0; x < w; x++, i++) { const fx = Math.max(0, (x + 0.5) / k - 0.5), x0 = Math.min(gw - 1, Math.floor(fx)), tx = Math.min(1, fx - x0), p = i * 4; Z[i] = px[p + 3] < 100 ? 0 : ((px[p] * 0.3 + px[p + 1] * 0.59 + px[p + 2] * 0.11) / 255 - R0[x0] * (1 - tx) - R0[x0 + 1] * tx) * (R1[x0] * (1 - tx) + R1[x0 + 1] * tx); } }
+  for (let y = 0, i = 0; y < h; y++) { const up = y ? -w : 0, dn = y < h - 1 ? w : 0; for (let x = 0; x < w; x++, i++) { const l = x ? -1 : 0, q = x < w - 1 ? 1 : 0, p = i * 4; let v = 128;   /* (softened by a texel: the files hold 48 to 256 colours, and the steps between them were drawn as contour lines) */
+    if (px[p + 3] >= 100) { const z = Z[i] * 0.28 + (Z[i + l] + Z[i + q] + Z[i + up] + Z[i + dn]) * 0.12 + (Z[i + up + l] + Z[i + up + q] + Z[i + dn + l] + Z[i + dn + q]) * 0.06; v = Math.round(255 * (0.5 + Math.min(0.42, Math.max(-0.4, z * 1.25)))); now += lin[v]; nn++; } px[p] = px[p + 1] = px[p + 2] = v; } }
+  return { was: [r / na, g / na, b / na], now: now / nn };
+}
+
 const HAIRCOL = new WeakMap();
 /** the colour hair is drawn in, on the whole: the middle of its picture where it is not see-through, times the material's colour */
-function hairColour(THREE, m) {
+export function hairColour(THREE, m) {
   const col = m.color ? m.color.clone() : new THREE.Color(0x2a2018), img = m.map && m.map.image;
   if (!img || typeof document === 'undefined') return m.map ? col.multiplyScalar(0.55) : col;
   let a = HAIRCOL.get(img);
   if (a === undefined) { a = null; try { const cv = document.createElement('canvas'), w = cv.width = 64, h = cv.height = 64, x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h); const px = x.getImageData(0, 0, w, h).data; let r = 0, gg = 0, b = 0, k = 0;
       for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 128) { r += px[i]; gg += px[i + 1]; b += px[i + 2]; k++; } if (k) a = new THREE.Color().setRGB(r / k / 255, gg / k / 255, b / k / 255, THREE.SRGBColorSpace); } catch (e) { a = null; } HAIRCOL.set(img, a); }
   return a ? col.multiply(a) : col.multiplyScalar(0.55);
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Kilts.
+// The kilts in the file are 72 faces round with seven soft waves a side and a tartan 27 pixels to the sett: from in front a stiff printed board, square at the hip and the hem, and on the weights of two
+// thighs it sheared into a slab at every stride (blind reviews to set 141: "a stiff board with square corners"). The cloth is laid out afresh on the old one's outline: a flat apron across the front, its free
+// edge at the wearer's right, and thirty knife pleats round the rest, sewn flat at the waist and opening toward the hem, each darker in its fold. Its picture is one sett to a unit of uv, running on over the
+// pleats as a kilt pleated to the sett does.
+const ss01 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** m: the kilt's mesh, bind pose, facing -z. bell: hang it as one bell for someone who never sits: narrowed to a line from the waist to the hem, all on the pelvis, and swung by kiltSwing. Returns { front(x, y): z of the cloth's front, y0, y1, k } */
+export function pleatKilt(THREE, m, bell) {
+  const g = m.geometry; if (g.userData.pleated) return g.userData.pleated; const P = g.attributes.position, I = g.index; if (!P || !I) return null;
+  const A0 = 0.8, NP = 30, SETT = 0.13, used = new Set(I.array), rows = new Map(); let y0 = 9, y1 = -9, cx = 0, cz = 0; for (const i of used) { y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i)); cx += P.getX(i) / used.size; cz += P.getZ(i) / used.size; } const H = y1 - y0, k = Math.min(1.1, H / 0.5);
+  for (const i of used) { const y = Math.round(P.getY(i) * 1e3); let r = rows.get(y); if (!r) rows.set(y, r = []); r.push(i); } const ring = [...rows.keys()].sort((a, b) => b - a).map((y) => ({ y: y / 1e3, v: rows.get(y) })).filter((r) => r.v.length > 40); if (ring.length < 4) return null;
+  /* each old ring as the taut line round its outside, by angle (0 at the front, on toward the wearer's right) */
+  const N = 180, ang = (x, z) => (Math.atan2(x, -z) / (2 * Math.PI) + 1) % 1;
+  for (const r of ring) { const p = r.v.map((i) => [P.getX(i) - cx, P.getZ(i) - cz]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (q) => { const h = []; for (const v of q) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], v) <= 0) h.pop(); h.push(v); } h.pop(); return h; }, hull = half(p).concat(half(p.slice().reverse()));
+    const R = new Float32Array(N); for (let a = 0; a < N; a++) { const t = a / N * 2 * Math.PI, dx = Math.sin(t), dz = -Math.cos(t); let best = 0; for (let i = 0; i < hull.length; i++) { const [ax, az] = hull[i], [bx, bz] = hull[(i + 1) % hull.length], ex = bx - ax, ez = bz - az, d = dx * ez - dz * ex; if (Math.abs(d) < 1e-12) continue; const s = (ax * ez - az * ex) / d, u = (ax * dz - az * dx) / d; if (s > 0 && u > -1e-6 && u < 1 + 1e-6) best = Math.max(best, s); } R[a] = best; }
+    for (let e = 0; e < 3; e++) { const S = Float32Array.from(R); for (let a = 0; a < N; a++) R[a] = 0.5 * S[a] + 0.25 * (S[(a + 1) % N] + S[(a + N - 1) % N]); } r.R = R; }
+  const base = (u, y) => { let j = 0; while (j < ring.length - 2 && ring[j + 1].y > y) j++; const a = ring[j], b = ring[j + 1], f = Math.max(0, Math.min(1, (a.y - y) / (a.y - b.y))), q = ((u % 1) + 1) % 1 * N, i = Math.floor(q) % N, w = q - Math.floor(q), at = (R) => R[i] * (1 - w) + R[(i + 1) % N] * w; return at(a.R) * (1 - f) + at(b.R) * f; };
+  /* the bell: half as wide again at most as its waist, no corner at the hip */
+  const wide = (y) => { let w = 0; for (let a = 0; a < N; a++) w = Math.max(w, base(a / N, y) * Math.abs(Math.sin(a / N * 2 * Math.PI))); return w; }, w0 = wide(y1), slim = (t, y) => { if (!bell) return 1; return Math.min(1, w0 * (1 + 0.24 * (1 - Math.pow(1 - t, 1.8))) / wide(y)); };
+  /* the columns round: [angle 0..1, how far out of the pleat's depth, shade, uv across] - the apron, then each pleat as its face and the fold behind it, with corners of their own so the edge is a crease */
+  const col = [], strip = [], a0 = A0 / (2 * Math.PI), back = 1 - 2 * a0; for (let i = 0; i <= 14; i++) col.push([-a0 + 2 * a0 * i / 14, 0.45, i > 0 && i < 14 ? 1 : 0.8]); for (let i = 0; i < 14; i++) strip.push([i, i + 1]);
+  for (let i = 0; i < NP; i++) { const s = a0 + back * i / NP, w = back / NP, b = col.length; col.push([s, 0, 0.42], [s + 0.24 * w, 0.28, 0.9], [s + 0.88 * w, 1, 1.08], [s + 0.88 * w, 1, 0.6], [s + w, 0, 0.36]); strip.push([b, b + 1], [b + 1, b + 2], [b + 3, b + 4]); }
+  const T = [0, 0.1, 0.22, 0.35, 0.48, 0.61, 0.74, 0.87, 1], nc = col.length, n = nc * T.length, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), cl = new Float32Array(n * 3), tri = [];
+  let round = 0; { let px = 0, pz = 0; for (let a = 0; a <= N; a++) { const r = base(a / N, y0 + 0.3 * H) * 1, x = Math.sin(a / N * 2 * Math.PI) * r * slim(0.7, y0 + 0.3 * H), z = -Math.cos(a / N * 2 * Math.PI) * r; if (a) round += Math.hypot(x - px, z - pz); px = x; pz = z; } } const setts = Math.max(1, Math.round(round / (SETT * Math.max(0.75, k))));
+  T.forEach((t, j) => { const y = y1 - H * t, f = slim(t, y), amp = (0.002 + 0.0105 * ss01(0.08, 0.9, t)) * k, dark = 0.35 + 0.65 * ss01(0, 0.6, t); col.forEach(([u, d, c], i) => { const q = j * nc + i, front = Math.abs(u) <= a0 + 1e-6 && i < 15, wave = front ? 0.004 * k * t * t * Math.sin(u / a0 * 4.2 + 0.6) : 0, r = base(u, y) - (bell ? 0.004 : 0.002) + amp * d + wave, a = u * 2 * Math.PI;
+    pos.set([cx + Math.sin(a) * r * f, y - (front ? 0 : 0.003 * k * t * (1 - d)), cz - Math.cos(a) * r], q * 3); uv.set([u * setts, (y - y0) / (SETT * Math.max(0.75, k))], q * 2); const s = c < 1 ? 1 + (c - 1) * dark : c; cl.set([s, s, s], q * 3); }); });
+  const nb = strip.length; for (let j = 0; j < T.length - 1; j++) for (let s = 0; s < nb; s++) { const [a, b] = strip[s], p = j * nc + a, q = j * nc + b, r = p + nc, w = q + nc; tri.push(p, r, q, q, r, w); }
+  /* normals from the faces, shared only where the corners are */
+  for (let t = 0; t < tri.length; t += 3) { const [a, b, c] = [tri[t] * 3, tri[t + 1] * 3, tri[t + 2] * 3], ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const e of [a, b, c]) { nor[e] += nx; nor[e + 1] += ny; nor[e + 2] += nz; } }
+  { let out = 0; for (let i = 0; i < n; i++) out += nor[i * 3] * (pos[i * 3] - cx) + nor[i * 3 + 2] * (pos[i * 3 + 2] - cz); if (out < 0) { for (let i = 0; i < nor.length; i++) nor[i] = -nor[i]; for (let t = 0; t < tri.length; t += 3) { const s = tri[t + 1]; tri[t + 1] = tri[t + 2]; tri[t + 2] = s; } } }
+  for (let i = 0; i < n; i++) { const l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; nor[i * 3] /= l; nor[i * 3 + 1] /= l; nor[i * 3 + 2] /= l; }
+  /* the weights, and the place on a seat, from the old cloth's nearest points */
+  const G = new THREE.BufferGeometry(), SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, ST = g.attributes._seat, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), st = ST ? new Float32Array(n * 3) : null, pts = [...used];
+  for (let i = 0; i < n; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], near = []; for (const v of pts) { const d = (P.getX(v) - x) ** 2 + 0.6 * (P.getY(v) - y) ** 2 + (P.getZ(v) - z) ** 2; if (near.length < 5 || d < near[4][0]) { near.push([d, v]); near.sort((a, b) => a[0] - b[0]); if (near.length > 5) near.pop(); } }
+    let sum = 0; const acc = new Map(); for (const e of near) { e[2] = 1 / (e[0] + 1e-4); sum += e[2]; } for (const [, v, w] of near) { for (let c = 0; c < 4; c++) { const b = SI.getComponent(v, c), q = SW.getComponent(v, c) * w / sum; if (q > 0) acc.set(b, (acc.get(b) || 0) + q); } if (st) { st[i * 3] += ST.getX(v) * w / sum; st[i * 3 + 1] += ST.getY(v) * w / sum; st[i * 3 + 2] += ST.getZ(v) * w / sum; } }
+    const top = [...acc].sort((a, b) => b[1] - a[1]).slice(0, 4), all = top.reduce((s, e) => s + e[1], 0) || 1; top.forEach((e, c) => { si[i * 4 + c] = e[0]; sw[i * 4 + c] = e[1] / all; }); }
+  G.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setAttribute('color', new THREE.BufferAttribute(cl, 3)); G.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); if (st) G.setAttribute('_seat', new THREE.BufferAttribute(st, 3)); G.setIndex(tri); G.computeBoundingSphere();
+  G.userData.unlined = true; G.userData.pleated = { y0, y1, k, cx, cz, half: w0, front: (y) => cz - base(0, y) }; m.geometry = G; return G.userData.pleated;
+}
+/** The swing of a kilt hung as a bell. On the weights of the two thighs its sides ran fore and aft with them and the whole sheared into a slab. It hangs from the pelvis, and gives way only to a leg that pushes it
+ *  outward: the front to the thigh that is forward, over a spread that dies out at the far hip, the back to the one that is behind. share(x, y, z): one point's [left, right, depth, front], or none for its own place */
+export function kiltSwing(THREE, m, K, at = null) {
+  const g = m.geometry, sk = m.skeleton, ix = (re) => sk.bones.findIndex((b) => re.test(b.name)), pv = ix(/^pelvis(_\d+)?$/), tl = ix(/^thigh_l(_\d+)?$/), tr = ix(/^thigh_r(_\d+)?$/); if (pv < 0 || tl < 0 || tr < 0) return false;
+  if (!g.attributes.aSwing) { const P = g.attributes.position, n = P.count, a = new Float32Array(n * 4), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), inv = new THREE.Matrix4().copy(m.bindMatrix).invert(), jx = (i) => new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[i].clone().invert()).applyMatrix4(inv).x, dir = Math.sign(jx(tl) - jx(tr)) || 1;
+    for (let i = 0; i < n; i++) { const x = (at ? at[0] : P.getX(i)) - K.cx, y = at ? at[1] : P.getY(i), z = (at ? at[2] : P.getZ(i)) - K.cz, h = K.half * 1.1, t = (K.y1 - y) / (K.y1 - K.y0); a.set([ss01(-1, 0.35, x * dir / h), ss01(-1, 0.35, -x * dir / h), 0.92 * ss01(0, 0.4, t), ss01(-0.45, 0.45, -z / (K.cz - K.front(y) || 0.1))], i * 4); si[i * 4] = pv; sw[i * 4] = 1; }
+    g.setAttribute('aSwing', new THREE.BufferAttribute(a, 4)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); }
+  const mt = m.material; if (mt.userData.swing) return true; mt.userData.swing = true; const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey, U = { uSwB: { value: new THREE.Vector3(tl, tr, pv) } };
+  mt.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); if (sh.vertexShader.indexOf('uSwB') >= 0) return; Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n#ifdef USE_SKINNING\nattribute vec4 aSwing;\nuniform vec3 uSwB;\n#endif').replace('#include <project_vertex>', `#ifdef USE_SKINNING
+if ( aSwing.z > 0.0 ) { vec4 sp = bindMatrix * vec4( position, 1.0 );
+  vec3 s0 = ( bindMatrixInverse * getBoneMatrix( uSwB.z ) * sp ).xyz, dl = ( bindMatrixInverse * getBoneMatrix( uSwB.x ) * sp ).xyz - s0, dr = ( bindMatrixInverse * getBoneMatrix( uSwB.y ) * sp ).xyz - s0;
+  dl *= aSwing.x * aSwing.z * mix( smoothstep( -0.01, 0.06, dl.z ), smoothstep( -0.01, 0.06, -dl.z ), aSwing.w ); dr *= aSwing.y * aSwing.z * mix( smoothstep( -0.01, 0.06, dr.z ), smoothstep( -0.01, 0.06, -dr.z ), aSwing.w );
+  float la = length( dl ), lb = length( dr ); transformed += ( dl * la + dr * lb ) / ( la + lb + 1e-5 ); }
+#endif
+#include <project_vertex>`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  if ( ! gl_FrontFacing ) diffuseColor.rgb *= 0.35;'); };
+  mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|swing1'; }; mt.needsUpdate = true; return true;
+}
+/** The sporran was two squashed balls under one picture, a decal in mid-air. A pouch with a flat back lying on the cloth, a silver cantle over its mouth, three tassels on their cords and the ends of its strap going up
+ *  under the jumper. m: its mesh (rigid: every point keeps the weights of the old one's first). K: pleatKilt's. Its picture is sporranPicture */
+export function sporranMade(THREE, m, K) {
+  const g = m.geometry; if (g.userData.made) return g.userData.made; const P = g.attributes.position; g.computeBoundingBox(); const b = g.boundingBox, cx = (b.min.x + b.max.x) / 2, s = (b.max.y - b.min.y) / 0.156, cy = (b.min.y + b.max.y) / 2 - 0.022 * s, W = 0.068 * s, Hh = 0.088 * s;
+  const z0 = Math.min(K.front(cy + Hh * 0.6), K.front(cy - Hh * 0.6)) - 0.003, pos = [], uv = [], tri = [], put = (x, y, z, u, v) => { pos.push(cx + x, cy + y, z0 - z); uv.push(u, v); return pos.length / 3 - 1; };
+  const rim = (a) => { const c = Math.cos(a), q = Math.sin(a), e = 2 / 2.7, y = Hh * Math.sign(q) * Math.pow(Math.abs(q), e); return [W * Math.sign(c) * Math.pow(Math.abs(c), e) * (1 - 0.13 * y / Hh), y]; }, dome = (x, y) => { const r = Math.min(1, Math.hypot(x / W, y / Hh)); return 0.026 * s * Math.sqrt(Math.max(0, 1 - r * r * r * r)) + 0.004 * s; };
+  const grid = (nu, nv, f, wrap) => { const at = pos.length / 3, t0 = tri.length; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) put(...f(i / nu, j / nv)); for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = at + j * (nu + 1) + i; tri.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1); }
+    /* faces to the front (-z): summed over those that look any way but edge on, front half of the piece only */
+    let zm = 0; const e = pos.length / 3; for (let i = at; i < e; i++) zm += pos[i * 3 + 2] / (e - at); let o = 0; for (let t = t0; t < tri.length; t += 3) { const [a, b, c] = [tri[t] * 3, tri[t + 1] * 3, tri[t + 2] * 3]; if ((pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 > zm + 1e-4) continue; o += (pos[b] - pos[a]) * (pos[c + 1] - pos[a + 1]) - (pos[b + 1] - pos[a + 1]) * (pos[c] - pos[a]); } if (o > 0) for (let t = t0; t < tri.length; t += 3) { const q = tri[t + 1]; tri[t + 1] = tri[t + 2]; tri[t + 2] = q; } };
+  /* the pouch: out from its middle to the rim, then straight back to the cloth */
+  grid(24, 6, (u, v) => { const [x, y] = rim(u * 2 * Math.PI), r = Math.min(1, v * 1.2), q = v > 0.99 ? 0 : dome(x * r, y * r); return [x * r, y * r, q, 0.25 + 0.23 * x * r / W, 0.5 + 0.48 * y * r / Hh]; });
+  /* the cantle, a band of silver round the top, its lower edge an arch */
+  grid(14, 5, (u, v) => { const x0 = 2 * u - 1, yl = Hh * (0.34 + 0.2 * (1 - x0 * x0) * -1 + 0.12), yt = Hh * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(x0) * 0.985, 2.7)), 1 / 2.7), y = yl + (Math.max(yl, yt) - yl) * Math.min(1, v * 1.25), x = x0 * W * 1.035 * (1 - 0.13 * y / Hh); return [x, y + (v > 0.99 ? 0.003 * s : 0), v > 0.99 ? 0 : dome(x * 0.96, y * 0.96) + (v === 0 ? 0.0005 : 0.0045) * s, 0.75 + 0.23 * x0, 0.53 + 0.44 * Math.min(1, v * 1.25)]; });
+  /* turned pieces down the front of it: cord, cap and hair */
+  const turn = (x, yT, yB, st, u0, u1, v0, v1) => grid(8, st.length - 1, (u, v) => { const [t, r] = st[Math.round(v * (st.length - 1))], a = u * 2 * Math.PI, y = yT + (yB - yT) * t; return [x + Math.sin(a) * r * s, y, dome(x, y) + (0.004 - Math.cos(a) * r * 0.7) * s + 0.002 * s, u0 + (u1 - u0) * u, v1 + (v0 - v1) * t]; });
+  for (const [x, d] of [[-0.52, 0], [0, 0.13], [0.52, 0]]) { const X = x * W, top = Hh * (0.3 + 0.1 * Math.abs(x)); turn(X, top, -Hh * (0.12 + d), [[0, 0.0016], [1, 0.0016]], 0.53, 0.58, 0.02, 0.1); turn(X, -Hh * (0.1 + d), -Hh * (0.3 + d), [[0, 0.002], [0.25, 0.0062], [0.8, 0.0078], [1, 0.0068]], 0.55, 0.95, 0.55, 0.95); turn(X, -Hh * (0.29 + d), -Hh * (0.82 + d), [[0, 0.0066], [0.5, 0.0085], [1, 0.0098], [1.0, 0.0005]], 0.55, 0.95, 0.12, 0.46); }
+  for (const e of [-1, 1]) grid(1, 3, (u, v) => { const y = Hh * 0.86 + v * 0.06 * s, x = e * (W * 0.62 + v * 0.05 * s) + (u - 0.5) * 0.009 * s, zc = K.front(cy + y); return [x, y, z0 - zc + 0.006 * s - 0.3 * x * x / 0.07 * s, 0.53 + 0.05 * u, 0.02 + 0.08 * v]; });
+  /* (both ways round: the pieces are drawn on both sides, and each shows the side its normal is on) */
+  const G = new THREE.BufferGeometry(), n = pos.length / 3; G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); G.setIndex(tri); G.computeVertexNormals();
+  for (const nm of ['skinIndex', 'skinWeight', '_seat']) { const A = g.attributes[nm]; if (!A) continue; const it = A.itemSize, o = nm === 'skinIndex' ? new Uint16Array(n * it) : new Float32Array(n * it); for (let i = 0; i < n; i++) for (let c = 0; c < it; c++) o[i * it + c] = A.getComponent(0, c); G.setAttribute(nm, new THREE.BufferAttribute(o, it)); }
+  G.userData.made = [cx, cy, z0]; m.geometry = G; G.userData.sporUV = true; return G.userData.made;
 }

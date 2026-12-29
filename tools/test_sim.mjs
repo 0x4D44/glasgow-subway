@@ -42,6 +42,13 @@ const doorLog = (p, tag = true) => ev(p, (tagNow) => {
   if (tagNow) window.__tagDoors();
 }, tag);
 
+// ---------------------------------------------------------------- the frame-rate governor, on made-up machines (no browser)
+{ const { Governor } = await import('../js/sim/governor.js');
+  const run = (q, f) => { const g = new Governor(q); let n = 0; for (let i = 0; i < 4000; i++) if (g.frame(f(g.step, i))) n++; return { level: g.level, held: g.held, n }; };
+  const g = { fast: run('high', () => 16.7), gpu: run('high', (s) => 4 + 22 * s.k * s.k + (s.ao ? 6 * s.k * s.k : 0)), weak: run('high', (s) => 80 * s.k * s.k), script: run('high', () => 28), phone: run('low', () => 33.3), stalls: run('high', (s, i) => (i % 3 ? 16.7 : 400)), crawl: run('low', (s) => 700 * s.k * s.k) };
+  ok('frame-rate governor: a fast machine and a 30 fps phone are left at full size, a slow graphics card is given fewer pixels until it keeps up, a very weak one gets the lightest step, even at two frames a second, one that gains nothing by it gets its pixels back, and loading stalls do not count',
+    g.fast.n === 0 && g.phone.n === 0 && g.stalls.n === 0 && g.gpu.level === 2 && !g.gpu.held && g.weak.level === 4 && g.crawl.level === 2 && g.script.level === 0 && g.script.held, JSON.stringify(g)); }
+
 const browser = await chromium.launch(launch);
 try {
   // ---------------------------------------------------------------- DRIVE: ATO lap
@@ -387,7 +394,7 @@ try {
   await ev(p, () => __sim.ff(10, 0.1)); await shot(p, '20_ride_start');
   ok('ride mode runs on ATO', (await ev(p, () => __sim.state())).mode === 'ride');
   const fovR = await ev(p, () => { const c = __sim.sim.camera; return { v: c.fov, a: c.aspect }; });
-  ok('ride/walk field of view is wide (>= 85 deg vertical at 16:9)', fovR.v >= 85, JSON.stringify(fovR));
+  ok('ride/walk field of view is 100 deg across at 16:9 (66 - 72 deg vertical)', fovR.v >= 66 && fovR.v <= 72, JSON.stringify(fovR));
   // walk the whole 4-car train from the rear cab to the front cab
   const trainWalk = await ev(p, () => {
     const s = __sim, sim = s.sim, w = s.walker(); const half = sim.trainLen / 2 - 2.5;
@@ -421,6 +428,8 @@ try {
     af && af.filter((r) => r.stands).map((r) => r.id).sort().join() === 'adult_piper,man_highland,man_kilt_casual' && af.every((r) => !r.seatable) &&
     af.length >= 20 && af.every((r) => r.baked >= 6 && r.same && r.worst <= 4.5 && !r.names.includes('kid_bounce')) && afWorst[Math.floor(afWorst.length / 2)] < 1 &&
     ['girl_school_kilt', 'boy_kilt', 'teen_skirt', 'woman_mini'].every((id) => { const r = af.find((x) => x.id === id); return r && r.base >= 8; }), JSON.stringify(af && af.map((r) => r.id + ':' + r.baked + '/' + r.worst + '(' + r.base + ')')));
+  { const L = af ? af.flatMap((r) => r.laps.map((q) => [r.id, ...q])) : [], bad = L.filter(([, off, lo, hi]) => !(off < 0.08 && lo > -0.025 && hi < 0.03));
+    ok('seated with no phone, grown-ups in trousers and shorts rest their hands on their own thighs: knuckles within 8 cm of its middle line, from 2.5 cm under the top of the cloth there to 3 cm over it', L.length >= 60 && !bad.length, L.length + ' ' + JSON.stringify(bad.slice(0, 12))); }
   ok('user eye height is 1.50-1.55 m standing', pi.eye >= 1.49 && pi.eye <= 1.555, 'eye=' + pi.eye.toFixed(3));
   const sitT = await ev(p, () => { const s = __sim, sim = s.sim, w = s.walker(), tv = sim.trainView; const rg = sim.walkable.cars[1].benchZRanges[0];
     let zs = null; for (let z = rg[0] + 0.4; z < rg[1] - 0.4; z += 0.1) if (!sim.saloon.people.some((q) => q.state === 'sit' && Math.abs(q.x) > 0.5 && Math.abs(q.z + tv.carInfo[tv.cars.indexOf(q.parent)].zc - z) < 0.8)) { zs = z; break; }
@@ -620,6 +629,11 @@ try {
     ok(`train does not poke through the tunnel lining on the 8 tightest curves (<= 12 grazing rays of ~1500) - ${line} circle`, cv.every((c) => c.hits <= 12), JSON.stringify(cv.filter((c) => c.hits)));
   }
   await p.close();
+  /* a phone as the game runs it: the made people in full, people.glb not fetched, the others on their far models, nothing thrown below ground or in the street */
+  { p = await open(browser, 'mode=explore&station=hillhead&q=low&gov=1'); 
+    const ph = await ev(p, async () => { const s = __sim.sim; __sim.render(); const full = await s.peopleFull; await s.enterStreet(); __sim.render(); const n = (c) => [c.chars.filter((q) => q.made && q.node).length, c.chars.filter((q) => q.made).length, c.chars.filter((q) => !q.made && q.node).length]; return { full, hall: n(s.crowd), street: s.street && s.street.crowd ? n(s.street.crowd) : null, errors: s.errors, tex: s.renderer.capabilities.maxTextureSize, asked: performance.getEntriesByType('resource').filter((e) => /\/people\.glb/.test(e.name)).length }; });
+    ok('a phone fetches the made people in full and not people.glb, in the hall and in the street', ph.full && ph.asked === 0 && ph.hall[0] > 20 && ph.hall[0] === ph.hall[1] && ph.hall[2] === 0 && ph.street && ph.street[0] === ph.street[1] && ph.errors.length === 0 && ph.tex <= 2048, JSON.stringify(ph));
+    await p.context().close(); }
   p = await open(browser, 'mode=explore&station=hillhead&diff=easy');
   await shot(p, '21_explore_hillhead');
   { const wa = await ev(p, () => __sim.waitAudit());

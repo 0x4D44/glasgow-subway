@@ -17,7 +17,7 @@ const CLIP = (name) => ({ name });
 const SOLE = 0.0002;   // gb.sole: the lowest shoe point of the rest pose above the clone's origin (m)
 
 function crowd(over = {}) {
-  const c = Object.assign(Object.create(AnimCrowd.prototype), { gaitOn: true, phones: false, crossfade: 0.3, rng: () => 0.5 }, over);
+  const c = Object.assign(Object.create(AnimCrowd.prototype), { gaitOn: true, phones: false, crossfade: 0.3, rng: () => 0.5, people: [] }   /* (people: who else is there - sitting down looks at the neighbours since review 28) */, over);
   c._play = (p, clip) => { p.curClip = clip; p.m = POSE[clip.name.replace(/^.*__/, '')]; };   // (no mixer: only what the height reads)
   c._holdTo = () => {};
   return c;

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """people_lodhair.py - give the LOD people (models/people_lod.glb) back the hair and eyebrows the LOD decimation destroyed.
 
+NOT FOR FILES BUILT SINCE 16 DECEMBER 2026: tools/assets_people_mpfb.py now leaves the hair and the brows out of the decimation and seats both on the far head
+itself, which stands about 8 mm lower than the full one. Copied from people.glb by this tool, the brows would sit that much too high. Kept for the older files.
+
 Why: tools/assets_people_mpfb.py decimates every part of every person for the LOD file (the people the crowd draws beyond ~11 m, and all but the nearest few
 besides). Most hair survives that - a bob or a long fall is a closed bulky shell. Two things do not:
   * the "ponytail01" hair (girl, girl_school_kilt, teen_girl, woman_puffer) is a thin OPEN shell: the decimator collapsed it to a few big wedge-shaped
@@ -36,7 +39,7 @@ brows (the LOD brows covered 2.4 to 45 times the area of the full ones, median 6
     python3 tools/people_lodhair.py --write --hair-lift 0.002 --out /tmp/x.glb     # an experiment: lift the new hair 2 mm off the head, write elsewhere
     python3 tools/people_lodhair.py --lod original_lod.glb --write --out models/people_lod.glb   # rebuild the committed file from an unrepaired export (byte-deterministic)
 
-Run it AFTER the pipeline (and before or after tools/people_skinfit.py - they touch different primitives). js/sim/sim.test.mjs checks the committed file.
+Run it AFTER the pipeline (and before or after tools/people_skinfit.py - they touch different primitives). js/sim/sim.test.mjs checks the committed file (since 24 December 2026 the parts themselves, not this tool's mark).
 """
 import argparse, os, sys
 import numpy as np
