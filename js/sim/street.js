@@ -3,6 +3,7 @@
 import { mulberry32, hashStr, clamp } from './util.js';
 import { canvasTex } from './gfx.js';
 import { PAVE_M, dressCity, raiseBlocks, facadeTrim, roadProbe, streetFurniture, cutForRoad, kerbDrop, groundSampler, squareLevel, trimYellowsAtCrossing, clearEntranceBuilding, maskEntranceGround, groundUVs, pavingWear, skyDome, rooflines, farSkyline } from './streetdress.js';
+import { gridCaster } from './raygrid.js';
 
 /** The canopy over the stairs, once square bars under one sheet of glass: "blocky, untextured beams, no brackets or fixings" and "roof panels meet as a pale unexplained strip" (blind reviews r142 - r144).
  *  o: cx, cw its middle and width; cy the beams' height; za, zb its front and the building's face. */
@@ -69,8 +70,8 @@ export async function buildStreet(THREE, o) {
   const { entrance, station, terrain, GLTFLoader, kioskTpl, base, newEntrance } = o;
   const scene = new THREE.Scene();
   const sky = new THREE.Color(0xa9c4dc); scene.background = sky; scene.fog = new THREE.Fog(0xd0d9df, 60, 380);   /* (the sky dome's horizon haze) */
-  scene.add(new THREE.HemisphereLight(0xd8e4f8, 0x9c968c, 1.45));   /* (0.85: a block's shaded side came out near-black brown, 14 % grey stone lit as 1 % - blind review r255: "underlit and muddy brown"; the sun is 3.0, so lit and shaded faces still part) */   /* (sky 1.25 to sun 2.2 lit every face of a block alike: "flat lighting, no modelling" - blind reviews r45 - r47) */
-  const sun = new THREE.DirectionalLight(0xfff0d8, 3.0); sun.position.set(-80, 120, 60); scene.add(sun);
+  scene.add(new THREE.HemisphereLight(0xd8e4f8, 0x9c968c, 1.75));   /* (0.85: a block's shaded side came out near-black brown, 14 % grey stone lit as 1 % - blind review r255: "underlit and muddy brown"; the sun is 3.0, so lit and shaded faces still part) */   /* (sky 1.25 to sun 2.2 lit every face of a block alike: "flat lighting, no modelling" - blind reviews r45 - r47) */
+  const sun = new THREE.DirectionalLight(0xffecd0, 4.7);   /* (3.0: "dusk under a midday sky", "little sun and shade" - reviews r159, both) */ sun.position.set(-80, 120, 60); scene.add(sun);
   const ex = entrance.x, ez = entrance.z;
   const gh = (x, z) => { const h = terrain && terrain.groundHeight ? terrain.groundHeight(x, z) : 0; return h > 0.5 ? h : (station.surfaceY || 20); };
   const y0 = gh(ex, ez);
@@ -139,7 +140,7 @@ export async function buildStreet(THREE, o) {
       // pick the orientation whose approach (7.5 m in front of the fascia, local -Z) is the clearest of nearby city buildings
       const bld = []; group.traverse((m) => { if (m.isMesh && /^buildings?/.test(m.name)) bld.push(m); });
       group.updateMatrixWorld(true);
-      let best = Math.PI / 2, bestScore = -1, bestDist = 7.5; const rc = new THREE.Raycaster();
+      let best = Math.PI / 2, bestScore = -1, bestDist = 7.5; const rc = gridCaster(THREE);
       const dirs = []; for (let k = 0; k < 8; k++) dirs.push(new THREE.Vector3(Math.cos(k * Math.PI / 4), 0, Math.sin(k * Math.PI / 4)));
       const probe = (from, dir, far) => { rc.set(from, dir); rc.far = far; const h = bld.length ? rc.intersectObjects(bld, false) : []; return h.length ? h[0].distance : far; };
       for (let k = 0; k < 16; k++) {
@@ -218,7 +219,8 @@ export async function buildStreet(THREE, o) {
     if (cityLoaded) drawn = groundSampler(THREE, group, { x: ex, z: ez });
     let insideEntrance = null; { const eb = kiosk && kiosk.getObjectByName('building'); if (eb) { kiosk.updateMatrixWorld(true); const inv = kiosk.matrixWorld.clone().invert(), bx = new THREE.Box3(), v = new THREE.Vector3(); eb.traverse((m) => { if (m.isMesh) { m.geometry.computeBoundingBox(); bx.union(m.geometry.boundingBox); } }); insideEntrance = (x, z, r = 0) => { v.set(x, y0, z).applyMatrix4(inv); return v.x > bx.min.x - r && v.x < bx.max.x + r && v.z > bx.min.z - r && v.z < bx.max.z + r; }; } }
     let carTpl = null; try { carTpl = (await new Promise((res, rej) => new GLTFLoader().load(new URL(base + 'models/car.glb', location.href).href, res, undefined, rej))).scene; } catch (e) { carTpl = null; }   /* (the built-up cars stand in if it fails) */
-    const sf = streetFurniture(THREE, { x: ex, z: ez }, y0, bl, hashStr(station.id), cityLoaded ? roadProbe(THREE, group) : null, carTpl, drawn && ((x, z) => drawn(x, z, 0, gh(x, z)) ?? gh(x, z)), insideEntrance); group.add(sf); if (scene.environment) sf.traverse((m) => { if (m.isMesh && /^mat_carpaint/.test(m.material.name || '') && !m.material.envMap) { m.material.envMap = scene.environment; m.material.envMapIntensity = 0.85; m.material.needsUpdate = true; } });   /* (at the scene's 0.45 lacquer mirrored next to nothing: "the red car is one flat colour" - reviews r152; at 1.25 the pillar that faces the sky was pink - r154) */ trimYellowsAtCrossing(group, sf.userData.crossZone); roadMask = sf.userData.roadMask || null; if (cityLoaded && sf.userData.roadMask) group.traverse((m) => { if (m.isMesh && /^terrain/.test(m.name)) cutForRoad(THREE, m, sf.userData.roadMask, { x: ex, z: ez }, 32); }); if (cityLoaded) maskEntranceGround(THREE, group, kiosk, y0);
+    let behind = null; if (kiosk) { kiosk.updateMatrixWorld(true); const f = kiosk.localToWorld(new THREE.Vector3(0, 0, newEntrance ? -1 : 1)), dx = f.x - kiosk.position.x, dz = f.z - kiosk.position.z, l = Math.hypot(dx, dz) || 1, u = dx / l, w = dz / l; behind = [[ex + u * 25 - w * 1, ez + w * 25 + u * 1], [ex + u * 21 + w * 12, ez + w * 21 - u * 12]]; }   /* (the two places in view when one turns round at the stair head) */
+    const sf = streetFurniture(THREE, { x: ex, z: ez }, y0, bl, hashStr(station.id), cityLoaded ? roadProbe(THREE, group) : null, carTpl, drawn && ((x, z) => drawn(x, z, 0, gh(x, z)) ?? gh(x, z)), insideEntrance, behind); group.add(sf); if (scene.environment) sf.traverse((m) => { if (m.isMesh && /^mat_carpaint/.test(m.material.name || '') && !m.material.envMap) { m.material.envMap = scene.environment; m.material.envMapIntensity = 0.85; m.material.needsUpdate = true; } });   /* (at the scene's 0.45 lacquer mirrored next to nothing: "the red car is one flat colour" - reviews r152; at 1.25 the pillar that faces the sky was pink - r154) */ trimYellowsAtCrossing(group, sf.userData.crossZone); roadMask = sf.userData.roadMask || null; if (cityLoaded && sf.userData.roadMask) group.traverse((m) => { if (m.isMesh && /^terrain/.test(m.name)) cutForRoad(THREE, m, sf.userData.roadMask, { x: ex, z: ez }, 32); }); if (cityLoaded) maskEntranceGround(THREE, group, kiosk, y0);
     // the entrance model's own square in the same flags as the forecourt round it (it was a brown tarmac, a hard edge across the view)
     const pv = kiosk && kiosk.getObjectByName('pavement');
     if (pv) pv.traverse((m) => { if (m.isMesh && m.geometry.attributes.position) { m.geometry = m.geometry.clone(); groundUVs(THREE, m, PAVE_M); const pm = sf.userData.paving.clone();   /* (PAVE_M, was 2.4: its flags came out a third larger and the square read as a grey slab in the forecourt - graphics review r9) */ pm.userData.wear = false; pavingWear(pm); pm.stencilWrite = false; pm.stencilFunc = THREE.AlwaysStencilFunc; m.material = pm; m.receiveShadow = true;   /* (its own copy: the forecourt's is masked off over this square) */ } }); }

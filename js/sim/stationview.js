@@ -199,6 +199,9 @@ export function buildStation(THREE, o) {
     hg.traverse((n) => { n.userData.shared = true; });
     hallG = hg; hallToL = toL; hallMat = { dado: null, wall: null };
     hg.traverse((n) => { if (!n.isMesh || !n.material || Array.isArray(n.material)) return; const nm = n.material.name || ''; if (!hallMat.dado && /^dado_/.test(nm)) hallMat.dado = n.material; else if (!hallMat.wall && /^wall_/.test(nm)) hallMat.wall = n.material; });
+    /* what the side of a train stopped here has to mirror (trainview.js setPlat): the platforms' edges and the walls, in this group's own x, their colours, and whether there are screen doors */
+    { const cl = (re) => { let f = null; hg.traverse((n) => { if (!f && n.isMesh && n.material && re.test(n.material.name || '')) f = n; }); return f; }, D = cl(/^dado_/), W = cl(/^wall_/), F = cl(/^floor_/), bb = D && (D.geometry.computeBoundingBox(), D.geometry.boundingBox), xs = bb ? [toL(bb.min.x, 0)[0], toL(bb.max.x, 0)[0]].sort((a, b) => a - b) : [-6, 6], col = (n, d) => (n && n.material.color ? n.material.color.toArray() : d);
+      group.userData.plat = { edges: HL.platLocal.flatMap((r) => [r.x0, r.x1]), walls: xs, top: bb ? bb.max.y : 2.45, psd: psdN ? 1 : 0, floor: col(F, [0.35, 0.35, 0.35]), dado: col(D, [0.7, 0.7, 0.68]), wall: col(W, [0.7, 0.7, 0.68]) }; }
     // lights (hall empties light_k_j) and exit markers
     const portals = [];
     hg.traverse((n) => {

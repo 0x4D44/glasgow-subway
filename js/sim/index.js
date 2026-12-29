@@ -5,7 +5,7 @@ import { Service, baselineRunTimes } from './service.js';
 import { stockFrom, notchToCmd } from './dynamics.js';
 import { buildSchedule, DIFFICULTY } from './rules.js';
 import { KMH, clamp, wrapL, fmtDist, fmtTime, mulberry32 } from './util.js';
-import { loadTrainTemplate, TrainView, ledTailLamps, sideBadge } from './trainview.js';
+import { loadTrainTemplate, TrainView, ledTailLamps, sideBadge, PLAT, SIDE_GLSL, setPlat } from './trainview.js';
 import { loadTunnelTemplate, TunnelView, setCarGlow } from './tunnelview.js';
 import { buildStation, placeStation, stationHalfLength, PY } from './stationview.js';
 import { Walker } from './walker.js';
@@ -27,6 +27,7 @@ import { Fleet, measureCycle, advanceToLap } from './fleet.js';
 import { peopleVariants } from './kit.js';
 import { Governor } from './governor.js';
 import { PARK } from './streetdress.js';
+import { gridCaster } from './raygrid.js';
 const NO_MADE = typeof location !== 'undefined' && /[?&]made=0(&|$)/.test(location.search || '');   // made=0: the cast of people.glb alone (before / after pictures)
 
 // Explore-mode shuttle timing (shared by both circles; the platform indicator boards and the HUD count down to the same clock)
@@ -969,43 +970,13 @@ class Sim {
     root.traverse((m) => { if (!m.isMesh) return; for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && /^livery_/.test(mt.name || '') && !mt.envMap) { mt.envMap = env; mt.envMapIntensity = 0.55; mt.roughness = Math.min(mt.roughness ?? 1, 0.3); mt.needsUpdate = true; } })
     // panel joints and service grime (graphics review r4: "the bodyside is a flat white slab with no panel lines"): in the shader, on the
     // mesh's own coordinates (z along the car), a fine dark joint every 1.85 m and a soft brake-dust darkening up from the solebar
+    if (!PLAT.uPlO.value) { PLAT.uPlO.value = new THREE.Vector4(0, 0, 0, 2.45); PLAT.uPlR.value = new THREE.Vector4(90, 90, 90, 90); PLAT.uPlX.value = new THREE.Vector2(-6, 6); for (const k of ['uPlF', 'uPlD', 'uPlW']) PLAT[k].value = new THREE.Vector3(0.4, 0.4, 0.4); }
     const panel = (mt) => { if (!mt || mt.userData.panelled) return; mt.userData.panelled = true; const prev = mt.onBeforeCompile, k_ = /orange/.test(mt.name) ? '0.35' : '1.0';   /* (a strong colour mirrors less than it shows: an orange door slid back behind a window was washed to salmon pink - reviews r152) */
-      mt.onBeforeCompile = (sh, r2) => { if (prev) prev.call(mt, sh, r2);
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPanelP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPanelP = position;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPanelP;\n#define PANEL_K ' + k_).replace('#include <color_fragment>', `#include <color_fragment>
-          { float u = vPanelP.z / 1.85; float d = abs(fract(u) - 0.5) * 1.85; float w = max(fwidth(vPanelP.z), 0.002);
-            float seam = 1.0 - smoothstep(0.0, 0.006 + w, 0.925 - d);
-            float grime = (1.0 - smoothstep(0.25, 1.3, vPanelP.y)) * 0.3;
-            float streak = (1.0 - smoothstep(0.0, 0.9, vPanelP.y)) * 0.06 * (0.5 + 0.5 * sin(vPanelP.z * 7.3 + sin(vPanelP.z * 1.7) * 3.0));
-            float hz = floor(vPanelP.z * 4.0), col = fract(sin(hz * 91.7 + 3.1) * 43758.5), cz = fract(vPanelP.z * 4.0);
-            float drip = step(0.72, col) * smoothstep(0.0, 0.25, cz) * smoothstep(1.0, 0.75, cz) * smoothstep(1.3, 0.95, vPanelP.y) * smoothstep(0.3, 0.6, vPanelP.y) * 0.07;
-            float wash = 0.035 * sin(vPanelP.z * 0.9 + 1.3 * sin(vPanelP.y * 2.1 + vPanelP.z * 0.4));
-            /* (graphics review r148: "no grime on the body"): dirt gathered in a soft band either side of each joint, blotches of road film, a fine speckle */
-            float halo = (1.0 - smoothstep(0.0, 0.06, 0.925 - d)) * 0.1;
-            vec2 bq = vec2(vPanelP.z * 1.6, vPanelP.y * 2.4), bi = floor(bq), bf = fract(bq); bf = bf * bf * (3.0 - 2.0 * bf);
-            float h00 = fract(sin(dot(bi, vec2(12.9898, 78.233))) * 43758.5), h10 = fract(sin(dot(bi + vec2(1.0, 0.0), vec2(12.9898, 78.233))) * 43758.5);
-            float h01 = fract(sin(dot(bi + vec2(0.0, 1.0), vec2(12.9898, 78.233))) * 43758.5), h11 = fract(sin(dot(bi + vec2(1.0, 1.0), vec2(12.9898, 78.233))) * 43758.5);
-            float blot = mix(mix(h00, h10, bf.x), mix(h01, h11, bf.x), bf.y) * 0.075;
-            float speck = fract(sin(dot(floor(vPanelP.zy * 90.0), vec2(27.1, 61.7))) * 43758.5) * 0.035;
-            grime *= 1.35;
-            float sg = (fract(u) < 0.5 ? 1.0 : -1.0), core = (1.0 - smoothstep(0.0025, 0.0025 + w, 0.925 - d)) * min(1.0, 0.008 / w), lip = smoothstep(0.004 + w * 0.5, 0.005 + w, 0.925 - d) * (1.0 - smoothstep(0.009, 0.009 + w, 0.925 - d)) * step(0.0, sg) * min(1.0, 0.008 / w);
-            /* (a joint is a gap with an edge that catches the light, not a drawn line: reviews r145, both) */
-            if (PANEL_K > 0.9) { /* a pressed rail along the waist, its top edge catching the lamps, its underside and what lies under it in shade: the side had joints and nothing that stood out from it (reviews r154, both) */
-              float ry = vPanelP.y - 1.45, wy = max(fwidth(vPanelP.y), 0.001), on = smoothstep(-wy, wy, ry) * (1.0 - smoothstep(0.05 - wy, 0.05 + wy, ry)), rk = min(1.0, 0.02 / wy);
-              diffuseColor.rgb *= 1.0 + rk * (on * mix(-0.34, 0.3, smoothstep(0.004, 0.046, ry)) - 0.42 * exp(min(ry, 0.0) / 0.022) * (1.0 - smoothstep(-wy, wy, ry))); }
-            diffuseColor.rgb *= 0.74 * vec3(1.0, 0.985, 0.955) * (1.0 - 0.25 * seam) * (1.0 - 0.85 * core) * (1.0 + 0.3 * lip) * (1.0 - grime - streak - drip - wash - halo - blot - speck); }`)
-          /* gloss paint mirrors what stands beside it, and white paint with nothing in it was card ("train panels look like matte card" - reviews r145): the platform's floor by where the mirrored ray lands on it
-             (the gap, the studded strip, the stone), then the far wall with its posters and the ceiling, the floor brighter under each lamp (one even tone in it still read as flat card: both reviews r153); each panel hung a hair out of true and slightly dished, so the picture breaks at every joint */
-          .replace('#include <opaque_fragment>', `#if defined( RE_IndirectDiffuse )
-{ float pz = floor(vPanelP.z / 1.85 + 0.0), pu = fract(vPanelP.z / 1.85) - 0.5, py = vPanelP.y; vec3 V_ = normalize(vViewPosition), Nw = inverseTransformDirection(normal, viewMatrix), ax_ = vec3(uAxis.x, 0.0, uAxis.y);
-  Nw = normalize(Nw + ax_ * (0.03 * pu + 0.02 * (fract(sin(pz * 12.9 + 1.7) * 4375.5) - 0.5)) + vec3(0.0, 0.03 * (fract(sin(pz * 78.2 + 0.3) * 4375.5) - 0.5) + 0.012 * sin(py * 9.0 + pz), 0.0));
-  vec3 Vw = inverseTransformDirection(V_, viewMatrix), R_ = reflect(- Vw, Nw); float s_ = abs(R_.x * uAxis.y - R_.z * uAxis.x), h_ = py - 0.66, c_ = saturate(dot(Vw, Nw)), F_ = (0.58 + 0.38 * pow(1.0 - c_, 3.0)) * PANEL_K, tone, yl_ = 0.0;
-  if (R_.y < 0.0) { float t_ = max(h_, 0.0) / max(- R_.y, 1e-3), q_ = s_ * t_, b_ = max(fwidth(q_), 0.05); tone = h_ < 0.0 ? 0.05 : mix(mix(0.05, 0.2, smoothstep(0.12 - b_, 0.12 + b_, q_)), 0.58, smoothstep(0.58, 1.0, q_)); yl_ = h_ < 0.0 ? 0.0 : smoothstep(0.12 - b_, 0.12 + b_, q_) * (1.0 - smoothstep(0.22 - b_, 0.22 + b_, q_)); tone = mix(tone, 0.3, smoothstep(3.2, 4.2, q_)); float al_ = vPanelP.z + dot(R_.xz, uAxis) * t_, p_ = abs(fract(al_ / 3.1) - 0.5) * 3.1, r_ = 0.18 + 0.25 * t_; tone *= h_ < 0.0 ? 1.0 : 0.62 + 1.55 * exp(- p_ * p_ / (r_ * r_)) * smoothstep(0.7, 1.3, q_); }
-  else { float y_ = h_ + R_.y / max(s_, 0.05) * 3.6; tone = mix(0.1, 0.66, smoothstep(0.8, 1.0, y_)); tone = mix(tone, 0.42, smoothstep(2.3, 2.9, y_)); float al_ = vPanelP.z + dot(R_.xz, uAxis) / max(s_, 0.05) * 3.6, c5_ = fract(al_ / 5.2); tone *= 1.0 - 0.45 * smoothstep(0.1, 0.13, c5_) * (1.0 - smoothstep(0.42, 0.45, c5_)) * smoothstep(1.2, 1.3, y_) * (1.0 - smoothstep(2.0, 2.1, y_)); }
-  float body = smoothstep(0.35, 0.7, py) ; outgoingLight = mix(outgoingLight, irradiance * RECIPROCAL_PI * 1.15 * mix(vec3(tone), vec3(0.62, 0.52, 0.2), yl_), F_ * body); }
-#endif
-#include <opaque_fragment>`); };   /* (0.93, rain-streak drips from the sills and wash marks: the side clipped to "stark flat white, too clean" - blind reviews r45, r46) */
-      mt.customProgramCacheKey = () => 'panelled15' + k_;   /* (0.74: at Partick the side still clipped to flat matte white with no visible reflection - blind review r117) (0.85 and a warm cast: under the platform tubes the side still clipped to "a flat white extrusion" - blind reviews r115) */ mt.needsUpdate = true; };
+      mt.onBeforeCompile = (sh, r2) => { if (prev) prev.call(mt, sh, r2); for (const k of Object.keys(PLAT)) sh.uniforms[k] = PLAT[k];
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPanelP, vPanelW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPanelP = position; vPanelW = (modelMatrix * vec4(position, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPanelP, vPanelW;\nuniform vec4 uPlO, uPlR; uniform vec2 uPlX; uniform vec3 uPlF, uPlD, uPlW;\nfloat pnG = 1.0; vec2 pnB = vec2(0.0);   /* how much of the gloss is left (none in a joint, on a fixing, under dirt), and the paint\'s lean along the car and up it */\n#define PANEL_K ' + k_).replace('#include <color_fragment>', '#include <color_fragment>\n' + SIDE_GLSL.paint)
+          .replace('#include <opaque_fragment>', SIDE_GLSL.mirror + '\n#include <opaque_fragment>'); };
+      mt.customProgramCacheKey = () => 'panelled16' + k_; mt.needsUpdate = true; };
     root.traverse((m) => { if (!m.isMesh) return; for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && /^(livery_white|subway_orange)$/.test(mt.name || '')) panel(mt); });
     for (const [re, rough, k] of [[/^(livery_white|subway_orange)$/, 0.08, 2.6], [/^(skirt_black|glass_black)$/, 0.12, 2.2], [/^(bellows_dark|rubber_black|steel_dark|bogie_frame)$/, 0.5, 1]]) root.traverse((m) => { if (m.isMesh) for (const mt of [].concat(m.material)) if (mt && mt.isMeshStandardMaterial && re.test(mt.name || '')) lampGloss(THREE, mt, rough, k); });   /* (lamps.js: the tubes along the cantrail and the solebar; "flat white panels, no reflection", "black underframe never sold" - blind reviews to r255) */
   }
@@ -1013,11 +984,15 @@ class Sim {
    *  standing, on open ground beside the entrance - a spot is kept only where a ray straight down meets the paving, not a building or the kiosk */
   _streetCrowd(st, stn) {
     if (!this._peopleOk()) return;
-    const THREE = this.THREE, sc = new AnimCrowd(THREE, this.SU, this.peopleGltf, this.quality === 'low' ? 6 : 24, this.quality, this.peopleLod); sc.unique = true; if (this.madeFull) sc.attachFull(this.madeFull);
+    const THREE = this.THREE, sc = new AnimCrowd(THREE, this.SU, this.peopleGltf, this.quality === 'low' ? 8 : 30, this.quality, this.peopleLod); sc.unique = true; if (this.madeFull) sc.attachFull(this.madeFull);
     if (this._saloonMeas) sc.meas = this._saloonMeas;
-    st.scene.add(sc.group); st.crowd = sc;
+    st.scene.add(sc.group); st.crowd = sc; st.scene.updateMatrixWorld(true);   /* (or a ray at what has only just been put down finds it at the middle of the world: a woman stood in the fruit) */
+    /* first the traders behind their stalls and people at the cafe tables, one table's company at a time (terrace.js) */
+    { const low = this.quality === 'low', V = new THREE.Vector3(), set = (o, [x, z, yaw], more) => { V.set(x, 0, z).applyMatrix4(o.matrixWorld); const s = { x: V.x, z: V.z, y: o.position.y, yaw: yaw + o.rotation.y, static: true, ...more }; return sc.add(s, sc.group, more.seatY != null ? (c) => /^(tom|winston|marcus|mei|sofia|kenji|walter|nadia)$/.test(c.id.replace('person_', '')) && sc._canSit(c, s) : (c) => !c.kid);   /* (eight who sit well: asked of all 99, each measured in every clip, the way up to the street took minutes) */ };
+      const L = []; st.scene.traverse((o) => { if (o.userData.trader || o.userData.seats) L.push(o); });
+      for (const o of L) if (o.userData.trader) set(o, o.userData.trader, { mode: 'stand' }); else if (!low || o === L[0]) o.userData.seats.slice(0, low ? 2 : 4).forEach((q) => set(o, q, { mode: 'sit', seatY: o.position.y + 0.464 })); }
     const solid = [], floor = []; st.scene.traverse((m) => { if (m.isMesh && m.name !== 'terrain_verge' && !sc.group.getObjectById(m.id)) (!/^(street_(plaza|underlay)|terrain|roads|green)/.test(m.name) && !/paving|terrain|underlay/.test((m.material && m.material.name) || '') ? solid : floor).push(m); });
-    const rc = new THREE.Raycaster(), o = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
+    const rc = gridCaster(THREE), o = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
     const open = (x, z) => { let gy = st.ground(x, z); if (gy == null) return null; const g0 = gy;
       for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, g = st.ground(x + Math.cos(a) * 0.38, z + Math.sin(a) * 0.38); if (g == null || Math.abs(g - g0) > 0.09) return null; }   /* (nor across a step in it: astride a kerb, one foot was in the stone) */
       { o.set(x, gy + 6, z); rc.set(o, down); rc.far = 8; const f = rc.intersectObjects(floor, false).find((h) => h.object.visible); if (f) { if (Math.abs(f.point.y - gy) > 1.5) return null; gy = Math.max(gy, f.point.y); } }   /* (on what is seen there: by the shops the paving is drawn over the walking surface, and a woman stood in it to her thighs) */
@@ -1026,13 +1001,13 @@ class Sim {
     const rng = mulberry32([...String(stn.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) + 31), sp = st.spawn, cx = st.center.x, cz = st.center.z;
     const base = Math.atan2(cx - sp.x, cz - sp.z), used = [];   /* (in the view as you come up: from the top of the stairs out toward the entrance, either side of it) */
     const free = (x, z, r) => Math.hypot(x - sp.x, z - sp.z) > 2.2 && used.every((u) => Math.hypot(u[0] - x, u[1] - z) > r);
-    let groups = 0;
-    for (let k = 0; k < 400 && groups < (this.quality === 'low' ? 4 : 9) && sc.people.length < Math.min(14, sc.max); k++) {   /* (a wider arc: straight ahead is mostly the stair enclosure, so only 4 of 10 found room and the reviewers called the plaza empty - graphics review r9) */
+    let groups = 0; const n0 = sc.people.length;   /* (each pair faces one another: a body of yaw 0 looks down -z, and they had stood back to back) */
+    for (let k = 0; k < 400 && groups < (this.quality === 'low' ? 4 : 9) && sc.people.length < Math.min(n0 + 12, sc.max - 4); k++) {   /* (a wider arc: straight ahead is mostly the stair enclosure, so only 4 of 10 found room and the reviewers called the plaza empty - graphics review r9) */
       const a = base + (rng() - 0.5) * (k < 160 ? 1.5 : 3.2), d = 3.5 + rng() * 16, x = sp.x + Math.sin(a) * d, z = sp.z + Math.cos(a) * d;
       if (!free(x, z, 2.4)) continue; const gy = open(x, z); if (gy == null) continue;
       const pair = rng() < 0.55, yaw = rng() * Math.PI * 2;
       if (pair) { const x2 = x + Math.sin(yaw) * 1.0, z2 = z + Math.cos(yaw) * 1.0, gy2 = open(x2, z2); if (gy2 == null || !free(x2, z2, 2.4)) continue;
-        sc.add({ x, z, y: gy, yaw, mode: 'stand', static: true }, sc.group); sc.add({ x: x2, z: z2, y: gy2, yaw: yaw + Math.PI, mode: 'stand', static: true }, sc.group); used.push([x, z], [x2, z2]); }
+        sc.add({ x, z, y: gy, yaw: yaw + Math.PI, mode: 'stand', static: true }, sc.group); sc.add({ x: x2, z: z2, y: gy2, yaw, mode: 'stand', static: true }, sc.group); used.push([x, z], [x2, z2]); }
       else { sc.add({ x, z, y: gy, yaw, mode: 'stand', static: true }, sc.group); used.push([x, z]); }
       groups++;
     }
@@ -1041,7 +1016,7 @@ class Sim {
     if (this.quality !== 'low') for (let k = 0; k < 900 && sc.people.length < sc.max; k++) {
       const a = base + Math.PI + (rng() - 0.5) * 4.4, d = 7 + Math.pow(rng(), 0.8) * 24, x = sp.x + Math.sin(a) * d, z = sp.z + Math.cos(a) * d; if (!free(x, z, 2.6)) continue;
       const gy = paved(x, z); if (gy == null) continue; const yaw = rng() * Math.PI * 2, two = rng() < 0.4 && sc.people.length < sc.max - 1, x2 = x + Math.sin(yaw) * 0.95, z2 = z + Math.cos(yaw) * 0.95, gy2 = two && free(x2, z2, 2.4) ? paved(x2, z2) : null;
-      sc.add({ x, z, y: gy, yaw, mode: 'stand', static: true }, sc.group); used.push([x, z]); if (gy2 != null) { sc.add({ x: x2, z: z2, y: gy2, yaw: yaw + Math.PI, mode: 'stand', static: true }, sc.group); used.push([x2, z2]); }
+      sc.add({ x, z, y: gy, yaw: yaw + Math.PI, mode: 'stand', static: true }, sc.group); used.push([x, z]); if (gy2 != null) { sc.add({ x: x2, z: z2, y: gy2, yaw, mode: 'stand', static: true }, sc.group); used.push([x2, z2]); }
     }
     sc.group.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   }
@@ -1873,7 +1848,7 @@ class Sim {
     if (best) { const k = best.level * Math.PI * w, f = inTrain ? TRAIN_BAKE.spill : HALL_BAKE.people;
       H.setRGB(best.up[0] * k * f, best.up[1] * k * f, best.up[2] * k * f); G.setRGB(best.down[0] * k * f, best.down[1] * k * f, best.down[2] * k * f);
       if (sp) { const s2 = k * TRAIN_BAKE.spill; sp.set((best.up[0] + best.side[0]) / 2 * s2, (best.up[1] + best.side[1]) / 2 * s2, (best.up[2] + best.side[2]) / 2 * s2); } }
-    if (FORM.value) { FORM.value.w = 0; if (bv) { const e = bv.group.matrixWorld.elements, a = 0.8, c = 0.52, l = Math.hypot(e[0], e[2]) || 1; FORM.value.set((e[0] * a + e[8] * c) / l, 0.3, (e[2] * a + e[10] * c) / l, FORM_K * w * (inTrain ? 0.6 : 1)); } if (bv && AXIS.value) { const e = bv.group.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; AXIS.value.set(e[8] / l, e[10] / l); } }   /* from the side of the hall and a little along it, so a face walking either way is modelled */
+    if (FORM.value) { FORM.value.w = 0; if (bv) { const e = bv.group.matrixWorld.elements, a = 0.8, c = 0.52, l = Math.hypot(e[0], e[2]) || 1; FORM.value.set((e[0] * a + e[8] * c) / l, 0.3, (e[2] * a + e[10] * c) / l, FORM_K * w * (inTrain ? 0.6 : 1)); } if (bv && AXIS.value) { const e = bv.group.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; AXIS.value.set(e[8] / l, e[10] / l); setPlat(bv.group); } }   /* from the side of the hall and a little along it, so a face walking either way is modelled */
     this.hemi.intensity = 1; this.ambient.intensity = TUNNEL_AMB * (1 - w * HALL_BAKE.ambientCut);
     /* riding between stations, a soft fill from the painted saloon (the glass's environment): lit only by the strip lights overhead, a
        passenger standing in the aisle with his back to you read as "an almost pure black silhouette" (blind reviews r128, both). Faded

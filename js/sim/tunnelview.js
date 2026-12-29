@@ -248,6 +248,25 @@ function packSlots(im, W, eye, dir, back) {
   im.count = on.length; const key = on.join(); if (key === U.key) return; U.key = key;
   on.forEach((i, k) => { A.set(S.subarray(i * 16, i * 16 + 16), k * 16); if (C) D.set(C.subarray(i * 3, i * 3 + 3), k * 3); }); im.instanceMatrix.needsUpdate = true; if (C) im.instanceColor.needsUpdate = true;
 }
+/* the one-off fittings, each in its own place every forty metres or so between the plain boxes: a line telephone under a striped flag, a distance plate standing out from the wall square to the driver, a cast
+   joint in the middle cable ("repeats down the bore"; reviews r166 asked for such). One mesh to a kind, drawn for the right-hand wall and turned round for the left (so the flags are lettered on both faces); a painted strip carries the lettering */
+const FIT_N = 8;
+function oneOffs(THREE) {
+  if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); if (!x) return null; x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 128);
+  x.fillStyle = '#d8d6cc'; x.fillRect(0, 0, 112, 112); x.save(); x.beginPath(); x.rect(0, 0, 112, 112); x.clip(); x.strokeStyle = '#141414'; x.lineWidth = 13; for (let i = -3; i < 6; i++) { x.beginPath(); x.moveTo(i * 38, 112); x.lineTo(i * 38 + 112, 0); x.stroke(); } x.restore(); x.fillStyle = '#d8d6cc'; x.fillRect(12, 34, 88, 44); x.fillStyle = '#141414'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 38px Arial, sans-serif'; x.fillText('TEL', 56, 58);
+  x.fillStyle = '#d6d2c4'; x.fillRect(116, 0, 124, 78); x.strokeStyle = '#141414'; x.lineWidth = 5; x.strokeRect(121, 5, 114, 68); x.fillStyle = '#141414'; x.font = '700 50px Arial, sans-serif'; x.fillText('4 / 12', 178, 42, 100);
+  for (const [a, w, h] of [[0, 112, 112], [116, 124, 78]]) for (let i = 0; i < 9; i++) { const u = a + ((i * 37) % w), g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(96,52,22,0.55)'); g.addColorStop(0.3 + (i % 4) * 0.15, 'rgba(70,46,26,0.18)'); g.addColorStop(1, 'rgba(20,16,12,0.35)'); x.fillStyle = g; x.fillRect(u, 0, Math.min(3 + (i % 3) * 5, a + w - u), h); }   /* (rust run from the top edge, soot below) */
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const mat = new THREE.MeshStandardMaterial({ name: 'tunnel_props', map: tex, vertexColors: true, roughness: 0.8, metalness: 0 });
+  const W = [250 / 256, 0.06], cableX = Math.sqrt(1.52 * 1.52 - 0.255 * 0.255), wx = (y) => Math.sqrt(WALL_R * WALL_R - (y - 1.225) * (y - 1.225));
+  const make = (list) => { const pos = [], nor = [], uv = [], col = [], ix = []; for (const [g, px, py, pz, k, sign] of list) { const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, b = pos.length / 3; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i) + px, P.getY(i) + py, P.getZ(i) + pz); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(...k); if (sign && Math.abs(N.getZ(i)) > 0.9) uv.push((sign[0] + U.getX(i) * sign[2]) / 256, 1 - (sign[1] + (1 - U.getY(i)) * sign[3]) / 128); else uv.push(...W); } for (let i = 0; i < g.index.count; i++) ix.push(b + g.index.getX(i)); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); const m = new THREE.InstancedMesh(g, mat, FIT_N); m.frustumCulled = false; m.userData.next = 0; return m; };
+  const box = (a, b, d) => new THREE.BoxGeometry(a, b, d), rod = (r, l, n = 10) => new THREE.CylinderGeometry(r, r, l, n), GR = [0.05, 0.062, 0.056], GD = [0.03, 0.036, 0.033], ST = [0.075, 0.072, 0.066], PL = [0.17, 0.165, 0.15];
+  const tel = []; { const y = 0.96, X = wx(0.78) - 0.09; tel.push([box(0.15, 0.4, 0.3), X, y, 0, GR], [box(0.012, 0.36, 0.26), X - 0.079, y, 0, GR.map((v) => v * 1.25)], [box(0.2, 0.018, 0.34), X - 0.012, y + 0.208, 0, GD], [box(0.018, 0.09, 0.02), X - 0.092, y, 0.1, ST], [rod(0.014, 0.42), X + 0.03, y + 0.4, 0.09, ST], [rod(0.014, 0.5), X + 0.03, y - 0.42, -0.09, ST]); for (const s of [-1, 1]) tel.push([rod(0.011, 0.05), X - 0.083, y + s * 0.12, -0.125, GD]); const Y = 1.97, F = wx(Y); tel.push([box(0.24, 0.24, 0.008), F - 0.17, Y, 0, PL, [0, 0, 112, 112]], [box(0.1, 0.03, 0.03), F - 0.02, Y, -0.02, GD]); }
+  const dist = []; { const Y = 1.93, F = wx(Y); dist.push([box(0.3, 0.19, 0.008), F - 0.2, Y, 0, PL, [116, 0, 124, 78]], [box(0.34, 0.024, 0.02), F - 0.17, Y + 0.05, -0.015, GD], [box(0.34, 0.024, 0.02), F - 0.17, Y - 0.05, -0.015, GD]); }
+  const joint = []; { const p = [[0.047, -0.36], [0.056, -0.35], [0.06, -0.27], [0.088, -0.2], [0.092, -0.17], [0.092, -0.02], [0.108, -0.016], [0.108, 0.016], [0.092, 0.02], [0.092, 0.17], [0.088, 0.2], [0.06, 0.27], [0.056, 0.35], [0.047, 0.36]], g = new THREE.LatheGeometry(p.map((v) => new THREE.Vector2(...v)), 18).rotateX(Math.PI / 2), CI = [0.07, 0.066, 0.06]; joint.push([g, cableX, 1.48, 0, CI]); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.2; joint.push([rod(0.009, 0.05, 6).rotateX(Math.PI / 2), cableX + Math.cos(a) * 0.1, 1.48 + Math.sin(a) * 0.1, 0, ST]); } joint.push([box(0.004, 0.06, 0.1), cableX - 0.093, 1.475, 0.09, PL]); for (const z of [-0.13, 0.13]) joint.push([box(0.12, 0.02, 0.04), cableX + 0.06, 1.385, z, GD]); }
+  return [tel, dist, joint].map(make);
+}
+
 export class TunnelView {
   /** How much of the scene's ambient light the tunnel's surfaces take (1 = all of it, in and near a station; ~0.13 in a running tunnel, which has no lighting of its own).
    *  Done on the tunnel's materials - an occlusion map of one black texel, whose strength three.js applies to ambient light only - so the headlight and the lamps still light
@@ -387,6 +406,7 @@ export class TunnelView {
     this.prop = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name: 'tunnel_props', roughness: 0.92, metalness: 0, map: propFace(THREE) })   /* (sooted matte: at roughness 0.6 the faces square to the headlamps threw them straight back, and dark boxes glowed as white placeholders - blind review r148) */, this.farCap * 4); this.prop.frustumCulled = false; this.group.add(this.prop);
     this.lens = new THREE.InstancedMesh(new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ name: 'tunnel_signal_lens', toneMapped: false }), this.farCap); this.lens.frustumCulled = false; this.group.add(this.lens);
     { const c = new THREE.Color(0, 0, 0); for (let i = 0; i < this.farCap * 4; i++) { this.prop.setMatrixAt(i, this.zero); this.prop.setColorAt(i, c); } for (let i = 0; i < this.farCap; i++) { this.lens.setMatrixAt(i, this.zero); this.lens.setColorAt(i, c); } }
+    this.oneOff = oneOffs(THREE); if (this.oneOff) for (const o of this.oneOff) { for (let i = 0; i < FIT_N; i++) o.setMatrixAt(i, this.zero); this.group.add(o); }
     this.farHead = -1e9;
   }
   _props(slot, j, m, hidden) {
@@ -404,6 +424,7 @@ export class TunnelView {
       else if (r < 0.5) { const sx = sd * 1.3, wx = wall(1.55, 0), ax = (Math.abs(sx) + 0.1 + Math.abs(wx)) / 2 * sd, aw = Math.abs(wx) - Math.abs(sx) - 0.1; put(0, sx, 1.55, z, 0.2, 0.46, 0.18, [0.05, 0.05, 0.05]); put(1, sx, 1.84, z + 0.1, 0.24, 0.03, 0.08, [0.05, 0.05, 0.05]); put(2, ax, 1.55, z, aw, 0.06, 0.06, [0.2, 0.2, 0.2]);   // a signal head on its bracket, the arm running back to the wall
         S.makeScale(0.11, 0.11, 0.05).setPosition(sx, 1.66, z - 0.09); M.multiplyMatrices(m, S); Ln.setMatrixAt(slot, M); c.setRGB(...(((h >>> 20) % 3) ? [0.15, 2.2, 0.6] : [2.4, 0.2, 0.1])); Ln.setColorAt(slot, c); }
       else if (r < 0.62) { const tx = wall(0.62, 0.22); put(0, tx, 0.62, z, 0.22, 0.12, 0.6, [0.12, 0.115, 0.11]); put(1, tx, 0.62, z + 0.4, 0.1, 0.5, 0.06, [0.1, 0.095, 0.09]); }   /* (sooty: at 0.24 grey the joint and its riser shone in the headlamps as a pale cross, r148) */   // a cable trough joint with its riser
+      else if (this.oneOff && r < 0.8) { const o = this.oneOff[r < 0.68 ? 0 : r < 0.74 ? 1 : 2]; S.makeRotationY(sd > 0 ? 0 : Math.PI).setPosition(0, 0, z); M.multiplyMatrices(m, S); o.setMatrixAt(o.userData.next, M); o.userData.next = (o.userData.next + 1) % FIT_N; o.instanceMatrix.needsUpdate = true; }
     }
     P.instanceMatrix.needsUpdate = true; if (P.instanceColor) P.instanceColor.needsUpdate = true; Ln.instanceMatrix.needsUpdate = true; if (Ln.instanceColor) Ln.instanceColor.needsUpdate = true;
   }
@@ -500,7 +521,7 @@ export class TunnelView {
     // far low-poly tube
     const jEnd = Math.floor((s + this.ahead) / FAR_LEN), jStart = Math.floor((s - this.behind) / FAR_LEN);
     if (this.farHead < jStart - 4 || this.farHead > jEnd + 4 || this.track !== track || this._farTrack !== track) {
-      this._farTrack = track; this.farHead = jStart - 1;
+      this._farTrack = track; this.farHead = jStart - 1; if (this.oneOff) for (const o of this.oneOff) for (let i = 0; i < FIT_N; i++) o.setMatrixAt(i, this.zero);
       for (let i = 0; i < this.farCap * 4; i++) this.prop.setMatrixAt(i, this.zero); for (let i = 0; i < this.farCap; i++) { this.lens.setMatrixAt(i, this.zero); this.far.setMatrixAt(i, this.zero); this.farTube.setMatrixAt(i, this.zero); this.farLamp.setMatrixAt(i, this.zero); }
     }
     let nf = 0; while (this.farHead < jEnd && nf++ < 200) { this.farHead++; this._placeFar(track, this.farHead); }

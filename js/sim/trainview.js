@@ -4,6 +4,7 @@
 // front = -Z, +X = right when facing front, nodes: cab_eye, cab_screen, cab_speedo, door_L_n/door_R_n,
 // headlight_*, interior_light_n, car_0 (front car) / car_1 (rear car).
 import { roundArch, quadGroups } from './hall.js';
+import { deskPanel, deskControls, deskPhone, cabTrim } from './cabdesk.js';
 /** the saloon's lining: an arc of 1.085 m about a line 1.487 m up (tools/assets_train.py RI, CZ), built in strips 7 - 11 degrees wide whose corners showed along every panel joint of the dome */
 const SKIN_ARCS = [1.0855, 1.1135, 1.12, 1.155];   // the body side's curves: the lining, the door leaves' outer face, the window frames' inner edge, the shell
 /** a body part cut along those curves, whatever its node stands at (a door leaf's parts are drawn about the leaf's own centre) */
@@ -78,42 +79,45 @@ function windowSeals(THREE, o) {
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ name: 'window_seal', color: 0x46484c, roughness: 0.6, metalness: 0, side: THREE.DoubleSide })); m.name = o.name + '_seals'; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.receiveShadow = true; o.parent.add(m);
 }
 function seatEnds(THREE, o) {
-  const P = o.geometry.attributes.position; if (P.count % 24) return null; const pos = [], nor = [], col = [], lam = [];
-  const LAM = [0.155, 0.165, 0.175], ALU = [0.42, 0.43, 0.44], STEEL = [0.3, 0.305, 0.31], DARK = [0.012, 0.012, 0.014];
-  const quad = (a, b, c, d, n, rgb, l = 0) => { const N = Array.isArray(n[0]) ? n : [n, n, n, n]; for (const [p, m] of [[a, N[0]], [b, N[1]], [c, N[2]], [a, N[0]], [c, N[2]], [d, N[3]]]) { pos.push(...p); nor.push(...m); col.push(...rgb); lam.push(l); } };
+  const P = o.geometry.attributes.position; if (P.count % 24) return null; const pos = [], nor = [], col = [], lam = [], luv = [], feet = [], fronts = [];
+  const LAM = [0.155, 0.165, 0.175], ALU = [0.42, 0.43, 0.44], STEEL = [0.25, 0.254, 0.26], DARK = [0.012, 0.012, 0.014];
+  const quad = (a, b, c, d, n, rgb, l = 0) => { const N = Array.isArray(n[0]) ? n : [n, n, n, n]; for (const [p, m] of [[a, N[0]], [b, N[1]], [c, N[2]], [a, N[0]], [c, N[2]], [d, N[3]]]) { pos.push(...p); nor.push(...m); col.push(...rgb); lam.push(l); luv.push(0, 0); } };
+  for (let i = 0; i < P.count; i += 24) { let a = 99, b = -99, x = 0, y = -9; for (let k = i; k < i + 24; k++) { a = Math.min(a, P.getZ(k)); b = Math.max(b, P.getZ(k)); x += P.getX(k); y = Math.max(y, P.getY(k)); } if (b - a > 0.5 && y < 1.2) fronts.push([a, b, Math.sign(x)]); }
   for (let i = 0; i < P.count; i += 24) { const b = [9, -9, 9, -9, 99, -99]; for (let k = i; k < i + 24; k++) { const v = [P.getX(k), P.getY(k), P.getZ(k)]; for (let c = 0; c < 3; c++) { b[c * 2] = Math.min(b[c * 2], v[c]); b[c * 2 + 1] = Math.max(b[c * 2 + 1], v[c]); } }
     const sx = Math.sign(b[0] + b[1]), [x0, x1, y0, y1, z0, z1] = b;
     if (y1 - y0 > 0.9 && z1 - z0 < 0.06 && Math.abs(x1 - x0) > 0.3) {   /* a seat end */
-      const xa = sx > 0 ? x0 : x1, dir = sx, r = (z1 - z0) / 2 + 0.003, zc = (z0 + z1) / 2, w = x1 - x0;
+      feet.push([x0, x1, z0, z1, 1]); const xa = sx > 0 ? x0 : x1, dir = sx, r = (z1 - z0) / 2 + 0.003, zc = (z0 + z1) / 2, w = x1 - x0;
       for (const f of [-1, 1]) { const zf = f < 0 ? z0 : z1, q = (u, y, d) => [xa + dir * u, y, zf + f * d], panel = (u0, u1, v0, v1, d, bev, rgb, l) => { const n = [0, 0, f], ord = (A) => (f * dir > 0 ? A : A.slice().reverse());
             quad(...ord([q(u0 + bev, v0 + bev, d), q(u1 - bev, v0 + bev, d), q(u1 - bev, v1 - bev, d), q(u0 + bev, v1 - bev, d)]), n, rgb, l);
             for (const [A, m] of [[[q(u0, v0, 0), q(u0 + bev, v0 + bev, d), q(u0 + bev, v1 - bev, d), q(u0, v1, 0)], [-dir * 0.7, 0, f * 0.7]], [[q(u1 - bev, v0 + bev, d), q(u1, v0, 0), q(u1, v1, 0), q(u1 - bev, v1 - bev, d)], [dir * 0.7, 0, f * 0.7]], [[q(u0 + bev, v1 - bev, d), q(u1 - bev, v1 - bev, d), q(u1, v1, 0), q(u0, v1, 0)], [0, 0.7, f * 0.7]], [[q(u0, v0, 0), q(u1, v0, 0), q(u1 - bev, v0 + bev, d), q(u0 + bev, v0 + bev, d)], [0, -0.7, f * 0.7]]]) quad(...ord(A), m, rgb, l); };
-        panel(0.045, w - 0.015, y0 + 0.185, y1 - 0.045, 0.004, 0.006, LAM, 1); panel(0.03, w - 0.005, y0 + 0.012, y0 + 0.15, 0.003, 0.003, STEEL, 0);
+        panel(0.045, w - 0.015, y0 + 0.185, y1 - 0.045, 0.004, 0.006, LAM, 1); panel(0.03, w - 0.005, y0 + 0.012, y0 + 0.15, 0.003, 0.003, STEEL, -1);
+        if (!fronts.some((v) => v[2] === sx && Math.abs((f < 0 ? v[1] : v[0]) - zf) < 0.06)) { const n = lam.length, rt = f > 0 ? 1 : -1, um = w / 2 + 0.015, a = um - 0.0875, e = um + 0.0875, ya = y1 - 0.27, yb = ya + 0.14, A = [[a, ya], [e, ya], [e, yb], [a, yb]].map(([u, y]) => q(u, y, 0.0052)); quad(...(f * dir > 0 ? A : A.slice().reverse()), [0, 0, f], [1, 1, 1], 2); for (let k = n; k < lam.length; k++) { luv[2 * k] = 0.5 + rt * (pos[3 * k] - (xa + dir * um)) / 0.175; luv[2 * k + 1] = (pos[3 * k + 1] - ya) / 0.14; } }   /* (the notice, on the face to the doorway) */
         for (const u of [0.075, w - 0.045]) for (const y of [y0 + 0.215, y1 - 0.075, y0 + 0.04, y0 + 0.122]) for (let k = 0; k < 10; k++) { const a = k / 10 * 2 * Math.PI, e = (k + 1) / 10 * 2 * Math.PI, R = 0.0075, c = (t, d, m) => q(u + Math.cos(t) * R * m, y + Math.sin(t) * R * m, d), h = [0, 0, f], g = (t) => [dir * Math.cos(t) * 0.8, Math.sin(t) * 0.8, f * 0.6]; quad(c(a, 0.0045, 1), c(e, 0.0045, 1), c(e, 0.007, 0.35), c(a, 0.007, 0.35), [g(a), g(e), h, h], ALU); quad(c(a, 0.007, 0.35), c(e, 0.007, 0.35), c(e, 0.007, 0), c(a, 0.007, 0), h, DARK); } }
       /* the nosing: half a tube round the aisle edge, over the top as a cap */
       for (let k = 0; k < 10; k++) { const a = (k / 10 - 0.5) * Math.PI, e = ((k + 1) / 10 - 0.5) * Math.PI, c = (t, y) => [xa - dir * Math.cos(t) * r * 0.75, y, zc + Math.sin(t) * r], m = (t) => [-dir * Math.cos(t), 0, Math.sin(t)]; quad(c(a, y0 + 0.004), c(e, y0 + 0.004), c(e, y1 + 0.006), c(a, y1 + 0.006), [m(a), m(e), m(e), m(a)], ALU); }
       for (const f of [-1, 1]) { const zf = zc + f * r; quad([xa, y0 + 0.004, zf], [xa + dir * 0.022, y0 + 0.004, zf], [xa + dir * 0.022, y1 + 0.006, zf], [xa, y1 + 0.006, zf], [0, 0, f], ALU); quad([xa, y1 - 0.022, zf], [xa + dir * w, y1 - 0.022, zf], [xa + dir * w, y1 + 0.006, zf], [xa, y1 + 0.006, zf], [0, 0, f], ALU); }
       quad([xa - dir * r * 0.75, y1 + 0.006, zc - r], [xa + dir * w, y1 + 0.006, zc - r], [xa + dir * w, y1 + 0.006, zc + r], [xa - dir * r * 0.75, y1 + 0.006, zc + r], [0, 1, 0], ALU);
     } else if (x1 - x0 < 0.03 && y1 - y0 < 0.5 && z1 - z0 > 0.5) {   /* the front under a seat */
-      const xf = (sx > 0 ? x0 : x1) - sx * 0.002, n = Math.max(1, Math.round((z1 - z0) / 0.62)), nx = [-sx, 0, 0]; quad([xf, y0 + 0.006, z0], [xf, y0 + 0.006, z1], [xf, y0 + 0.07, z1], [xf, y0 + 0.07, z0], nx, STEEL); quad([xf, y0 + 0.07, z0], [xf, y0 + 0.07, z1], [xf + sx * 0.002, y0 + 0.073, z1], [xf + sx * 0.002, y0 + 0.073, z0], [-sx * 0.5, 0.86, 0], STEEL);
+      feet.push([x0, x1, z0, z1, 0]); const xf = (sx > 0 ? x0 : x1) - sx * 0.002, n = Math.max(1, Math.round((z1 - z0) / 0.62)), nx = [-sx, 0, 0]; quad([xf, y0 + 0.006, z0], [xf, y0 + 0.006, z1], [xf, y0 + 0.07, z1], [xf, y0 + 0.07, z0], nx, STEEL, -1); quad([xf, y0 + 0.07, z0], [xf, y0 + 0.07, z1], [xf + sx * 0.002, y0 + 0.073, z1], [xf + sx * 0.002, y0 + 0.073, z0], [-sx * 0.5, 0.86, 0], STEEL);
       for (let k = 0; k < n; k++) { const a = z0 + (z1 - z0) * k / n + 0.008, e = z0 + (z1 - z0) * (k + 1) / n - 0.008; quad([xf, y0 + 0.085, a], [xf, y0 + 0.085, e], [xf, y1 - 0.02, e], [xf, y1 - 0.02, a], nx, LAM.map((v) => v * 0.55), 1); } } }
   /* the draught screens' frames: a steel tube up the aisle edge, round the corner and along the top to the wall, and a clamp either end of the foot */
   for (const q of o.parent.children) for (const w of (q.isMesh && q.geometry.userData.screens) || []) { const at = (p) => [w.s * p[0], p[1], w.z], A = w.rim, S = 10, r = 0.0085, T = A.map((_, i) => { const a = A[Math.max(0, i - 1)], b = A[Math.min(A.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [w.s * -(b[1] - a[1]) / l, (b[0] - a[0]) / l, 0]; }), nv = (i, k) => { const a = k / S * 2 * Math.PI; return [T[i][0] * Math.cos(a), T[i][1] * Math.cos(a), Math.sin(a)]; };
     for (let i = 0; i + 1 < A.length; i++) for (let k = 0; k < S; k++) { const n = [nv(i, k), nv(i, k + 1), nv(i + 1, k + 1), nv(i + 1, k)], c = [i, i, i + 1, i + 1].map((e) => at(A[e])); quad(...c.map((v, e) => [v[0] + n[e][0] * r, v[1] + n[e][1] * r, v[2] + n[e][2] * r]), n, [0.62, 0.63, 0.64]); }
     for (const u of [w.xi + 0.075, w.xo - 0.09]) for (const f of [-1, 1]) { const X = [w.s * (u - 0.024), w.s * (u + 0.024)], y0 = w.y0, y1 = w.y0 + 0.046, za = w.z + f * 0.005, zb = w.z + f * 0.014; quad([X[0], y0, zb], [X[1], y0, zb], [X[1], y1, zb], [X[0], y1, zb], [0, 0, f], ALU); quad([X[0], y1, za], [X[1], y1, za], [X[1], y1, zb], [X[0], y1, zb], [0, 1, 0], ALU); for (const x of X) quad([x, y0, za], [x, y1, za], [x, y1, zb], [x, y0, zb], [Math.sign(x - w.s * u), 0, 0], ALU);
       for (let k = 0; k < 10; k++) { const a = k / 10 * 2 * Math.PI, e = (k + 1) / 10 * 2 * Math.PI, c = (t, R, d) => [w.s * u + Math.cos(t) * R, y0 + 0.026 + Math.sin(t) * R, zb + f * d]; quad(c(a, 0.008, 0.002), c(e, 0.008, 0.002), c(e, 0.0035, 0.002), c(a, 0.0035, 0.002), [0, 0, f], STEEL); quad(c(a, 0.0035, 0.001), c(e, 0.0035, 0.001), c(e, 0, 0.001), c(a, 0, 0.001), [0, 0, f], DARK); } } }
-  if (!pos.length) return null; const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['aLam', lam, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
+  if (!pos.length) return null; const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['aLam', lam, 1], ['aLuv', luv, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
   const mt = new THREE.MeshStandardMaterial({ name: 'seat_end_trim', vertexColors: true, roughness: 0.42, metalness: 0.15, side: THREE.DoubleSide });
-  mt.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute float aLam; varying float vLam; varying vec3 vEndP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLam = aLam; vEndP = position;');
-    sh.fragmentShader = 'varying float vLam; varying vec3 vEndP;\nfloat endH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  const note = seatNotice(THREE); mt.onBeforeCompile = (sh) => { sh.uniforms.uNote = { value: note }; sh.vertexShader = 'attribute float aLam; attribute vec2 aLuv; varying vec2 vLuv; varying float vLam; varying vec3 vEndP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLam = aLam; vLuv = aLuv; vEndP = position;');
+    sh.fragmentShader = 'varying float vLam; varying vec2 vLuv; varying vec3 vEndP; uniform sampler2D uNote;\n' + STEEL_FN + 'float endH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 { vec3 c = vEndP / 0.0042; c.x += 0.5 * mod(floor(c.y), 2.0); float aa = clamp(1.6 - max(fwidth(c.x), max(fwidth(c.y), fwidth(c.z))) * 1.4, 0.0, 1.0); vec3 id = vec3(floor(c.xy), floor(c.z + 0.5)); float h = endH(id), h2 = endH(id + 7.3);
   vec2 q = fract(c.xy) - 0.5 - 0.22 * vec2(h2 - 0.5, endH(id + 3.1) - 0.5); float dt = 1.0 - smoothstep(0.1 + 0.2 * h2, 0.2 + 0.24 * h2, length(q * vec2(1.0, 0.8 + 0.6 * h2)));
-  float fleck = dt * (step(0.72, h) * 0.3 - step(h, 0.22) * 0.26) * aa * vLam;   /* the laminate's flecks, gone before they alias */
+  float fleck = dt * (step(0.72, h) * 0.3 - step(h, 0.22) * 0.26) * aa * step(0.5, vLam);   /* the laminate's flecks, gone before they alias */
   float low = 1.0 - smoothstep(0.0, 0.5, vEndP.y - 0.7);   /* scuffed and dulled toward the floor */
-  float sc = smoothstep(0.86, 1.0, sin(vEndP.x * 61.0 + vEndP.z * 47.0 + vEndP.y * 210.0 + 3.0 * sin(vEndP.x * 17.0 + vEndP.y * 9.0))) * low * 0.12;
-  diffuseColor.rgb *= (1.0 + fleck) * (1.0 - 0.22 * low * (0.4 + 0.6 * vLam)) + sc; }`); };
-  mt.customProgramCacheKey = () => 'seatend2';
-  const m = new THREE.Mesh(g, mt); m.name = 'seat_end_trim'; m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); return m;
+  float lm = clamp(vLam, 0.0, 1.0); diffuseColor.rgb *= (1.0 + fleck * lm) * (1.0 - 0.22 * low * (0.4 + 0.6 * lm));
+  if (vLam < -0.5) { float al = vEndP.x + vEndP.z; diffuseColor.rgb *= brushed(al, vEndP.y) * (0.84 + 0.3 * smoothstep(0.7, 0.84, vEndP.y)) * (0.92 + 0.16 * sin(al * 9.0)) * (1.0 - 0.6 * scuff(vec2(al, vEndP.y))); }   /* the kick strips: brushed steel, heel marks (their old scuffs, a sine across it, were "an odd wood-grain pattern on what should be metal" - reviews to r297) */
+  else if (vLam > 1.5) diffuseColor.rgb = texture2D(uNote, vLuv).rgb * 0.62; else diffuseColor.rgb *= 1.0 - 0.3 * scuff(vec2(vEndP.x + vEndP.z, vEndP.y) + 0.031) * lm * smoothstep(1.3, 0.8, vEndP.y); }`); };
+  mt.customProgramCacheKey = () => 'seatend3';
+  const m = new THREE.Mesh(g, mt); m.name = 'seat_end_trim'; m.userData.shade = footShade(THREE, o, feet); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); return m;
 }
 /** The lamps along the heads of the windows were three loose ribbons, a lit one between two steel edges, 6 cm below the cove and joined to nothing: "open unfinished ends, hangs unsupported across the window"
  *  (blind reviews r267, both). Each gets its moulding, in the lining's own finish: a fascia down from the cove's edge, a flat face with the lit strip let into it, a lip turned back to the glass, and closed
@@ -143,23 +147,6 @@ function ventEnds(THREE, g) {
   g.setAttribute('aEnd', new THREE.BufferAttribute(a, 2));
 }
 /** the cab desk's legend plates and panel rims, standing off it. In the desk top's own frame: its top face is at y 6 mm, x across, z from the glass (-0.16) to the driver (0.16) over 0.28 - 0.60 m. The plates wear the desk's own picture */
-function deskPlates(THREE, top, mat, rimM, plates, rims) {
-  const mk = (list, material) => { const pos = [], uv = [], nor = []; for (const [x, u, w, d, tu, tv, tw, th, hi, b] of list) { const z = u - 0.44, y0 = 0.006, y1 = y0 + hi, q = (a, c, k) => [x + a * (w / 2 - (k ? b : 0)), k ? y1 : y0, z + c * (d / 2 - (k ? b : 0))], T = (a, c, k) => [tu + a * tw / 2 * (k ? 0.96 : 0.9), tv - c * th / 2 * (k ? 0.94 : 0.8)];
-      const face = (v, n) => { for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...q(...v[i])); uv.push(...T(...v[i])); nor.push(...n); } }, l = Math.hypot(hi, b), ny = b / l, nh = hi / l;
-      face([[-1, 1, 1], [1, 1, 1], [1, -1, 1], [-1, -1, 1]], [0, 1, 0]); face([[-1, 1, 0], [1, 1, 0], [1, 1, 1], [-1, 1, 1]], [0, ny, nh]); face([[1, -1, 0], [-1, -1, 0], [-1, -1, 1], [1, -1, 1]], [0, ny, -nh]); face([[1, 1, 0], [1, -1, 0], [1, -1, 1], [1, 1, 1]], [nh, ny, 0]); face([[-1, -1, 0], [-1, 1, 0], [-1, 1, 1], [-1, -1, 1]], [-nh, ny, 0]); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); const m = new THREE.Mesh(g, material); m.name = 'cab_desk_plates'; top.add(m); };
-  const pm = mat.clone(); pm.roughness = 0.5; mk(plates.map((p) => [...p, 0.0022, 0.0011]), pm);
-  const bars = []; for (const [x0, x1, u0, u1] of rims) { const w = 0.005, xm = (x0 + x1) / 2, um = (u0 + u1) / 2; bars.push([xm, u0, x1 - x0 + w, w], [xm, u1, x1 - x0 + w, w], [x0, um, w, u1 - u0], [x1, um, w, u1 - u0]); } mk(bars.map((b) => [...b, 0, 0, 0, 0, 0.003, 0.0014]), rimM);
-  /* the emergency stop's yellow disc: a thick moulding with a rounded edge and the words round it, which was a flat ellipse of paint */
-  { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#e0ac12'; g.fillRect(0, 0, 512, 512); g.strokeStyle = '#1a1608'; g.lineWidth = 5; g.beginPath(); g.arc(256, 256, 238, 0, 7); g.stroke(); g.beginPath(); g.arc(256, 256, 160, 0, 7); g.stroke();
-    g.fillStyle = '#17140a'; g.font = '700 50px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const ring = (t, a0, st, flip) => [...t].forEach((ch, i) => { const a = a0 + (i - (t.length - 1) / 2) * st; g.save(); g.translate(256 + 199 * Math.sin(a), 256 - 199 * Math.cos(a)); g.rotate(a + (flip ? Math.PI : 0)); g.fillText(ch, 0, 0); g.restore(); }); ring('EMERGENCY', 0, 0.21, false); ring('STOP', Math.PI, -0.2, true);
-    { const q = g.createRadialGradient(256, 262, 60, 256, 262, 215); q.addColorStop(0, 'rgba(20,12,0,0.72)'); q.addColorStop(0.55, 'rgba(20,12,0,0.42)'); q.addColorStop(1, 'rgba(20,12,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); }   /* (the red head's shade on it) */
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; const R = 0.056, e = 0.003, g2 = new THREE.LatheGeometry([[R + 0.001, 0], [R, 0.002], [R - 0.0006, 0.004], [R - 0.0018, 0.0054], [R - e, 0.006], [0.0001, 0.006]].map((v) => new THREE.Vector2(...v)), 64), P = g2.attributes.position, U = g2.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, 0.5 + P.getX(i) / (2 * R + 0.004), 0.5 - P.getZ(i) / (2 * R + 0.004));
-    const m = new THREE.Mesh(g2, new THREE.MeshStandardMaterial({ name: 'cab_estop_ring', map: t, roughness: 0.5 })); m.position.set(0.05, 0.006, 0.34 - 0.44); top.add(m);
-    /* and the disc's own on the desk: with none it "seems to hover" (reviews r155, r156) */
-    const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sg = sc.getContext('2d'), sq = sg.createRadialGradient(64, 64, 40, 64, 64, 64); sq.addColorStop(0, 'rgba(0,0,0,0.85)'); sq.addColorStop(0.35, 'rgba(0,0,0,0.5)'); sq.addColorStop(1, 'rgba(0,0,0,0)'); sg.fillStyle = sq; sg.fillRect(0, 0, 128, 128);
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.156, 0.156).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ name: 'cab_estop_shade', map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false })); sh.position.set(0.053, 0.0064, 0.34 - 0.438); top.add(sh); }
-}
 function coveDetail(m) {
   const vent = m.name === 'panel_ceiling', prevC = m.onBeforeCompile, prevK = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = function (sh, r) { if (prevC) prevC.call(this, sh, r);
@@ -329,6 +316,110 @@ const FLANK_GLSL = {
   float ln = (1.0 - smoothstep(0.003, 0.003 + hw, abs(hd))) * hf, li = (1.0 - smoothstep(0.0025, 0.007 + hw, abs(hd + 0.006))) * step(hd, 0.0) * hf; float lk = length(vec2(hq.x - 0.085, hq.y - 0.058)), lo = 1.0 - smoothstep(0.013, 0.013 + hw, lk), sl = (1.0 - smoothstep(0.0, hw, max(abs(hq.x - 0.085) - 0.0085, abs(hq.y - 0.058) - 0.0018))) * hf;
   diffuseColor.rgb *= (1.0 - 0.8 * ln) * (1.0 + 0.07 * li) * (1.0 - 0.1 * smoothstep(0.05, 0.0, hd) * step(0.0, hd) * step(hq.y, -0.05)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3 + 5.0 * (hq.y - 0.058)), lo * 0.8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), sl); }
 { float low = 1.0 - smoothstep(0.82, 1.12, vTrP.y), film = 0.55 + 0.25 * sin(vTrP.z * 1.9 + 2.0 * sin(vTrP.z * 0.6)) + 0.2 * sin(vTrP.z * 5.3 + 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.17, 0.13), 0.34 * low * low * film); }` };
+/** The platform beside a stopped train, as its gloss paint sees it: uPlO the hall's middle (world x, z), 1 with screen doors, the height of the tiled dado; uPlR the platforms' edges and uPlX the walls, across the hall; the colours of floor, dado and wall */
+export const PLAT = { uPlO: { value: null }, uPlR: { value: null }, uPlX: { value: null }, uPlF: { value: null }, uPlD: { value: null }, uPlW: { value: null } };
+export function setPlat(group) {
+  const d = group.userData.plat, e = group.matrixWorld.elements, P = PLAT; if (!d || !P.uPlO.value) return; const E = d.edges;
+  P.uPlO.value.set(e[12], e[14], d.psd, d.top); P.uPlR.value.set(E[0] ?? 90, E[1] ?? 90, E[2] ?? 90, E[3] ?? 90); P.uPlX.value.set(d.walls[0], d.walls[1]); P.uPlF.value.fromArray(d.floor); P.uPlD.value.fromArray(d.dado); P.uPlW.value.fromArray(d.wall);
+}
+/** The painted side. paint: joints cut into it with a dark and a lit edge, flush fixings, a pressed rail at the waist, rain runs under the windows, dirt kicked up along the foot. mirror: what stands beside it, by where each mirrored ray
+ *  lands (a gap, a painted edge, the studded strip, the stone and its joints, the wall; the screen doors' sill and posts): as soft tones it read as "smooth vertical grey gradients, no real reflection" (reviews to r297) */
+export const SIDE_GLSL = {
+  paint: `{ float y = vPanelP.y, z = vPanelP.z, wz = max(fwidth(z), 5e-4), wy = max(fwidth(y), 5e-4), u = z / 1.85, sg = fract(u) < 0.5 ? 1.0 : -1.0, d = (0.5 - abs(fract(u) - 0.5)) * 1.85, up = 1.0 - smoothstep(1.52, 1.56, y);
+  float hs = fract(sin(floor(u) * 91.7 + 3.1) * 43758.5);
+  float gap = clamp((0.0035 - d) / wz + 0.5, 0.0, 1.0) * min(1.0, 0.007 / wz), lip = clamp((0.0085 - d) / wz + 0.5, 0.0, 1.0) * min(1.0, 0.01 / wz) * (1.0 - gap);
+  float g2 = 0.0, l2 = 0.0; if (PANEL_K > 0.9) { float dy = y - 1.348; g2 = clamp((0.003 - abs(dy)) / wy + 0.5, 0.0, 1.0) * min(1.0, 0.006 / wy); l2 = clamp((0.0075 - abs(dy + 0.003)) / wy + 0.5, 0.0, 1.0) * min(1.0, 0.009 / wy) * step(dy, 0.0) * (1.0 - g2); }
+  pnB.x += sg * -0.5 * smoothstep(0.013, 0.004, d) * min(1.0, 0.01 / wz);   /* the sheet's edge rolled into the joint */
+  float ry = y - 1.45, on = 0.0; if (PANEL_K > 0.9) { on = clamp(ry / wy + 0.5, 0.0, 1.0) * clamp((0.05 - ry) / wy + 0.5, 0.0, 1.0); pnB.y += on * (ry - 0.025) / 0.025 * 0.75 * min(1.0, 0.03 / wy); }
+  vec2 a = vec2(d - 0.032, (fract(y / 0.17) - 0.5) * 0.17), b = vec2((fract(z / 0.185) - 0.5) * 0.185, y - 1.562); float w = max(wz, wy), sd = min(length(a) + step(1.53, y), length(b)) , sf = PANEL_K > 0.9 ? clamp(1.5 - w * 130.0, 0.0, 1.0) : 0.0;
+  float hd = clamp((0.0062 - sd) / w + 0.5, 0.0, 1.0) * sf, rm = clamp((0.0088 - sd) / w + 0.5, 0.0, 1.0) * sf * (1.0 - hd), sk = clamp((0.0021 - sd) / w + 0.5, 0.0, 1.0) * sf;
+  float cz = floor(z / 0.085), h1 = fract(sin(cz * 12.9898) * 43758.5), h2 = fract(sin(cz * 78.233) * 24634.6), rx = (fract(z / 0.085) - 0.25 - 0.5 * h2) * 0.085, rl = 1.585 - y;
+  float run = step(0.52, h1) * exp(- rx * rx / (0.00001 + 0.00005 * h2)) * smoothstep(0.0, 0.02, rl) * (1.0 - smoothstep(0.1, 0.16 + 0.5 * h1 * h2, rl)) * (0.16 + 0.24 * h2);   /* rain and washing water off the window band */
+  vec2 q = vec2(z * 3.1, y * 5.0), i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); vec4 n = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + 1.0, vec2(12.9898, 78.233)))) * 43758.5); float nn = mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
+  float fine = fract(sin(floor(z * 55.0) * 41.3) * 9176.3), dirt = (1.0 - smoothstep(0.74, 0.98 + 0.2 * nn + 0.06 * fine, y)) * (0.55 + 0.3 * nn + 0.15 * fine), film = 0.07 * nn + 0.05 * (1.0 - smoothstep(0.0, 0.07, d)) * nn;
+  diffuseColor.rgb *= 0.74 * vec3(1.0, 0.99, 0.972) * (0.97 + 0.05 * hs) * (1.0 - 0.2 * lip * sg) * (1.0 + 0.3 * l2) * (1.0 - film) * (1.0 - run); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.4, 0.34, 0.27), dirt * 0.8);
+  diffuseColor.rgb *= (1.0 - 0.93 * max(gap, g2)) * (1.0 - 0.5 * rm * smoothstep(0.004, -0.006, sd == length(b) ? b.y : a.y)) * (1.0 - 0.16 * hd) * (1.0 - 0.75 * sk);
+  pnG = (1.0 - max(gap, g2)) * (1.0 - 0.75 * dirt) * (1.0 - 1.4 * run) * (1.0 - 0.7 * max(rm, sk)) * (1.0 - 1.2 * film) * (1.0 - 0.35 * lip); }`,
+  mirror: `#if defined( RE_IndirectDiffuse )
+{ float pz = floor(vPanelP.z / 1.85), pu = fract(vPanelP.z / 1.85) - 0.5, py = vPanelP.y; vec2 la = vec2(uAxis.y, -uAxis.x); vec3 V_ = inverseTransformDirection(normalize(vViewPosition), viewMatrix), Nw = inverseTransformDirection(normal, viewMatrix), ax_ = vec3(uAxis.x, 0.0, uAxis.y);
+  Nw = normalize(Nw + ax_ * (0.016 * pu + 0.02 * (fract(sin(pz * 12.9 + 1.7) * 4375.5) - 0.5) + pnB.x) + vec3(0.0, 0.03 * (fract(sin(pz * 78.2 + 0.3) * 4375.5) - 0.5) + 0.003 * sin(py * 11.0 + vPanelP.z * 1.3 + pz) + pnB.y, 0.0));   /* (each sheet hung a hair out of true, so the picture breaks at every joint) */
+  vec3 R_ = reflect(- V_, Nw), c = vec3(0.05); vec2 o = vPanelW.xz - uPlO.xy; float c_ = saturate(dot(V_, Nw)), X = dot(o, la), Z = dot(o, uAxis), rx = dot(R_.xz, la), rz = dot(R_.xz, uAxis), dr = rx < 0.0 ? -1.0 : 1.0, s = max(abs(rx), 0.03), e = X + dr * 0.25;
+  float o1 = step(uPlR.x, e) * step(e, uPlR.y), o2 = step(uPlR.z, e) * step(e, uPlR.w), far = o1 > 0.5 ? (dr > 0.0 ? uPlR.y - X : X - uPlR.x) : o2 > 0.5 ? (dr > 0.0 ? uPlR.w - X : X - uPlR.z) : 0.0, wl = max(dr > 0.0 ? uPlX.y - X : X - uPlX.x, 0.4), tw = wl / s;
+  float tf = max(py - 0.69, 0.0) / max(- R_.y, 1e-3), q = s * tf, zf = Z + rz * tf, b = max(min(fwidth(q), 0.4), 0.006 + 0.02 * min(tf, 4.0)), bz = max(min(fwidth(zf), 0.4), 0.006 + 0.02 * min(tf, 4.0));
+  float yw = py + R_.y * tw, zw = Z + rz * tw, bw = 0.03 + min(fwidth(yw), 0.4);
+  { float pc = abs(fract(zw / 4.6) - 0.5) * 4.6, po = smoothstep(0.95 + bw, 0.95 - bw, pc) * smoothstep(1.15 - bw, 1.15 + bw, yw) * smoothstep(2.15 + bw, 2.15 - bw, yw);   /* the wall: tile, posters on it, the darker or lighter course above, the vault */
+    c = mix(uPlD * 0.85, uPlW * 0.8, smoothstep(uPlO.w - bw, uPlO.w + bw, yw)); c = mix(c, vec3(0.16, 0.2, 0.26), po); c = mix(c, vec3(0.03), smoothstep(0.72 + bw, 0.72 - bw, yw) * step(far, wl - 0.5)); }
+  if (R_.y > 0.0) { float tc = (3.5 - py) / R_.y; if (tc < tw) { float xc = s * tc, lx = abs(fract(xc / 1.9) - 0.5) * 1.9, bb = 0.16; c = vec3(0.5) + 1.7 * smoothstep(0.1 + bb, 0.1 - bb * 0.5, lx);   /* (unbroken: cut into lamps, the light on the waist rail was a row of beads) */ } }
+  else if (far > 0.0 && q < far) { vec2 j = abs(fract(vec2(q + 0.11, zf) / 0.6) - 0.5) * 0.6; float jn = max(smoothstep(0.006 + b, 0.0, 0.3 - j.x) * min(1.0, 0.02 / b), smoothstep(0.006 + bz, 0.0, 0.3 - j.y) * min(1.0, 0.02 / bz)), lp = abs(fract(zf / 3.0) - 0.5) * 3.0;
+    c = uPlF * (1.0 - 0.45 * jn) * (0.72 + 0.7 * exp(- lp * lp / 0.3)); c = mix(vec3(0.045, 0.052, 0.062), c, smoothstep(0.69 - b, 0.69 + b, q)); c = mix(uPlO.z > 0.5 ? vec3(0.05) : vec3(0.62, 0.54, 0.22), c, smoothstep(0.19 - b, 0.19 + b, q)); c = mix(vec3(0.012), c, smoothstep(0.09 - b * 0.5, 0.09 + b * 0.5, q)); }
+  else if (q < wl) c = vec3(0.035);
+  if (uPlO.z > 0.5 && far > 0.0) { float tp = 0.09 / s, yp = py + R_.y * tp, zp = abs(Z + rz * tp), po = min(min(abs(abs(zp - 4.3525) - 0.65), abs(abs(zp - 9.75) - 0.65)), abs(abs(zp - 16.3525) - 0.65)), by = max(min(fwidth(yp), 0.1), 0.003), bp = max(min(fwidth(zp), 0.1), 0.003);
+    float rail = smoothstep(0.9 + by, 0.9 - by, yp) + smoothstep(2.36 - by, 2.36 + by, yp) * smoothstep(2.43 + by, 2.43 - by, yp), post = smoothstep(0.052 + bp, 0.052 - bp, po) * smoothstep(2.39, 2.38, yp); c = mix(c, vec3(0.5, 0.49, 0.46), clamp(rail + post, 0.0, 1.0)); }
+  float F_ = (0.52 + 0.4 * pow(1.0 - c_, 3.0)) * PANEL_K * clamp(pnG, 0.0, 1.0);
+  outgoingLight = mix(outgoingLight, irradiance * RECIPROCAL_PI * 1.4 * c, F_ * smoothstep(0.35, 0.7, py)); }
+#endif` };
+/** where a car's ceiling lamps are, for its ceiling's shader: the middle of one and the pitch of the row (aLampP, the same on every point) */
+function ceilLamps(THREE, o) {
+  const zs = []; for (const q of o.parent ? o.parent.children : []) if (q.isMesh && q.material && q.material.name === 'strip_light') { const P = q.geometry.attributes.position; for (let i = 0; i + 23 < P.count; i += 24) { let a = 1e9, b = -1e9; for (let k = i; k < i + 24; k++) { a = Math.min(a, P.getZ(k)); b = Math.max(b, P.getZ(k)); } const z = (a + b) / 2; if (!zs.some((v) => Math.abs(v - z) < 0.1)) zs.push(z); } }
+  zs.sort((a, b) => a - b); const n = o.geometry.attributes.position.count, A = new Float32Array(n * 2); for (let i = 0; i < n; i++) { A[2 * i] = zs.length ? zs[0] : 0; A[2 * i + 1] = zs.length > 1 ? zs[1] - zs[0] : 2.5; } o.geometry.setAttribute('aLampP', new THREE.BufferAttribute(A, 2));
+}
+/** the moulding's slight gloss: the lamps along the window heads (x 0.83, y 2.19) as soft streaks down the dome, by where the mirrored ray passes them */
+const CEIL_GLOSS = `{ vec2 n = - normalize(vec2(vCeilP.x, vCeilP.y - 1.487)); vec3 V = normalize(vCeilP - vCeilE), R = reflect(V, vec3(n, 0.0)); float l = max(length(R.xy), 0.05), g = 0.0, nv = abs(dot(V.xy, n)); vec2 r = R.xy / l;
+  for (int k = 0; k < 2; k++) { vec2 L = vec2(k == 0 ? 0.83 : -0.83, 2.19) - vCeilP.xy; float t = dot(L, r), d = abs(L.x * r.y - L.y * r.x) / (0.035 + 0.09 * max(t, 0.0)); g += step(0.0, t) * exp(- d * d); }
+  outgoingLight += outgoingLight * g * ceilG * (0.16 + 0.75 * pow(1.0 - nv, 3.0)); }`;
+/** The inside of a door leaf was a "plain white slab with a flat black kick panel" (reviews to r297). In the leaf's own coordinates: a rubber glazing strip round its window, a finger pull by its leading edge, the notice, hand marks and
+ *  dirt; and the kick plate in brushed steel, screwed on and scuffed. lead: which way the leading edge lies; side: which side of the car */
+function doorInside(THREE, o, cache) {
+  const m = /^door_([LR])_\d+_([ab])/.exec(o.name || ''), nm = !Array.isArray(o.material) && o.material && o.material.name; if (!m || (nm !== 'interior_panel' && nm !== 'steel_dark')) return;
+  const kick = nm === 'steel_dark', lead = m[2] === 'a' ? 1 : -1, side = m[1] === 'L' ? -1 : 1, key = kick ? 'k' : lead + ':' + side; if (!cache[key]) {
+    const src = o.material, c = src.clone(), prevC = src.onBeforeCompile, prevK = src.customProgramCacheKey ? src.customProgramCacheKey() : ''; if (kick) { c.color.setRGB(0.22, 0.224, 0.23); c.metalness = 0; c.roughness = 0.5; }
+    if (!kick && !cache.t) cache.t = doorNotice(THREE);
+    c.onBeforeCompile = function (sh, r) { if (prevC) prevC.call(this, sh, r); if (!kick) { sh.uniforms.uDin = { value: new THREE.Vector2(lead, side) }; sh.uniforms.uNote = { value: cache.t }; }
+      sh.vertexShader = 'varying vec3 vDinP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDinP = position;');
+      sh.fragmentShader = 'varying vec3 vDinP;\n' + STEEL_FN + (kick ? '' : 'uniform vec2 uDin; uniform sampler2D uNote;\n') + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + (kick ? `{ float y = vDinP.y - 0.705, z = vDinP.z, w = max(fwidth(y), fwidth(z)) + 1e-5, e = min(min(y, 0.265 - y), 0.292 - abs(z)); vec2 s = vec2(0.27 - abs(z), 0.1165 - abs(y - 0.1325)); float sd = length(s);
+  diffuseColor.rgb *= brushed(z, y) * (0.72 + 0.4 * smoothstep(0.0, 0.2, y)) * (1.0 + 0.2 * exp(- z * z / 0.02)); diffuseColor.rgb *= 1.0 - 0.7 * scuff(vec2(z, y)) * smoothstep(0.24, 0.06, y);
+  diffuseColor.rgb *= 1.0 + (y > 0.13 ? 0.45 : -0.45) * clamp((0.004 - e) / w + 0.5, 0.0, 1.0); diffuseColor.rgb *= (1.0 - 0.45 * clamp((0.0065 - sd) / w + 0.5, 0.0, 1.0)) * (1.0 + 0.7 * clamp((0.0045 - sd) / w + 0.5, 0.0, 1.0)) * (1.0 - 0.8 * clamp((0.0016 - sd) / w + 0.5, 0.0, 1.0)); }`
+        : `{ float y = vDinP.y, z = vDinP.z, w = max(fwidth(y), fwidth(z)) + 1e-5, d = max(max(abs(z) - 0.233, 1.688 - y), (y - 2.435) * 2.0), e = 0.322 - z * uDin.x;
+  float gk = clamp((0.02 - d) / w + 0.5, 0.0, 1.0), rim = clamp((0.0025 - abs(d - 0.012)) / w + 0.5, 0.0, 1.0) * min(1.0, 0.005 / w); diffuseColor.rgb *= 1.0 - 0.3 * (1.0 - smoothstep(0.02, 0.042, d - (y < 1.688 ? 0.006 : 0.0)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.028) + 0.09 * rim, gk);
+  { float ed = clamp((0.013 - e) / w + 0.5, 0.0, 1.0), el = clamp((0.004 - abs(e - 0.018)) / w + 0.5, 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), ed) * (1.0 - 0.25 * el); }
+  vec2 h = vec2(e - 0.085, y - 1.34), hq = abs(h) - vec2(0.014, 0.075); float hd = length(max(hq, 0.0)) + min(max(hq.x, hq.y), 0.0) - 0.016, fr = clamp((0.009 - hd) / w + 0.5, 0.0, 1.0), cup = clamp(- hd / w + 0.5, 0.0, 1.0);   /* the pull: a steel surround, a dished cup dark under its upper edge */
+  diffuseColor.rgb *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.018, hd - 0.008 + h.y * 0.05)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38 + 0.9 * h.y * step(0.0, hd)), fr); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3) * smoothstep(0.1, -0.09, h.y + 0.5 * abs(h.x)) + 0.03, cup);
+  vec2 q = vec2((z + 0.03 * uDin.x) * uDin.y / 0.15 + 0.5, (y - 1.46) / 0.19 + 0.5); if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) { vec4 t = texture2D(uNote, q); diffuseColor.rgb = mix(diffuseColor.rgb, t.rgb * 0.8, t.a); }
+  float foot = 1.0 - smoothstep(0.72, 1.35, y), n = 0.5 + 0.25 * sin(z * 21.0 + 2.0 * sin(y * 13.0)) + 0.25 * sin(z * 47.0 + y * 31.0 + 1.0); diffuseColor.rgb *= (1.0 - vec3(0.2, 0.23, 0.28) * foot * (0.5 + 0.7 * n)) * (1.0 - 0.13 * n * exp(- (h.x * h.x / 0.006 + h.y * h.y / 0.03))) * (1.0 - 0.3 * scuff(vec2(z, y - 0.75)) * step(y, 1.12)); }`)); };
+    c.customProgramCacheKey = () => prevK + 'doorin1' + kick; cache[key] = c; }
+  o.material = cache[key];
+}
+/** brushed: steel's grain, long along s and fine up t (metres), gone to its mean before it aliases; scuff: a few short heel marks to the square foot */
+const STEEL_FN = `float stH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float brushed(float s, float t) { float r = 0.0; for (int k = 0; k < 2; k++) { float p = k == 0 ? 0.0011 : 0.0045, v = t / p, i = floor(v), u = s * (k == 0 ? 9.0 : 4.0) + 7.0 * stH(vec2(i, 3.0)), j = floor(u), f = fract(u); f = f * f * (3.0 - 2.0 * f); r += (mix(stH(vec2(i, j)), stH(vec2(i, j + 1.0)), f) - 0.5) * clamp(1.6 - fwidth(v) * 1.2, 0.0, 1.0); } return 1.0 + 0.3 * r; }
+float scuff(vec2 p) { vec2 g = p / vec2(0.11, 0.075), i = floor(g), f = (fract(g) - 0.5) * vec2(0.11, 0.075); float h = stH(i + 4.7), a = (stH(i + 1.3) - 0.5) * 1.6; f = mat2(cos(a), sin(a), - sin(a), cos(a)) * f; return step(0.74, h) * smoothstep(0.0035, 0.001, abs(f.y + 6.0 * f.x * f.x)) * smoothstep(0.03, 0.012, abs(f.x)) * (0.4 + 0.6 * stH(i)); }
+`;
+const noteTex = (THREE, w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; draw(g); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+const FACE = '"Subway Sans", Arial, sans-serif';
+/** the notice on the doors: do not lean on them */
+function doorNotice(THREE) {
+  if (typeof document === 'undefined') return null;
+  return noteTex(THREE, 256, 320, (g) => { g.fillStyle = '#f7f7f3'; g.beginPath(); g.roundRect(4, 4, 248, 312, 18); g.fill(); g.lineCap = 'round'; g.strokeStyle = g.fillStyle = '#15171b'; g.fillRect(172, 62, 12, 116); g.beginPath(); g.arc(126, 78, 15, 0, 7); g.fill(); g.lineWidth = 22; g.beginPath(); g.moveTo(130, 108); g.lineTo(112, 146); g.stroke(); g.lineWidth = 13; g.beginPath(); g.moveTo(110, 148); g.lineTo(104, 184); g.moveTo(134, 108); g.lineTo(166, 100); g.stroke();
+    g.strokeStyle = '#c8161d'; g.lineWidth = 17; g.beginPath(); g.arc(128, 122, 92, 0, 7); g.moveTo(64, 58); g.lineTo(192, 186); g.stroke(); g.fillStyle = '#15171b'; g.font = `700 31px ${FACE}`; g.fillText('Do not lean', 128, 250); g.fillText('on the doors', 128, 286); });
+}
+/** the notice on the seat ends by the doors */
+function seatNotice(THREE) {
+  if (typeof document === 'undefined') return null;
+  return noteTex(THREE, 320, 256, (g) => { g.fillStyle = '#17407c'; g.fillRect(0, 0, 320, 256); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.roundRect(10, 10, 300, 236, 14); g.stroke(); g.fillStyle = '#fff'; g.lineCap = g.lineJoin = 'round';
+    for (const [x, stick, bump] of [[82, 0, 1], [162, 1, 0], [240, 0, 0]]) { g.beginPath(); g.arc(x, 48, 12, 0, 7); g.fill(); g.lineWidth = 19; g.beginPath(); g.moveTo(x, 74); g.lineTo(x, 106); g.lineTo(x + 24, 108); g.stroke(); g.lineWidth = 11; g.beginPath(); g.moveTo(x + 27, 108); g.lineTo(x + 28, 138); g.stroke(); if (bump) { g.beginPath(); g.arc(x + 11, 90, 12, 0, 7); g.fill(); } if (stick) { g.lineWidth = 6; g.beginPath(); g.moveTo(x + 44, 80); g.lineTo(x + 44, 138); g.stroke(); } }
+    g.font = `700 32px ${FACE}`; g.fillText('Priority seat', 160, 178); g.font = `500 20px ${FACE}`; g.fillText('Please give it up to someone', 160, 208); g.fillText('who needs it more', 160, 230); });
+}
+/** the shade seats' fronts and seat ends lie in where they meet the floor: the bake's is faint ("contact shadows under seats and partitions weak", reviews to r297). Soft strips round their feet, one mesh to a car. B: [x0, x1, z0, z1, end?] */
+function footShade(THREE, o, B) {
+  const pos = [], col = [], ix = [], Y = 0.6992; let n = 0; const quad = (P, a) => { P.forEach((p, i) => { pos.push(p[0], Y, p[1]); col.push(0, 0, 0, a[i]); }); ix.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4; };
+  /* a rim round a box: full at its foot, falling off in two steps, mitred at the corners */
+  for (const [x0, x1, z0, z1, end] of B) { const s = Math.sign(x0 + x1), xi = s > 0 ? x0 : x1, xo = s > 0 ? x1 : x0; const R = end ? [[0, 0.62], [0.05, 0.3], [0.17, 0]] : [[0, 0.7], [0.06, 0.36], [0.24, 0]];
+    for (let k = 0; k + 1 < R.length; k++) { const [a, A] = R[k], [b, C] = R[k + 1]; quad([[xi - s * a, z0 - a * end], [xi - s * a, z1 + a * end], [xi - s * b, z1 + b * end], [xi - s * b, z0 - b * end]], [A, A, C, C]);
+      if (end) for (const [z, f] of [[z0, -1], [z1, 1]]) quad([[xi - s * a, z + f * a], [xo, z + f * a], [xo, z + f * b], [xi - s * b, z + f * b]], [A, A, C, C]); } }
+  if (!n) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(ix);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'foot_shade', color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, fog: false })); m.name = 'foot_shade'; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.renderOrder = 1; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); return m;
+}
 /** The seat moquette's pattern pulled toward its navy ground: keep is the share of the printed contrast left (linear colour). */
 export const MOQUETTE_CALM = { ground: [0.035, 0.045, 0.08], keep: 0.7 };
 /** the bore past the cab's side window: one texture tile spans five 0.61 m rings; the flange bands' motion blur in canvas px */
@@ -466,13 +557,14 @@ export class TrainView {
         if (m && m.name === 'route_map_panel' && m.map && !m.map.userData.flipped) { m.map.repeat.x = -1; m.map.offset.x = 1; m.map.userData.flipped = true; const rc = routeMapCanvas(); if (rc) { m.map.image = rc; m.map.anisotropy = 16; } m.map.needsUpdate = true; }
         if (m && (m.name === 'panel_ceiling' || (m.name === 'interior_panel' && /_saloon/.test(o.name || ''))) && !m.userData.coved) { m.userData.coved = true; coveDetail(m); }
         if (m && m.name === 'panel_ceiling' && !o.geometry.attributes.aEnd) ventEnds(THREE, o.geometry);
+        if (m && m.name === 'interior_ceiling' && !o.geometry.attributes.aLampP) ceilLamps(THREE, o);
         if (m && m.name === 'interior_ceiling' && !m.userData.toned) { m.userData.toned = true; m.map = null; m.color.set(0xc4c2bc); m.roughness = 0.62;
           /* moulded panels: a shut line every 1.2 m, each panel a shade apart, a slotted vent grille either side of the light and the coves shaded where the dome meets the cant rail
              (blind graphics review r30: "the ceiling is a bare smooth grey shell") */
           const prevC = m.onBeforeCompile, prevK = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
           m.onBeforeCompile = function (sh, r) { if (prevC) prevC.call(this, sh, r);
-            sh.vertexShader = 'varying vec3 vCeilP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCeilP = position;');
-            sh.fragmentShader = 'varying vec3 vCeilP;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+            sh.vertexShader = 'attribute vec2 aLampP; varying vec2 vLampP; varying vec3 vCeilP, vCeilE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCeilP = position; vLampP = aLampP; vCeilE = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;');
+            sh.fragmentShader = 'varying vec2 vLampP; varying vec3 vCeilP, vCeilE; float ceilG = 1.0;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', CEIL_GLOSS + '\n#include <opaque_fragment>').replace('#include <map_fragment>', `#include <map_fragment>
 { float pz = vCeilP.z / 1.2, fz = fract(pz), jw = max(fwidth(pz) * 1.2, 0.004);
   float joint = smoothstep(0.0, jw, fz) * smoothstep(1.0, 1.0 - jw, fz);
   float ax = abs(vCeilP.x), id = floor(pz);
@@ -494,8 +586,12 @@ export class TrainView {
   float ef = min(fz, 1.0 - fz), sxp = (fract(vCeilP.x / 0.16) - 0.5) * 0.16, srr = length(vec2(sxp, (ef - 0.03) * 1.2)), saw = max(fwidth(vCeilP.x), fwidth(vCeilP.z)), son = step(ax, 0.5) * clamp(1.4 - saw * 260.0, 0.0, 1.0), srim = 1.0 - smoothstep(0.0062, 0.0062 + saw, srr), shd = 1.0 - smoothstep(0.0048, 0.0048 + saw, srr), ssl = 1.0 - smoothstep(0.0016, 0.0016 + saw, srr);
   float scr = son * (0.3 * srim * (1.0 - shd) - 0.03 * shd * (1.0 + sxp * 120.0) + 0.55 * ssl);   /* a row of screws along each panel's ends: a dished rim, a pale head, a dark socket, gone before they are a pixel wide (plain dark discs, they were "dark specks beside the ribs") */
   float pool = 1.0 + 0.22 * exp(-ax * ax / 0.06) - 0.12 * smoothstep(0.25, 0.6, ax);   /* the light falls off from the LED strips toward the coves */
-  diffuseColor.rgb *= pool * tone * mot * mix(0.55, 1.0, joint) * (1.0 + 0.12 * lip) * (1.0 - 0.35 * trim) * (1.0 - 0.2 * mid) * mix(1.0, 0.7, smoothstep(0.5, 0.77, ax)) * (1.0 - gx * (0.1 + 0.76 * slot * sdp - 0.14 * vlip)) * (1.0 + 0.1 * gfr) * (1.0 - 0.3 * gsh) * (1.0 - 0.4 * gin) * (1.0 - 0.5 * gscr) * (1.0 - inG * (0.12 + 0.62 * hole)) * (1.0 + rimO * (0.1 + 0.22 * rdir)) * (1.0 - 0.3 * smoothstep(0.088, 0.085, spk) * smoothstep(0.08, 0.085, spk)) * (1.0 - 0.4 * lseam) * (1.0 - scr); }`); };
-          m.customProgramCacheKey = () => prevK + 'ceilpanels9'; m.needsUpdate = true; }   /* (r148: "a bare, untextured grey vault" - the joints deepened to 0.55 with a lit lip, panel tones spread, a mottle and a trim strip) */   /* (joints at 0.5 read as "a stray dark arc line across the ceiling" - graphics review r86, r89) */   /* (0xc4c2bc from 0xe9e7e1, rougher: the dome clipped to flat white under the LED strips - graphics review r9) */   /* (the perforated-dot map read as the station's acoustic panels, noisy - graphics review r2: smooth moulded panels) */
+  diffuseColor.rgb *= pool * tone * mot * mix(0.34, 1.0, joint) * (1.0 + 0.2 * lip) * (1.0 - 0.35 * trim) * (1.0 - 0.2 * mid) * mix(1.0, 0.7, smoothstep(0.5, 0.77, ax)) * (1.0 - gx * (0.1 + 0.76 * slot * sdp - 0.14 * vlip)) * (1.0 + 0.1 * gfr) * (1.0 - 0.3 * gsh) * (1.0 - 0.4 * gin) * (1.0 - 0.5 * gscr) * (1.0 - inG * (0.12 + 0.62 * hole)) * (1.0 + rimO * (0.1 + 0.22 * rdir)) * (1.0 - 0.3 * smoothstep(0.088, 0.085, spk) * smoothstep(0.08, 0.085, spk)) * (1.0 - 0.6 * lseam) * (1.0 - scr);
+  /* the light the ceiling's own lamps throw along it, a hatch between them in every other panel (a dark gap, its near edge lit, a turnkey at each end), and less brown: it was "a broad, nearly featureless grey-brown gradient" (reviews to r297) */
+  float lz = max(abs(fract((vCeilP.z - vLampP.x) / vLampP.y + 0.5) - 0.5) * vLampP.y - 0.65, 0.0), lr = length(vec2(max(abs(ax - 0.15) - 0.025, 0.0), lz)); diffuseColor.rgb *= vec3(0.985, 1.0, 1.03) * (1.0 + 0.85 * exp(- lr / 0.09) + 0.35 * exp(- lr / 0.4));
+  { vec2 hb = abs(vec2(vCeilP.x, (fz - 0.5) * 1.2)) - vec2(0.066, 0.2); float hd2 = length(max(hb, 0.0)) + min(max(hb.x, hb.y), 0.0) - 0.014, hw = max(fwidth(vCeilP.x), fwidth(vCeilP.z)) + 1e-5, hh = step(0.5, fract(id * 0.5 + 0.25)), hg = clamp((0.002 - abs(hd2)) / hw + 0.5, 0.0, 1.0) * min(1.0, 0.004 / hw) * hh, hl = clamp((0.0045 - abs(hd2 + 0.006)) / hw + 0.5, 0.0, 1.0) * hh;
+    float kd = length(vec2(vCeilP.x, (abs(fz - 0.5) * 1.2 - 0.17))), kr = clamp((0.0105 - kd) / hw + 0.5, 0.0, 1.0) * hh, ks = clamp((0.0022 - abs(vCeilP.x)) / hw + 0.5, 0.0, 1.0) * step(kd, 0.0075) * hh; diffuseColor.rgb *= (1.0 - 0.75 * hg) * (1.0 + 0.09 * hl) * (1.0 - 0.3 * kr + 0.25 * clamp((0.0085 - kd) / hw + 0.5, 0.0, 1.0) * hh) * (1.0 - 0.7 * ks); ceilG = (1.0 - hg) * (1.0 - gx) * joint * (1.0 - inG) * (1.0 - lseam); } }`); };
+          m.customProgramCacheKey = () => prevK + 'ceilpanels10'; m.needsUpdate = true; }   /* (r148: "a bare, untextured grey vault" - the joints deepened to 0.55 with a lit lip, panel tones spread, a mottle and a trim strip) */   /* (joints at 0.5 read as "a stray dark arc line across the ceiling" - graphics review r86, r89) */   /* (0xc4c2bc from 0xe9e7e1, rougher: the dome clipped to flat white under the LED strips - graphics review r9) */   /* (the perforated-dot map read as the station's acoustic panels, noisy - graphics review r2: smooth moulded panels) */
         if (m && m.name === 'skirt_black' && !m.userData.solebar) { m.userData.solebar = true; m.color.setRGB(0.052, 0.054, 0.058); m.roughness = 0.62; m.metalness = 0;
           /* the skirt under the body: an extruded sole bar along its top with its bolts, equipment covers under it with their joints, a rolled swage and here and there a louvre, brake dust gathering low down. It was one flat black
              ("a featureless black band, with no sole bar, step or running gear" - reviews r140, r141, both) */
@@ -514,8 +610,8 @@ export class TrainView {
         if (m && m.name === 'livery_white' && !m.userData.shaded) { const g = o.geometry; g.computeBoundingBox(); const y0 = g.boundingBox.min.y, y1 = g.boundingBox.max.y;   // the body read as an unshaded white box clipping to flat white (graphics review r12): darken toward the solebar (the underframe's occlusion) and over the roof curve, and take the base down a touch
           const c = m.clone(); c.userData.shaded = true; c.color.multiplyScalar(0.9); const prevC = m.onBeforeCompile, prevK = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; c.onBeforeCompile = function (sh, r) { if (prevC) prevC.call(this, sh, r); sh.uniforms.uBodyY = { value: new THREE.Vector2(y0, Math.max(y1, y0 + 0.01)) };
             sh.vertexShader = 'varying float vBodyY, vBodyZ;\nvarying vec3 vTrP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBodyY = position.y; vBodyZ = position.z; vTrP = position;');
-            sh.fragmentShader = 'uniform vec2 uBodyY;\nvarying float vBodyY, vBodyZ;\nvarying vec3 vTrP;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + FLANK_GLSL.fit).replace('#include <map_fragment>', '#include <map_fragment>\n{ float t = clamp( ( vBodyY - uBodyY.x ) / ( uBodyY.y - uBodyY.x ), 0.0, 1.0 ); diffuseColor.rgb *= mix( 0.5, 1.0, smoothstep( 0.0, 0.4, t ) ) * mix( 1.0, 0.72, smoothstep( 0.62, 1.0, t ) ); float sz = vBodyZ / 1.45, wz = max(fwidth(sz), 1e-4); float dz = abs(fract(sz + 0.5) - 0.5) * 1.45, fz = fwidth(vBodyZ), jz = max(0.0028, 0.6 * fz), lz = 1.0; dz = 1.0; /* (upright joints: index.js draws them every 1.85 m, where the reflection breaks. A second set here, every 1.45 m, fell beside them in odd pairs) */ float bH = uBodyY.y - uBodyY.x, dy = min(abs(t - 0.36), abs(t - 0.86)) * bH, fy = fwidth(vBodyY), jy = max(0.0028, 0.6 * fy), ly = 1.0 - (1.0 - smoothstep(jy, jy + fy, dy)) * min(1.0, 0.0028 / (0.6 * fy + 1e-6)) * clamp(1.0 - fy * 12.0, 0.0, 1.0); float eg = min(dy, dz), un = min(t < 0.6 ? (0.36 - t) * bH : (0.86 - t) * bH, 1.0), lip = un > 0.0 ? 1.0 - smoothstep(0.003, 0.0095, un) : 0.0; diffuseColor.rgb *= mix(0.16, 1.0, min(lz, ly)) * (0.9 + 0.1 * smoothstep(0.0, 0.02, eg)) * (1.0 + 0.1 * lip * step(0.003, un)); float gh = fract(sin(floor(vBodyZ * 31.0) * 12.9898) * 43758.5453), gh2 = fract(sin(floor(vBodyZ * 31.0 + 1.0) * 12.9898) * 43758.5453), gs = mix(gh, gh2, smoothstep(0.0, 1.0, fract(vBodyZ * 31.0))); float gl = 0.5 + 0.5 * sin(vBodyZ * 2.3 + sin(vBodyZ * 0.71) * 2.0); float grime = (1.0 - smoothstep(0.0, 0.5, t)) * (0.45 + 0.55 * gs) * (0.6 + 0.4 * gl); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.75, 0.68), grime) * (0.975 + 0.025 * gl); }'); };
-          c.roughness = Math.min(c.roughness, 0.38); c.customProgramCacheKey = () => prevK + 'bodyshade7';   /* (each joint a 6 mm dark gap with the panel edges rolled into it and a lit lip under the level ones: 2 cm of flat grey read as painted stripes, reviews r139 - r140, all) */   /* panel seams and a waist/cantrail line, a touch of gloss: "untextured flat white, no seams or sheen" - graphics review r86 */   /* (and streaky brake-dust grime low on the sides, with a faint mottle along the car: the flanks read as flat clean white - blind review r143) */ if (Array.isArray(o.material)) o.material = o.material.map((x) => (x === m ? c : x)); else o.material = c; }
+            sh.fragmentShader = 'uniform vec2 uBodyY;\nvarying float vBodyY, vBodyZ;\nvarying vec3 vTrP;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + FLANK_GLSL.fit).replace('#include <map_fragment>', '#include <map_fragment>\n{ float t = clamp( ( vBodyY - uBodyY.x ) / ( uBodyY.y - uBodyY.x ), 0.0, 1.0 ); diffuseColor.rgb *= mix( 0.86, 1.0, smoothstep( 0.0, 0.4, t ) ) * mix( 1.0, 0.72, smoothstep( 0.62, 1.0, t ) ); float sz = vBodyZ / 1.45, wz = max(fwidth(sz), 1e-4); float dz = abs(fract(sz + 0.5) - 0.5) * 1.45, fz = fwidth(vBodyZ), jz = max(0.0028, 0.6 * fz), lz = 1.0; dz = 1.0; /* (upright joints: index.js draws them every 1.85 m, where the reflection breaks. A second set here, every 1.45 m, fell beside them in odd pairs) */ float bH = uBodyY.y - uBodyY.x, dy = abs(t - 0.86) * bH, fy = fwidth(vBodyY), jy = max(0.0028, 0.6 * fy), ly = 1.0 - (1.0 - smoothstep(jy, jy + fy, dy)) * min(1.0, 0.0028 / (0.6 * fy + 1e-6)) * clamp(1.0 - fy * 12.0, 0.0, 1.0); float eg = min(dy, dz), un = min((0.86 - t) * bH, 1.0), lip = un > 0.0 ? 1.0 - smoothstep(0.003, 0.0095, un) : 0.0; diffuseColor.rgb *= mix(0.16, 1.0, min(lz, ly)) * (0.9 + 0.1 * smoothstep(0.0, 0.02, eg)) * (1.0 + 0.1 * lip * step(0.003, un)); float gh = fract(sin(floor(vBodyZ * 31.0) * 12.9898) * 43758.5453), gh2 = fract(sin(floor(vBodyZ * 31.0 + 1.0) * 12.9898) * 43758.5453), gs = mix(gh, gh2, smoothstep(0.0, 1.0, fract(vBodyZ * 31.0))); float gl = 0.5 + 0.5 * sin(vBodyZ * 2.3 + sin(vBodyZ * 0.71) * 2.0); float grime = (1.0 - smoothstep(0.0, 0.5, t)) * (0.45 + 0.55 * gs) * (0.6 + 0.4 * gl); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.75, 0.68), grime) * (0.975 + 0.025 * gl); }'); };
+          c.roughness = Math.min(c.roughness, 0.38); c.customProgramCacheKey = () => prevK + 'bodyshade8';   /* (each joint a 6 mm dark gap with the panel edges rolled into it and a lit lip under the level ones: 2 cm of flat grey read as painted stripes, reviews r139 - r140, all) */   /* panel seams and a waist/cantrail line, a touch of gloss: "untextured flat white, no seams or sheen" - graphics review r86 */   /* (and streaky brake-dust grime low on the sides, with a faint mottle along the car: the flanks read as flat clean white - blind review r143) */ if (Array.isArray(o.material)) o.material = o.material.map((x) => (x === m ? c : x)); else o.material = c; }
         if (m && m.name === 'seat_moquette' && !m.userData.scaled) { m.userData.scaled = true; for (const k of ['map', 'normalMap', 'roughnessMap']) { const t = m[k]; if (t && !t.userData.scaled) { t.userData.scaled = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.multiplyScalar(3.6); t.needsUpdate = true; } }
           { const prevC = m.onBeforeCompile, prevK = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.onBeforeCompile = function (sh, r) { if (prevC) prevC.call(this, sh, r); sh.vertexShader = 'attribute vec4 aSeat;\nvarying vec4 vSeat;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeat = aSeat;'); sh.fragmentShader = 'varying vec4 vSeat;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + SEAT_GLSL).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(vec3(' + MOQUETTE_CALM.ground.join(', ') + '), diffuseColor.rgb, ' + MOQUETTE_CALM.keep.toFixed(2) + ');'); };
             m.customProgramCacheKey = () => prevK + 'moqcalm2'; m.needsUpdate = true; } }   /* (the rings drawn at full contrast: "too high-contrast" - blind review r172) */   /* (the ring pattern came out about 15 cm across, several times the real moquette's - graphics review r10; at 2.5x still "oversized" - blind reviews r170, r171, both) */
@@ -529,7 +625,7 @@ export class TrainView {
       }
     });
     { const L = []; this.root.traverse((o) => { if (o.isMesh && /_saloon/.test(o.name || '') && o.material && o.material.name === 'led_diffuser') L.push(o); }); for (const o of L) { try { lampCaps(THREE, o); } catch (e) { console.warn('[sim] lamp caps', e && e.message); } } for (const o of L) { try { windowSeals(THREE, o); } catch (e) { console.warn('[sim] window seals', e && e.message); } } }
-    { const L = []; this.root.traverse((o) => { if (o.isMesh && /_saloon/.test(o.name || '') && o.material && o.material.name === 'plastic_dark') L.push(o); }); for (const o of L) { try { const m = seatEnds(THREE, o); if (m) o.parent.add(m); } catch (e) { console.warn('[sim] seat ends', e && e.message); } } }
+    { const L = []; this.root.traverse((o) => { if (o.isMesh && /_saloon/.test(o.name || '') && o.material && o.material.name === 'plastic_dark') L.push(o); }); for (const o of L) { try { const m = seatEnds(THREE, o); if (m) { o.parent.add(m); if (m.userData.shade) o.parent.add(m.userData.shade); m.userData.shade = null; } } catch (e) { console.warn('[sim] seat ends', e && e.message); } } }
     /* the door leaves were flat orange with no seal, button or wear (blind reviews r190: "orange door panels are flat colour with no seals, handles or panel gaps"):
        on each leaf's outer panel, in its own coordinates (centred, z across the leaf; leaf a opens toward -z, so its leading edge is +z), a dark rubber nosing
        down the leading edge, the green-ringed door-open button at hand height beside it, a darker kick zone over the threshold and faint grime streaks */
@@ -563,6 +659,7 @@ export class TrainView {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035), seal); }`); };
           c.customProgramCacheKey = () => prevK + 'doorleaf2'; mats[key] = c; }
         o.material = mats[key]; }); }
+    { const cache = {}; this.root.traverse((o) => { if (o.isMesh) try { doorInside(THREE, o, cache); } catch (e) { console.warn('[sim] door inside', e && e.message); } }); }
     this._m = new THREE.Matrix4();
     this.bogie = this.carInfo.map((c) => Math.max(2, c.len * 0.34));
     const bA = this.byName['car_0_bogie_a'], bB = this.byName['car_0_bogie_b'];
@@ -631,8 +728,7 @@ export class TrainView {
     const ceilM = std(0x7c7f84, { emissive: 0x0c0d0f, roughness: 0.6, map: lining, bumpMap: liningRelief, bumpScale: CAB_BUMP });   /* (darker, 0x7c7f84 from 0x9c9fa3: the lit dome clipped toward white over the driver - graphics review r7) */   /* (cool grey laminate: beige read as an untextured shell - graphics review r6) */   /* warm light grey GRP (the blue-navy palette read as flat unlit boxes - graphics review r4) */
     const wallM = std(0x6b6a67, { emissive: 0x0e0d0c, roughness: 0.66, map: lining, bumpMap: liningRelief, bumpScale: CAB_BUMP });
     const surroundM = std(0x44474c, { roughness: 0.46, bumpMap: liningRelief, bumpScale: 0.6 });   /* (no colour map, so index.js gives it the cab to reflect: its rolled edges read as a moulding; as a flat 0x2b2c2e sheet it was a black cut-out) */
-    const bezM0 = () => std(0x6a6f76, { metalness: 0.55, roughness: 0.38 });
-    const blackM = std(0x1c1e21, { roughness: 0.6 }), deskM = std(0x5a5c61, { emissive: 0x0d0d0f, roughness: 0.48, metalness: 0.15 }), deskTop = std(0xffffff, { map: this._deskPanel(), emissive: 0x16181b, roughness: 0.9 });   /* (0.65: the cab light's gloss lay across the door legends as a bright smear - blind review r47) */
+    const blackM = std(0x1c1e21, { roughness: 0.6 }), deskM = std(0x5a5c61, { emissive: 0x0d0d0f, roughness: 0.48, metalness: 0.15 }), deskTop = std(0xffffff, { map: null, emissive: 0x16181b, roughness: 1 }); { const p = deskPanel(THREE); deskTop.map = p.map; deskTop.roughnessMap = p.rough; }   /* (its gloss is drawn with it: dull powder coat, smoother panels, and the wear) */
     const R = 1.085, YC = 1.487, FL = 0.695, zf = -19.62, zr = -17.85;
     const add = (o) => { g.add(o); return o; };
     const prof = []; prof.push([-R, FL], [-R, YC]); for (let i = 1; i < 72; i++) { const a = Math.PI - Math.PI * i / 72; prof.push([R * Math.cos(a), YC + R * Math.sin(a)]); }   /* (72, from 24: the arch and the side windows showed their corners) */ prof.push([R, YC], [R, FL]);
@@ -731,6 +827,7 @@ export class TrainView {
       const rail = std(0x9aa0a8, { roughness: 0.25, metalness: 0.85 }), hz = zf + 0.035 - zc, hx = -R + 0.07;
       bar(new THREE.Vector3(hx, 1.15, hz), new THREE.Vector3(hx, 1.75, hz), 0.013, rail);
       for (const yy of [1.15, 1.75]) bar(new THREE.Vector3(-R + 0.005, yy, hz), new THREE.Vector3(hx, yy, hz), 0.009, rail); }
+    cabTrim(THREE, g, std, { R, YC, zf, zr, zc });
     // front wall with three windscreen bays (driver / centre evacuation door / right); frames are the black wall between them
     { const sh = new THREE.Shape(); sh.moveTo(prof[0][0], prof[0][1]); for (const p of prof) sh.lineTo(p[0], p[1]);
       const arch = (x) => Math.abs(x) >= R ? FL : YC + Math.sqrt(R * R - x * x);
@@ -771,7 +868,7 @@ export class TrainView {
         for (const x of [-0.42, 0.42]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.26, 0.006), seam); m.position.set(x, 1.05, zF); add(m); }
         { const m = new THREE.Mesh(new THREE.BoxGeometry(Wd, 0.05, 0.01), trim); m.position.set(0, FL + 0.06, zF); add(m); }
         for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.008, 0.012), seam); m.position.set(0.62, 0.80 + i * 0.015, zF); add(m); } }
-      add(new THREE.Mesh(ge, deskM)); const top = new THREE.Mesh(new THREE.BoxGeometry(2 * R - 0.04, 0.012, 0.32), [deskM, deskM, deskTop, deskM, deskM, deskM]); { const rk = Math.atan2(0.13, 0.30); top.position.set(0, 1.50 - 0.16 * 0.13 / 0.30 + 0.001 - 0.006 / Math.cos(rk), zf + 0.44 - zc); top.rotation.x = rk; deskPlates(THREE, top, deskTop, bezM0(), this._deskPlates, this._deskRims); } add(top); }   /* (on the desk's rake, its face 1 mm proud: tilted the other way it rose 6 cm above the desk's nose, buried the door buttons and every legend behind them, and the buttons' undersides hung below its edge as dark half-ovals - blind reviews r140, r141) */   /* (texture on the top face only: the 12 mm front edge carried a squashed second copy of the legends - blind review r117) */
+      add(new THREE.Mesh(ge, deskM)); const top = new THREE.Mesh(new THREE.BoxGeometry(2 * R - 0.04, 0.012, 0.32), [deskM, deskM, deskTop, deskM, deskM, deskM]); { const rk = Math.atan2(0.13, 0.30); top.position.set(0, 1.50 - 0.16 * 0.13 / 0.30 + 0.001 - 0.006 / Math.cos(rk), zf + 0.44 - zc); top.rotation.x = rk; deskControls(THREE, top, std); deskPhone(THREE, top, std, 0.30, 0.336); } add(top); }   /* (on the desk's rake, its face 1 mm proud: tilted the other way it rose 6 cm above the desk's nose, buried the door buttons and every legend behind them, and the buttons' undersides hung below its edge as dark half-ovals - blind reviews r140, r141) */   /* (texture on the top face only: the 12 mm front edge carried a squashed second copy of the legends - blind review r117) */
     const deskY = (u) => 1.50 - Math.max(0, u - 0.28) * (0.13 / 0.30);    // desk top height at u metres behind the glass
     // TMS screens: bezel + display, turned toward the driver's eye
     const eyeV = new THREE.Vector3(ey.x, ey.y, ey.z);
@@ -790,15 +887,15 @@ export class TrainView {
         const R = 0.16, t0 = Math.asin(0.11 / R), arc = (r, h0) => { const sh = new THREE.Shape(); sh.moveTo(-r * Math.sin(t0), 0); for (let i = 0; i <= 64; i++) { const t = -t0 + 2 * t0 * i / 64; sh.lineTo(r * Math.sin(t), r * Math.cos(t) - R * Math.cos(t0) + h0); } sh.lineTo(r * Math.sin(t0), 0); return sh; };
         const quad = (sh, w, bev, m, dx = 0) => { const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 8 }); g.translate(0, 0, -w / 2); g.rotateY(Math.PI / 2);
           const ms = new THREE.Mesh(g, m); ms.position.set(x + dx, y0 + 0.004, zf + u - zc); ms.rotation.x = -0.4; return add(ms); };
-        quad(arc(R, 0), 0.09, 0.008, std(0x43464c, { metalness: 0.3, roughness: 0.4 }));
-        quad(arc(R + 0.0015, 0.0015), 0.016, 0, std(0x050506, { roughness: 0.8 }));   // the gate slot
-        const cy0 = y0 + 0.004 - R * Math.cos(t0);
-        for (let k = 0; k < 7; k++) { const t = -t0 * 0.85 + (2 * t0 * 0.85) * k / 6, nt = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.003, 0.005), std(k === 3 ? 0xe0b020 : 0xd8d8d0, { emissive: 0x202020 }));
-          const ly = (R + 0.009) * Math.cos(t), lz = (R + 0.009) * Math.sin(t), c = Math.cos(-0.4), s_ = Math.sin(-0.4);
-          nt.position.set(x + 0.03, cy0 + ly * c - lz * s_ + R * Math.cos(t0) * (1 - c), zf + u - zc + ly * s_ + lz * c - R * Math.cos(t0) * s_); nt.rotation.x = -0.4 + t; add(nt); } }
+        quad(arc(R, 0), 0.066, 0.008, std(0x43464c, { metalness: 0.3, roughness: 0.4 }));
+        quad(arc(R + 0.0119, 0), 0.0065, 0, std(0x050506, { roughness: 0.8 }));   // the gate slot
+        /* the gate: a brushed plate let into the curve, engraved with the steps, the slot down its middle between two rubber lips (seven white blocks stood on it - r166) */
+        quad(arc(R + 0.0088, 0), 0.046, 0.0006, std(0x8b8f95, { metalness: 0.75, roughness: 0.36 })); quad(arc(R + 0.0106, 0), 0.0225, 0.0008, std(0x1b1c1e, { roughness: 0.7 }));
+        for (let k = 0; k < 9; k++) { const t = -t0 * 0.86 + (2 * t0 * 0.86) * k / 8, big = k % 2 === 0, m = std(k === 0 && kind !== 'T' ? 0xc02a1c : 0x101113), r = R + 0.0096, c = Math.cos(-0.4), s_ = Math.sin(-0.4), ly = r * Math.cos(t), lz = r * Math.sin(t); for (const s of [-1, 1]) { const nt = new THREE.Mesh(new THREE.BoxGeometry(big ? 0.008 : 0.005, 0.0005, 0.0012), m);
+          nt.position.set(x + s * 0.0172, y0 + 0.004 - R * Math.cos(t0) + ly * c - lz * s_ + R * Math.cos(t0) * (1 - c), zf + u - zc + ly * s_ + lz * c - R * Math.cos(t0) * s_); nt.rotation.x = -0.4 + t; add(nt); } } }
       /* a ribbed rubber bellows boot, and grips turned with a barrel and finger ridges (blind reviews r112, r113: "levers are boxes and cylinders, basic primitives") */
       const lathe = (prof, seg = 20) => new THREE.LatheGeometry(prof.map(([r_, y_]) => new THREE.Vector2(r_, y_)), seg);
-      const ga = new THREE.Mesh(lathe(Array.from({ length: 13 }, (_, i) => [0.017 + 0.006 * (i / 12) + (i % 2 ? 0.0045 : 0), -0.0125 + 0.025 * (i / 12)]).reverse()), rubber); ga.position.set(x, y0 + 0.06, zf + u - zc); add(ga);   // boot
+      const ga = new THREE.Mesh(lathe(Array.from({ length: 13 }, (_, i) => [0.021 - 0.0115 * (i / 12) + (i % 2 ? 0.0035 * (1 - i / 14) : 0), -0.0125 + 0.034 * (i / 12)]).reverse()), rubber); ga.position.set(x, y0 + 0.06, zf + u - zc); add(ga);   // boot
       const grip2 = (a, b, r, m) => { const d = new THREE.Vector3().subVectors(b, a), L = d.length(), n = 28;
         /* one moulding: a slim waisted barrel running into a rounded end, with two fine grooves by the collar (balls stuck on a ribbed tube, it read as "a chain of overlapping spheres" - review r141) */
         const prof = [], N = 64, e = r * 1.02; for (let i = 0; i <= N; i++) { const y = -L / 2 - e + (L + 2 * e) * i / N, a = Math.abs(y), t = Math.max(0, (a - L / 2 + r * 0.25) / (e + r * 0.25)), body = r * (0.9 + 0.12 * Math.pow(Math.min(1, a / (L / 2)), 2)), gv = 1 - 0.07 * (Math.exp(-Math.pow((a - L * 0.33) / 0.0016, 2)) + Math.exp(-Math.pow((a - L * 0.26) / 0.0016, 2))); prof.push([Math.max(0.0001, body * gv * Math.sqrt(Math.max(0, 1 - t * t))), y]); } void n;
@@ -809,75 +906,17 @@ export class TrainView {
       if (kind === 'T') { const yw = 0.6, cx = Math.cos(yw), sz = Math.sin(yw);   /* the bar turned, its knob end toward the driver's hand */
         grip2(new THREE.Vector3(x - 0.062 * cx, ty, tz - 0.062 * sz), new THREE.Vector3(x + 0.048 * cx, ty, tz + 0.048 * sz), 0.0165, grip);   // T-handle, dead-man grip
         const k = new THREE.Mesh(new THREE.SphereGeometry(0.015, 16, 10), redM); k.position.set(x + 0.072 * cx, ty, tz + 0.072 * sz); add(k);   /* (0.021: "oversized red power knob" from the seat - blind review r205) */
-        const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0135, 0.004, 24), steel); cl.position.set(x + 0.0665 * cx, ty, tz + 0.0665 * sz); cl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(cx, 0, sz).normalize()); add(cl); }
+        const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.0152, 0.0152, 0.004, 24), steel); cl.position.set(x + 0.0665 * cx, ty, tz + 0.0665 * sz); cl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(cx, 0, sz).normalize()); add(cl); }
       else { grip2(new THREE.Vector3(x, ty, tz - 0.047), new THREE.Vector3(x, ty, tz + 0.047), 0.0165, grip); } };
     handle(-0.20, 0.40, 'T');       // master controller
     handle(-0.56, 0.40, 'lever');   // brake handle
-    const bez = std(0x5a5f66, { metalness: 0.5, roughness: 0.4 });
-    /* push buttons as fitted: a turned chrome collar with a chamfered lip, a dark gap, and a low cap with a rounded edge and a shallow dish, satin not gloss
-       (blind reviews r243: "toy-like fat glossy hemisphere buttons") */
-    { const lath = (prof, seg = 28) => new THREE.LatheGeometry(prof.map(([r_, y_]) => new THREE.Vector2(r_, y_)), seg);
-      const collarG = lath([[0.0168, 0.0095], [0.0182, 0.0102], [0.0222, 0.0088], [0.0242, 0.0062], [0.0248, 0.0], [0.0168, 0.0]]);
-      const gapG = lath([[0.0001, 0.0068], [0.0169, 0.0068], [0.0169, 0.0]], 24);
-      const capP = [[0.0001, 0.0118]]; for (let k = 1; k <= 6; k++) capP.push([0.0125 * k / 6, 0.0118 + 0.0007 * (k / 6) * (k / 6)]);   /* the dished top, rising to the edge */
-      for (let k = 1; k <= 6; k++) { const a = (Math.PI / 2) * k / 6; capP.push([0.0125 + 0.0026 * Math.sin(a), 0.0125 - 0.0026 * (1 - Math.cos(a))]); }   /* the rounded rim */
-      capP.push([0.0151, 0.0075], [0.0151, 0.004]);
-      const capG = lath(capP), collarM = std(0x9ca1a8, { metalness: 0.75, roughness: 0.32 }), gapM = std(0x08090a, { roughness: 0.9 });
-      [[0x2d9a55], [0x2d9a55], [0xc98a1c], [0xd8d8d0], [0x2c6fb0]].forEach(([c], i) => { const gr = new THREE.Group(); gr.position.set(-0.40 + i * 0.075, deskY(0.47), zf + 0.47 - zc); gr.rotation.x = 0.4;
-        gr.add(new THREE.Mesh(collarG, collarM), new THREE.Mesh(gapG, gapM), new THREE.Mesh(capG, std(c, { emissive: c, emissiveIntensity: 0.06, roughness: 0.62, metalness: 0.0 }))); add(gr); }); }
-    cyl(0.016, 0.04, 0.05, deskY(0.34) + 0.02, zf + 0.34, bez);                       // emergency mushroom: stem, domed red head
-    { /* the head turned: a low dome on a ribbed skirt with a rolled lip, in a satin red moulding (blind reviews r243: "fat glossy hemisphere") */
-      const P = []; for (let k = 0; k <= 10; k++) { const a = (Math.PI / 2) * k / 10; P.push(new THREE.Vector2(0.034 * Math.sin(a) + 0.0001, 0.008 + 0.014 * Math.cos(a))); }
-      P.push(new THREE.Vector2(0.0385, 0.0065), new THREE.Vector2(0.0395, 0.003), new THREE.Vector2(0.037, 0.0), new THREE.Vector2(0.017, 0.0));
-      const mg = new THREE.LatheGeometry(P, 48), Q = mg.attributes.position;
-      for (let i = 0; i < Q.count; i++) { const x = Q.getX(i), y = Q.getY(i), z = Q.getZ(i), r = Math.hypot(x, z); if (r > 0.03 && y < 0.009) { const f = 1 + 0.02 * Math.max(0, Math.cos(Math.atan2(z, x) * 24)); Q.setX(i, x * f); Q.setZ(i, z * f); } }   /* 24 finger ribs round the skirt */
-      mg.computeVertexNormals();
-      const mh = new THREE.Mesh(mg, std(0xb01c1c, { emissive: 0x2a0606, roughness: 0.58 })); mh.position.set(0.05, deskY(0.34) + 0.038, zf + 0.34 - zc); add(mh); }
-    /* toggle switches: each on a knurled bezel nut, a slim lever with a black ball tip thrown to ON or OFF, and a pilot lamp above its legend
-       (blind reviews r146, r147: "the ON / LIGHTS panel is a bare slab with stub toggles") */
-    [[1, 0x3fbf5a], [0, 0x3a3a30], [1, 0xd89a2a], [0, 0x3a3a30]].forEach(([up, lc], i) => { const x = 0.36 + i * 0.12, y = deskY(0.44), ballM = std(0x0d0e10, { roughness: 0.35 });
-      cyl(0.015, 0.006, x, y + 0.003, zf + 0.44, bez); cyl(0.009, 0.006, x, y + 0.008, zf + 0.44, steel);
-      const tilt = up ? -0.45 : 0.45, lv = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0042, 0.034, 8).translate(0, 0.017, 0), steel); lv.position.set(x, y + 0.01, zf + 0.44 - zc); lv.rotation.x = tilt; add(lv);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.0062, 10, 8), ballM); tip.position.set(x, y + 0.01 + Math.cos(tilt) * 0.034, zf + 0.44 - zc + Math.sin(tilt) * 0.034); add(tip);
-      cyl(0.011, 0.004, x, deskY(0.555) + 0.002, zf + 0.555, bez); cyl(0.0075, 0.007, x, deskY(0.555) + 0.005, zf + 0.555, std(lc, { emissive: lc, emissiveIntensity: up ? 1.2 : 0.05, roughness: 0.3 })); });
-    /* the fault lamps and the master switch stand off the desk: they were printed on it ("the MASTER switch is a flat decal" - blind reviews r267) */
-    { const blk0 = std(0x0c0d0f, { roughness: 0.6 }), rake = Math.atan2(0.13, 0.30), on = (o, x, u, lift) => { o.position.set(x, deskY(u) + lift, zf + u - zc); o.rotation.x = rake; return add(o); };
-      [0x3fbf5a, 0x3fbf5a, 0x3fbf5a, 0x6a1c1c, 0x3fbf5a, 0xd89a2a, 0x3fbf5a, 0x3fbf5a].forEach((lc, i) => { const x = -1.005 + (i % 4) * 0.07, u = 0.4255 + Math.floor(i / 4) * 0.055;
-        on(new THREE.Mesh(new THREE.TorusGeometry(0.0128, 0.0026, 8, 24).rotateX(Math.PI / 2), bez), x, u, 0.002); on(new THREE.Mesh(new THREE.SphereGeometry(0.0122, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1), std(lc, { emissive: lc, emissiveIntensity: i === 3 ? 0.05 : 0.85, roughness: 0.22 })), x, u, 0.001); });
-      /* the plates' screws, domed heads with a cross cut in them (painted on, they were "flat discs" - reviews r140). The plates are drawn in _deskPanel: sub() */
-      { const at4 = []; for (const [x0, x1, u0, u1] of [[-1.04, -0.68, 0.30, 0.582], [-0.675, -0.10, 0.31, 0.43], [-0.45, -0.05, 0.44, 0.585], [0.28, 0.80, 0.30, 0.58], [0.84, 1.04, 0.30, 0.58]]) for (const x of [x0 + 0.012, x1 - 0.012]) for (const u of [u0 + 0.011, u1 - 0.011]) at4.push([x, u]);
-        const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0052, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1), steel, at4.length), cut = new THREE.InstancedMesh(new THREE.BoxGeometry(0.0066, 0.0006, 0.0011), blk0, at4.length * 2), M = new THREE.Matrix4(), T = new THREE.Matrix4(), E = new THREE.Matrix4().makeRotationX(rake);
-        at4.forEach(([x, u], i) => { M.makeTranslation(x, deskY(u) + 0.0006, zf + u - zc).multiply(E); head.setMatrixAt(i, M); for (const k of [0, 1]) cut.setMatrixAt(2 * i + k, T.copy(M).multiply(new THREE.Matrix4().makeRotationY(i * 1.7 + k * Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(0, 0.0021, 0))); }); add(head); add(cut); }
-      const mk = new THREE.Group(), blk = std(0x101114, { roughness: 0.45 }); mk.add(new THREE.Mesh(new THREE.TorusGeometry(0.0275, 0.0036, 8, 36).rotateX(Math.PI / 2), bez)); { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0255, 0.011, 30), blk); d.position.y = 0.0055; mk.add(d); }
-      const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.032, 4, 10).rotateX(Math.PI / 2), blk); bar.position.y = 0.0165; for (const x of [-0.985, -0.915]) { const cap = new THREE.Group(), body = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0095, 0.011, 20), blk), ring = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0018, 6, 24).rotateX(Math.PI / 2), bez), slot = new THREE.Mesh(new THREE.BoxGeometry(0.0115, 0.0012, 0.0016), std(0x55585d)); body.position.y = 0.0055; slot.position.y = 0.011; slot.rotation.y = x < -0.95 ? 0.5 : -0.3; cap.add(body, ring, slot); on(cap, x, 0.558, 0.001); }
-      { const b = new THREE.Group(), dome = new THREE.Mesh(new THREE.CylinderGeometry(0.0088, 0.0092, 0.007, 24), std(0xd9d6cc, { roughness: 0.4 })), ring = new THREE.Mesh(new THREE.TorusGeometry(0.0112, 0.002, 6, 28).rotateX(Math.PI / 2), bez); dome.position.y = 0.0035; b.add(dome, ring); on(b, -0.835, 0.558, 0.001); }
-      const line = new THREE.Mesh(new THREE.BoxGeometry(0.0022, 0.001, 0.017), std(0xe8e8e4)); line.position.set(0, 0.0234, -0.0125); const kn = new THREE.Group(); kn.add(bar, line); kn.rotation.y = -0.8; mk.add(kn); on(mk, -0.72, 0.475, 0.001); }
     /* the driver's things on the bare right of the desk (blind reviews r125, r126: "a large empty flat slab"): a radio handset in its cradle with a coiled cord,
        and the duty card in a clip, both lying on the desk's rake */
     { const rake = Math.atan2(0.13, 0.30), plas = std(0x34363a, { roughness: 0.45 }), on = (o, x, u, lift) => { o.position.set(x, deskY(u) + lift, zf + u - zc); o.rotation.x = rake; return add(o); };
-      const cr = new THREE.Group(); { const rr = (w, d, c) => { const q = new THREE.Shape(), a = w / 2 - c, b = d / 2 - c; q.absarc(a, b, c, 0, Math.PI / 2); q.absarc(-a, b, c, Math.PI / 2, Math.PI); q.absarc(-a, -b, c, Math.PI, Math.PI * 1.5); q.absarc(a, -b, c, Math.PI * 1.5, Math.PI * 2); q.closePath(); return q; };
-        const b = new THREE.Mesh(new THREE.ExtrudeGeometry(rr(0.234, 0.092, 0.012), { depth: 0.021, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 4, curveSegments: 8 }).rotateX(-Math.PI / 2), plas); b.position.set(0, -0.0125, 0.003); cr.add(b);
-        /* the handset one moulded piece: a slim arched handle swelling into an earpiece and a mouthpiece, sitting in two cups of the cradle (it was a capsule and two fourteen-sided drums: "faceted handset" - blind reviews r137) */
-        const N = 48, K = 24, pos = [], ix = [], sm = (x) => { const q = Math.min(1, Math.max(0, x)); return q * q * (3 - 2 * q); };
-        for (let i = 0; i <= N; i++) { const x = -0.122 + 0.244 * i / N, a = Math.abs(x), e = sm((a - 0.045) / 0.035), cap = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (a - 0.096) / 0.026), 2))), w = (0.0125 + 0.0145 * e) * cap, h = (0.0095 + 0.0035 * e) * cap, y = 0.046 - 0.013 * e - 0.004 * (a / 0.122) ** 2;
-          for (let k = 0; k < K; k++) { const t = 2 * Math.PI * k / K, c = Math.cos(t), q = Math.sin(t); pos.push(x, y + h * Math.sign(q) * Math.pow(Math.abs(q), 0.8), -0.004 + w * Math.sign(c) * Math.pow(Math.abs(c), 0.8)); } }
-        for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const p = i * K + k, q = i * K + (k + 1) % K; ix.push(p, p + K, q, q, p + K, q + K); }
-        const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setIndex(ix); hg.computeVertexNormals(); cr.add(new THREE.Mesh(hg, grip));
-        const cup = new THREE.LatheGeometry([[0.0001, 0.02], [0.018, 0.02], [0.0235, 0.0165], [0.0265, 0.0125], [0.0285, 0.0125], [0.0295, 0.0135], [0.031, 0.0125], [0.0325, 0.008]].map(([r_, y_]) => new THREE.Vector2(r_, y_)), 32); for (const sx of [-1, 1]) { const ear = new THREE.Mesh(cup, plas); ear.position.set(sx * 0.093, 0.0045, -0.004); cr.add(ear); } }
-      {
-        /* the keypad a display and twelve keys, not one lit green slab (blind review r215: "placeholder green blocks") */
-        const kc = document.createElement('canvas'); kc.width = 128; kc.height = 96; { const q = kc.getContext('2d'); q.fillStyle = '#16171a'; q.fillRect(0, 0, 128, 96); q.fillStyle = '#5f9a5c'; q.fillRect(8, 6, 112, 22);
-          q.fillStyle = '#17301a'; q.font = '700 15px monospace'; q.fillText('CH3  OCC', 14, 22); for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) { const x = 8 + k * 29, y = 36 + r * 19; q.fillStyle = '#4a4d52'; q.fillRect(x, y, 25, 15); q.fillStyle = '#6d7076'; q.fillRect(x, y, 25, 3); } }
-        const kt = new THREE.CanvasTexture(kc); kt.colorSpace = THREE.SRGBColorSpace; kt.anisotropy = 8;
-        const kp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.004, 0.0375), [plas, plas, std(0xffffff, { map: kt, emissive: 0xffffff, emissiveMap: kt, emissiveIntensity: 0.12, roughness: 0.45 }), plas, plas, plas]); kp.position.set(0, 0.0145, 0.03); cr.add(kp);
-        const pts = []; for (let i = 0; i <= 160; i++) { const t = i / 160, a = t * Math.PI * 2 * 14; pts.push(new THREE.Vector3(-0.12 - t * 0.09 + Math.cos(a) * 0.008, 0.0 + Math.sin(a) * 0.008, 0.0 - t * 0.02)); }
-        cr.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 320, 0.0028, 5), plas)); }
       /* a soft contact shadow under each, on the desk (blind review r129, r130: "the duty card floats on the desk without a shadow") */
       const shc = document.createElement('canvas'); shc.width = 64; shc.height = 64; { const q = shc.getContext('2d'); q.filter = 'blur(6px)'; q.fillStyle = 'rgba(0,0,0,0.75)'; q.fillRect(12, 12, 40, 40); }
       const shT = new THREE.CanvasTexture(shc), shM = new THREE.MeshBasicMaterial({ map: shT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       const shadow = (w, d, dy) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), shM); m.position.y = dy; m.renderOrder = 1; return m; };
-      cr.add(shadow(0.4, 0.15, -0.0125));
-      on(cr, 0.30, 0.31, 0.014).rotation.y = 0.1;
       const cv = document.createElement('canvas'); cv.width = 256; cv.height = 340; const g = cv.getContext('2d'); g.fillStyle = '#efeadb'; g.fillRect(0, 0, 256, 340);
       g.fillStyle = '#1f2a44'; g.fillRect(0, 0, 256, 34); g.fillStyle = '#fff'; g.font = '700 18px Arial'; g.fillText('DUTY 14   OUTER', 12, 24); g.fillStyle = '#222'; g.font = '13px monospace';
       const st = ['Govan', 'Ibrox', 'Cessnock', 'Kinning Pk', 'Shields Rd', 'W Street', 'Bridge St', 'St Enoch', 'Buchanan St', 'Cowcaddens', "St George's X", 'Kelvinbridge', 'Hillhead', 'Kelvinhall', 'Partick'];
@@ -998,55 +1037,6 @@ export class TrainView {
     { const hl = new THREE.SpotLight(0xfff2dc, 90, 55, 0.42, 0.65, 1.3); hl.position.set(0, 1.05, zf - 0.35 - zc); hl.target.position.set(0, 0.55, zf - 30 - zc); hl.name = 'cab_headlight'; add(hl); add(hl.target); }
     this.cabKit = g; F.add(g);
     this.setDest('INNER CIRCLE');
-  }
-  /** Desk-top panel (canvas): the BoxGeometry top face maps u along +x and v = 1 at the windscreen edge, so the canvas top is the glass side.
-   *  Laid out under the controls buildCab places: controller wells at x -0.56 / -0.20, the button row at x -0.40..-0.10, the mushroom at 0.05, toggles 0.36..0.72. */
-  _deskPanel() {
-    const THREE = this.THREE, W = 1024, H = 154, c = document.createElement('canvas'); c.width = 3 * W; c.height = 3 * H; const g = c.getContext('2d'); g.scale(3, 3);   /* (drawn at 3x: at 1x the labels were a blur from the driver's seat, and at 2x the door legend still "tiny, blurry" - blind reviews r115, r116) */
-    const X = (x) => (x + 1.065) / 2.13 * W, V = (u) => (u - 0.28) / 0.32 * H;
-    g.fillStyle = '#303033'; g.fillRect(0, 0, W, H);
-    let h = 5; const rnd = () => ((h = Math.imul(h ^ (h >>> 13), 1274126177) + 1) >>> 0) / 4294967296;
-    for (let i = 0; i < 70; i++) { const v = rnd() < 0.5 ? 0 : 255, x = rnd() * W, y = rnd() * H, r = 18 + rnd() * 60, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${v},${v},${v},${(0.025 + rnd() * 0.02).toFixed(3)})`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }   /* (soft broad mottle: 900 hard 2-7 px squares read as blocky pixel noise from the seat - blind reviews r159, r160: "speckled noise texture", "placeholder texture") */
-    /* (blind reviews r236, both: "the desk surface is untextured flat grey" - the mottle above is under 5 %): a fine pebbled grain, scuffs where hands and
-       paperwork slide, a few long scratches toward the driver, and grime gathered in a soft band along the windscreen edge */
-    for (let i = 0; i < 9000; i++) { const v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${(0.05 + rnd() * 0.05).toFixed(3)})`; g.fillRect(rnd() * W, rnd() * H, 0.6 + rnd() * 0.8, 0.6 + rnd() * 0.8); }
-    for (let i = 0; i < 22; i++) { const x = rnd() * W, y = H * (0.35 + rnd() * 0.6), r = 14 + rnd() * 40, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(150,152,156,0.09)'); gr.addColorStop(1, 'rgba(150,152,156,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
-    g.lineCap = 'round'; for (let i = 0; i < 46; i++) { const x = rnd() * W, y = H * (0.3 + rnd() * 0.68), l = 6 + rnd() * 34, a = (rnd() - 0.5) * 0.7; g.strokeStyle = `rgba(190,192,196,${(0.06 + rnd() * 0.08).toFixed(3)})`; g.lineWidth = 0.5 + rnd() * 0.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * 0.4); g.stroke(); }
-    { const gr = g.createLinearGradient(0, 0, 0, 22); gr.addColorStop(0, 'rgba(10,10,12,0.35)'); gr.addColorStop(1, 'rgba(10,10,12,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, 22); }
-    { const gr = g.createLinearGradient(0, H - 26, 0, H); gr.addColorStop(0, 'rgba(120,122,126,0)'); gr.addColorStop(1, 'rgba(120,122,126,0.10)'); g.fillStyle = gr; g.fillRect(0, H - 26, W, 26); }   /* hand wear along the driver's edge */
-    this._deskRims = [];
-    const sub = (x0, x1, u0, u1, fill) => { g.fillStyle = fill || '#28282b'; g.fillRect(X(x0), V(u0), X(x1) - X(x0), V(u1) - V(u0)); g.strokeStyle = '#5f5f62'; g.lineWidth = 2; g.strokeRect(X(x0), V(u0), X(x1) - X(x0), V(u1) - V(u0)); this._deskRims.push([x0, x1, u0, u1]);
-      };
-    const plates = this._deskPlates = [];
-    const lab = (x, u, t, px, col, mw, sy = 1, bare = false) => { if (!bare) { /* an engraved plate, raised by deskPlates(): the legends were printed straight on the desk ("labels are flat decals", blind reviews r142 - r144) */
-        g.font = `600 ${px || 11}px Arial, sans-serif`; const red = t === 'EMER', blk = !red && (px || 11) < 8.2,   /* (the small ones under the lamps and fuses black with white letters, the controls' own pale: all alike they were uniform grey slabs - review r146) */ w = Math.max((px || 11) * 3.6, Math.min(mw || 99, g.measureText(t).width) + 3.6), h = (px || 11) + 1.8, x0 = X(x) - w / 2, y0 = V(u) - h / 2; g.save(); g.shadowColor = 'rgba(0,0,0,0.85)'; g.shadowBlur = 7; g.shadowOffsetY = 4; g.fillStyle = red ? '#a32b20' : blk ? '#1b1d21' : '#9fa3a7'; g.fillRect(x0, y0, w, h); g.restore(); if (blk) { g.strokeStyle = '#6d7278'; g.lineWidth = 0.8; g.strokeRect(x0 + 0.6, y0 + 0.6, w - 1.2, h - 1.2); }
-        col = red ? '#f6ece6' : blk ? '#e4e8ec' : '#121316'; plates.push([x, u, w * 2.13 / W, h * 0.32 / H, X(x) / W, 1 - V(u) / H, w / W, h / H]); }
-      g.font = `${sy > 1 ? 700 : 600} ${px || 11}px Arial, sans-serif`; g.fillStyle = col || '#c4c8ce'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(X(x), V(u)); g.scale(1, sy); g.fillText(t, 0, 0, mw); g.restore(); };   /* (sy: drawn tall, for the desk's nosing, seen almost edge-on from the seat - blind reviews r139, r140: the door legend "smeared and hard to read") */
-    sub(-1.04, -0.68, 0.30, 0.582, '#202022');                                     // TMS plinth
-    /* the plinth's near half, in front of the TMS: fault lamps and the master key (blind review r143: "the lower-left desk panel is an empty slab") */
-    { const lamps = [['DOORS', '#3fbf5a'], ['BRAKE', '#3fbf5a'], ['ATP', '#3fbf5a'], ['FIRE', '#5a2020'], ['COMP', '#3fbf5a'], ['AUX', '#d89a2a'], ['HVAC', '#3fbf5a'], ['BATT', '#3fbf5a']];
-      lamps.forEach(([t], i) => { const x = -1.005 + (i % 4) * 0.07, u = 0.44 + Math.floor(i / 4) * 0.055; lab(x, u + 0.017, t, 7.5, '#aab0b8'); });   /* (only the legends: the painted lamps under the real ones showed as green slivers below their bezels - review r141) */
-      g.fillStyle = '#16171a'; g.beginPath(); g.arc(X(-0.72), V(0.475), 13, 0, 7); g.fill(); g.strokeStyle = '#8c9198'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#b8bcc2'; g.fillRect(X(-0.72) - 2, V(0.475) - 10, 4, 20);
-      lab(-0.757, 0.441, 'OFF', 7, '#8c9198', undefined, 1, true); lab(-0.695, 0.441, 'ON', 7, '#8c9198', undefined, 1, true); lab(-0.725, 0.535, 'MASTER', 7.5, '#aab0b8');
-      /* (its upper and lower thirds were bare: a heading and rule over the lamps; two fuses and the lamp test under them, the caps themselves made above with the fault lamps) */
-      lab(-0.93, 0.392, 'VEHICLE STATUS', 7.5, '#aab0b8', undefined, 1, true); g.strokeStyle = '#5f5f62'; g.lineWidth = 1; for (const [a, b] of [[-1.03, -0.995], [-0.865, -0.77]]) { g.beginPath(); g.moveTo(X(a), V(0.392)); g.lineTo(X(b), V(0.392)); g.stroke(); }
-      for (const [x, t] of [[-0.985, 'F1 6A'], [-0.915, 'F2 10A'], [-0.835, 'LAMP TEST']]) lab(x, 0.5345, t, 6, '#8c9198'); }
-    sub(-0.675, -0.10, 0.31, 0.43);                                                 // controller wells
-    /* each lever's legends between the two housings, far to near as the lever moves: the driver sits between them, so a legend on a housing's outer side is behind it (blind reviews r142 - r266: 'REL' and 'MAX' half hidden) */
-    for (const [x, a, b] of [[-0.56 + 0.1, 'EMER', 'REL'], [-0.20 - 0.108, 'OFF', 'MAX']]) { lab(x, 0.325, a, 8.5, a === 'EMER' ? '#e0685a' : null); lab(x, 0.415, b, 8.5); }
-    for (const x of [-0.56, -0.20]) {
-      for (let k = 0; k < 5; k++) { g.fillStyle = '#9aa0a7'; g.fillRect(X(x - 0.04 + k * 0.02), V(0.355), 2, 6); } }
-    lab(-0.56 + 0.1, 0.37, 'BRAKE', 8.5); lab(-0.20 - 0.108, 0.37, 'POWER', 8.5);   /* (beside the quadrant, on the side away from the driver's eye: at its foot, or on its left, the housing stood over the word) */
-    sub(-0.45, -0.05, 0.44, 0.585);                                                // door / mode buttons
-    ['LEFT', 'RIGHT', 'CLOSE', 'OPEN', 'HORN'].forEach((t, i) => lab(-0.40 + i * 0.075, 0.525, t, 8.5, '#f4f6f8', 31, 1));   /* (at 10 px squeezed into 27 px and stretched 1.25x tall the legends read "a condensed, stretched font" - blind review r236: their natural width, 33 px of the 36 px pitch) */   /* (no 'DOORS' heading: with the panel on the desk's rake the buttons stand over it) */   /* (one word each, under 36 px: 'DOOR L'/'DOOR R' ran into each other even staggered - graphics review r9) */   /* (10 px on two staggered rows, 7.5 px could not be read - graphics review r7) */   /* (buttons 36 px apart: 'DOORS L' at 9 px ran into its neighbours - graphics review r1) */
-    g.fillStyle = '#d6a818'; g.beginPath(); g.arc(X(0.05), V(0.34), 26, 0, 7); g.fill(); g.strokeStyle = '#3a300a'; g.lineWidth = 2; g.stroke();
-    sub(0.28, 0.80, 0.30, 0.58);                                                   // switch panel
-    ['LIGHTS', 'WIPER', 'CAB LT', 'DEMIST', 'RADIO'].slice(0, 4).forEach((t, i) => { lab(0.36 + i * 0.12, 0.50, t, 9); lab(0.36 + i * 0.12, 0.36, 'ON', 8, '#8c9198', undefined, 1, true); });
-    sub(0.84, 1.04, 0.30, 0.58, '#202022');                                        // radio handset recess
-    for (let k = 0; k < 6; k++) { g.fillStyle = '#15181c'; g.fillRect(X(0.87), V(0.33 + k * 0.025), X(1.0) - X(0.87), 3); }
-    lab(0.94, 0.53, 'TRAIN RADIO', 9);
-    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, H - 6, W, 6);                // nosing shadow on the driver's edge
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;   /* (seen at a grazing angle from the seat: 4x smeared the legends) */
   }
   /** Paints the amber LED destination display above the cab glazing (cab_dest / cab_dest_rear, UV 0..1, flipY=false). */
   setDest(text) {

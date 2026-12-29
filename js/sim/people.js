@@ -18,6 +18,7 @@ import { lendCrop, thickenCrop, smoothHead, smoothClothes, faceDetail, poreCanva
 import { EXPR, moodStep, chatStep } from './expr.js';
 import { PROX, LOOK, chooseSpot, newAttention, attend } from './waiting.js';
 import { LookRig } from './look_three.js';
+import { foldRig, slimMade, foldUniforms, fabricOf, FOLD_VERT, FOLD_VERT_PARS, FOLD_FRAG_PARS } from './clothfold.js';
 export const SKIN_SSS = { wrap: 0.45, col: [0.55, 0.22, 0.14], sheen: 0.15 };   // (sheen 0.15, was 0.22: an oily gloss on every face - face review 6) the skin's subsurface approximation (_skinShader)
 /** the side light on people: xyz the way it comes from (world), w its strength. index.js sets it (_hallProbe): the halls' bake reaches people as an up/down hemisphere, the same on a
  *  chest, a back and both flanks, so nobody standing on a platform had a lit side and a shaded one ("flat, painted-on clothing", every blind review of the people to r255) */
@@ -25,6 +26,12 @@ export const FORM = { value: null };
 /** how far a lamp's light wraps round the riders and the people in the halls (0 in the street, whose sun does not): the lamps are strips and rows of discs along the whole ceiling, lit here as points, and a
  *  back turned to its car's one point went from full light to near black along a hard, jagged edge (the piper's jacket - blind reviews r265, r266) */
 export const WRAP = { value: 1 };
+/** the halls' hemisphere on skin. The bake gives people more light from below than from above (govan: 1.55 to 1.17, the floor's level and the ceiling's), so jaws, nostrils and sockets were lit like foreheads and a
+ *  face was one flat tone: here the light falls from above, and leans to its side (FORM) along a soft edge that red light carries further round than blue, the light that has been in the skin */
+const SKIN_FORM = `{ vec3 nB = inverseTransformDirection( normal, viewMatrix ), nS = inverseTransformDirection( nonPerturbedNormal, viewMatrix ), kL = normalize( uForm.xyz * vec3( 1.0, 1.7, 1.0 ) + vec3( 0.0, 1e-4, 0.0 ) );
+  vec3 kt = mix( vec3( dot( nB, kL ) ), vec3( dot( nS, kL ) ), vec3( 0.85, 0.4, 0.2 ) ), key = smoothstep( vec3( -0.75, -0.5, -0.45 ), vec3( 0.95 ), kt );
+  irradiance *= mix( vec3( 1.0 ), mix( vec3( 0.44, 0.39, 0.4 ), vec3( 1.62, 1.6, 1.6 ), key ), min( 1.0, uForm.w * 2.0 ) );
+  irradiance *= mix( vec3( 1.0 ), mix( vec3( 0.52, 0.46, 0.46 ), vec3( 1.34 ), smoothstep( vec3( -0.95, -0.85, -0.85 ), vec3( 0.75 ), vec3( mix( nB.y, nS.y, 0.5 ) ) ) ), uWrap ); }`;
 const ROLL_OFF = `{ /* a rider's shoulder is an arm's length from a lamp that lights the whole bay: a black jacket went white there in a hard-edged patch (blind reviews r265). Past three quarters of full light it rolls off */
   float da = max( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), 0.01 ), de = max( reflectedLight.directDiffuse.r, max( reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b ) ) / da, dx = de - 0.75;
   if ( dx > 0.0 ) reflectedLight.directDiffuse *= ( 0.75 + dx / ( 1.0 + 2.5 * dx ) ) / de; }`;
@@ -570,14 +577,21 @@ export async function addCastSlowly(gltf, extra, few = false) {
   addCast(gltf, extra, false, true); let left = 1;
   for (const o of (gltf.scene.getObjectByName('people') || gltf.scene).children.slice()) { if (!/^person_/.test(o.name) || o.userData.grownHair) continue; if (!regrow(o, false, few)) thickenCrop(o); else if (--left < 1) { const t = performance.now(); await new Promise((r) => setTimeout(r, 30)); left = performance.now() - t > 400 ? 8 : 1; } }   /* (where a frame takes half a second already, eight at a time, or they would be minutes coming) */
 }
+/** the lamps as a person meets them. A carriage is lit by strips along its ceiling, stood in for by one lamp at head height in the aisle, and somebody standing at it was lit from inside their own head (a dark face, white
+ *  brows) or from a hand's breadth in front of it (blank white eyes - set 297, shot 05). A lamp that near is taken as up at the ceiling, and along it toward whichever way the surface looks (the strips run the length of the car), and as no nearer than 1.5 m (1.5 to its 1.6 falloff = 1.91) */
+const NEAR_N = ['#include <lights_fragment_begin>', 'nlN = normal;\n#include <lights_fragment_begin>'], nearLamp = (T) => 'vec3 nlN = vec3( 0.0 );\n' + T.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 1.91 )')
+  .replace('vec3 lVector = pointLight.position - geometryPosition;', 'vec3 lVector = pointLight.position - geometryPosition; { vec3 uV = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz; lVector += ( 0.8 * uV + 1.1 * ( nlN - uV * dot( nlN, uV ) ) ) * ( 1.0 - smoothstep( 0.6, 2.0, length( lVector ) ) ); }');
 /** The browser keeps its own decoded copy of every picture after it has gone to the graphics card. The made people's clothes and relief are never read back, so theirs is let go
  *  once each is there. Their skin and hair stay: _materialPasses and blink.js do read those. Returns how many pictures will go. */
 export function releasePictures(gltf) {
-  const seen = new Set(); if (!gltf) return 0;
+  const seen = new Set(), wanted = new Set(); if (!gltf) return 0; const cloth = (mt) => /^cloth_/.test(mt.name || '');
+  /* a far model's clothes, skin, hair and eyes are parts of one picture: let go of when the clothes were up, it was empty for whichever came to be drawn later, and a passenger looked out of blank white eyes or black ones */
+  gltf.scene.traverse((m) => { if (m.isMesh && m.material && m.material.map && !cloth(m.material)) wanted.add(m.material.map.source); });
+  const uses = new Map(); gltf.scene.traverse((m) => { if (m.isMesh && m.material) for (const t of [m.material.map, m.material.normalMap]) if (t) { const L = uses.get(t.source) || new Set(); L.add(t); uses.set(t.source, L); } });
   gltf.scene.traverse((m) => {
     if (!m.isMesh || !m.material) return; const mt = m.material;
-    for (const t of [/^cloth_/.test(mt.name || '') ? mt.map : null, mt.normalMap]) {
-      if (!t || seen.has(t) || !t.image || typeof t.image.close !== 'function') continue; seen.add(t);
+    for (const t of [cloth(mt) ? mt.map : null, mt.normalMap]) {
+      if (!t || seen.has(t) || !t.image || typeof t.image.close !== 'function' || wanted.has(t.source) || uses.get(t.source).size > 1) continue; seen.add(t);
       t.onUpdate = () => { t.onUpdate = null; t.image.close(); };
     }
   });
@@ -870,7 +884,7 @@ export class AnimCrowd {
   /** the roots under lent hair, painted on the skin where the old cards had a cap laid over it: how many points took the colour, or null if none did */
   _lentRoots(n) { const roots = this._cropRoots(n); return roots ? { roots, tris: roots } : null; }
   _fitFullNow(c) {
-    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
+    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); slimMade(this.THREE, c.id, c.node); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
     const T = this.THREE, n = c.node, f = this.fit[c.id], sk = this._skirted(c), lent = !!n.userData.lentHair;   /* (hair lent by one of the made men: none of the mending the old cards need) */
     f.face = this._faceFit(n);   // first: the scalp and the trims below share the skin's attributes, and should see the smoothed head
     if (/kilt|skirt|highland/.test(c.outfit) && !/trews/.test(c.outfit)) this._extendHem(n); if (KILT_TARTAN[c.id]) this._newKilt(n, c.id);
@@ -964,7 +978,7 @@ for (let i = 0; i < P.count; i++) { const h = P.getY(i) - y0; if (h > 0.1 || Mat
           for (const [i, t] of near) { const k = key(i); if (open.has(k)) mv.push([i, t, 0.22]); else if (ring.has(k) && t < tm - 0.03) mv.push([i, t, 0.16]); }   /* (and the next row in, but not the fold itself) */
           if (coat) { const inn = new Map(mv.map((a) => [a[0], 1])), R = 0.15 * L;   /* (hers is crumpled as well, inside and out: drawn in close round the arm, the turned edge inside it, and a cuff put over it) */
             for (const [i, t] of near) { const f = Math.min(1, Math.max(0, (t - (tm - 0.4)) / 0.12)); v.fromBufferAttribute(P, i).sub(E).addScaledVector(ax, -t * L).addScaledVector(c0, -0.4); const r = v.length() || 1e-4, k = inn.has(i) ? 0.62 * R / r : f < 1 ? Math.min(1, (0.043 + (0.86 * R - 0.043) * f) / r) : 0.86 * R / r, dt = inn.has(i) ? Math.min(0, tm - 0.05 - t) * L : t > tm - 0.045 ? (tm - 0.005 - t) * L : 0; v.multiplyScalar(k - 1).addScaledVector(ax, dt); P.setXYZ(i, P.getX(i) + v.x, P.getY(i) + v.y, P.getZ(i) + v.z); }
-            bands.push({ E, ax, L, c: c0.clone().multiplyScalar(0.4), R: R * 1.07, t0: tm - 0.3, t1: tm + 0.01, bone: fi, ref: [...near].sort((a, b) => a[1] - b[1])[0][0] }); }
+            bands.push({ E, ax, L, c: c0.clone().multiplyScalar(0.4), R: R * 1.07, t0: tm - 0.3, t1: tm + 0.01, bone: fi, ref: [...near].sort((a, b) => a[1] - b[1])[0][0], drop: [...near].filter((a) => a[1] > tm - 0.26).map((a) => a[0]) }); }
           else if (mv.length >= 12) for (const [i, t, k] of mv) { v.fromBufferAttribute(P, i).sub(E).addScaledVector(ax, -t * L).addScaledVector(c0, -0.4); v.multiplyScalar(-k); P.setXYZ(i, P.getX(i) + v.x, P.getY(i) + v.y, P.getZ(i) + v.z); } }
         for (const [i] of A) { let w = 0, sl = -1, keep = -1; for (let c = 0; c < 4; c++) { const b = SI.getComponent(i, c); if (b === fi) keep = c; if (hand[b]) { w += SW.getComponent(i, c); sl = c; SW.setComponent(i, c, 0); } } if (w > 0) { if (keep >= 0) SW.setComponent(i, keep, SW.getComponent(i, keep) + w); else { SI.setComponent(i, sl, fi); SW.setComponent(i, sl, w); } } }
         done++; }
@@ -973,8 +987,9 @@ for (let i = 0; i < P.count; i++) { const h = P.getY(i) - y0; if (h > 0.1 || Mat
   }
   /** a turned-back cuff round the end of each sleeve in `bands`, in the coat's own cloth, going with the forearm: it covers a sleeve end too crumpled to mend. Added to the geometry g */
   _cuffBand(g, bands) {
-    const T = this.THREE, S = 20, A = g.attributes, n0 = A.position.count, out = {}, idx = [...g.index.array], v = new T.Vector3(), w = new T.Vector3(), rows = [[0, 0.86, 0, -1], [0, 1, 0.8, -0.6], [0.04, 1.03, 1, 0], [0.95, 1, 1, 0], [1, 0.96, 0.7, 0.7], [1, 0.84, 0, 1], [0.6, 0.8, -1, 0]];   /* along, radius, normal out, normal along */
+    const T = this.THREE, S = 20, A = g.attributes, n0 = A.position.count, out = {}, under = new Set(bands.flatMap((b) => b.drop)), idx = [], v = new T.Vector3(), w = new T.Vector3(), rows = [[0, 0.86, 0, -1], [0, 1, 0.8, -0.6], [0.04, 1.03, 1, 0], [0.95, 1, 1, 0], [1, 0.96, 0.7, 0.7], [1, 0.84, 0, 1], [0.6, 0.8, -1, 0]];   /* along, radius, normal out, normal along */
     for (const k of Object.keys(A)) { const q = A[k], a = out[k] = []; for (let i = 0; i < n0; i++) for (let c = 0; c < q.itemSize; c++) a.push(q.getComponent(i, c)); }
+    for (let t = 0; t < g.index.count; t += 3) { const f = [0, 1, 2].map((k) => g.index.getX(t + k)); if (!f.every((i) => under.has(i))) idx.push(...f); }   /* (the sleeve's own end is left out where the cuff lies over it: the strap and button on it came out through the cuff, a brown spike at each wrist - set 166, shot 03) */
     let base = n0; for (const b of bands) { const e1 = new T.Vector3(0, 0, 1).addScaledVector(b.ax, -b.ax.z).normalize(), e2 = new T.Vector3().crossVectors(b.ax, e1);
       for (const [f, r, no, na] of rows) for (let s = 0; s <= S; s++) { const h = s / S * Math.PI * 2; w.copy(e1).multiplyScalar(Math.cos(h)).addScaledVector(e2, Math.sin(h)); v.copy(b.E).addScaledVector(b.ax, (b.t0 + (b.t1 - b.t0) * f) * b.L).add(b.c).addScaledVector(w, b.R * r); const N = w.clone().multiplyScalar(no).addScaledVector(b.ax, na).normalize();
         for (const k of Object.keys(A)) { const q = A[k]; if (k === 'position') out[k].push(v.x, v.y, v.z); else if (k === 'normal') out[k].push(N.x, N.y, N.z); else if (k === 'skinIndex') out[k].push(b.bone, 0, 0, 0); else if (k === 'skinWeight') out[k].push(1, 0, 0, 0); else if (k === 'uv') out[k].push(q.getX(b.ref) + 0.012 * Math.sin(h), q.getY(b.ref) + 0.01 * f); else for (let c = 0; c < q.itemSize; c++) out[k].push(q.getComponent(b.ref, c)); } }
@@ -1014,7 +1029,7 @@ for (let i = 0; i < P.count; i++) { const h = P.getY(i) - y0; if (h > 0.1 || Mat
    *  measure the legs on, so it takes the full model's leg radii - measured now when both are here, else the same numbers from legradii.js (tools/legradii.mjs). */
   _fitLod(c) { this._once(c, c.lodNode, 'fitLod', () => this._fitLodNow(c)); }
   _fitLodNow(c) {
-    if (c.made) { this._cuffGrip(c.lodNode); this._cropRoots(c.lodNode); return; }
+    if (c.made) { this._cuffGrip(c.lodNode); slimMade(this.THREE, c.id, c.lodNode); this._cropRoots(c.lodNode); return; }
     const T = this.THREE, n = c.lodNode, f = this.fit[c.id], sk = this._skirted(c), lent = !!n.userData.lentHair;
     if (!lent) this._hairPress(c.id, n);
     f.fromFull = c.node ? this._lodFromFull(c) : 0;
@@ -1096,7 +1111,7 @@ void RE_Direct_Wrap( const in IncidentLight directLight, const in vec3 geometryP
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Wrap`.replace('uWrap * max( 0.0,', /^alpha_/.test(n) ? '0.0 * uWrap * max( 0.0,' : 'uWrap * max( 0.0,'))
-        .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if defined( RE_IndirectDiffuse )\nirradiance *= 1.0 + uForm.w * dot( inverseTransformDirection( normal, viewMatrix ), uForm.xyz );\n#endif');
+        .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if defined( RE_IndirectDiffuse )\n' + (/^(legs_)?skin_/.test(n) ? SKIN_FORM : 'irradiance *= 1.0 + uForm.w * dot( inverseTransformDirection( normal, viewMatrix ), uForm.xyz );') + '\n#endif');
       /* a carriage is lit by strips along its length, stood in for by one lamp at head height in the middle of the car: whoever stood beside it had a face burnt white, eyes and lips with it, and an orange
          blaze in the parting (r279, shot 05). Nobody is counted as nearer to a lamp than 1.5 m (1.5 to the lamp's 1.6 falloff = 1.91) */
       /* the made people's plain cloths have their folds painted into the picture, soft grey strokes that stay put however the cloth hangs: "smeared grey shading", "painted cloth folds" (blind reviews r149, both).
@@ -1105,7 +1120,7 @@ void RE_Direct_Wrap( const in IncidentLight directLight, const in vec3 geometryP
 #ifdef USE_MAP
 { float sz = log2( float( textureSize( map, 0 ).x ) ); vec3 lw = vec3( 0.3, 0.59, 0.11 ); float bl = dot( textureLod( map, vMapUv, max( sz - 5.6, 0.0 ) ).rgb, lw ), me = dot( textureLod( map, vMapUv, max( sz - 2.0, 0.0 ) ).rgb, lw ); diffuseColor.rgb *= clamp( pow( me / max( bl, 1e-4 ), 0.9 ), 0.7, 1.5 ); }
 #endif`);
-      f = f.replace('#include <lights_pars_begin>', T.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 1.91 )'));
+      f = f.replace('#include <lights_pars_begin>', nearLamp(T)).replace(...NEAR_N);
       /* the normal and the view are read where the triangle covers the pixel, not at its middle, which at an edge lies past it: there the normal is carried on round, and the cloth took a full glancing
          reflection - a row of single bright pixels down every sleeve and round every collar (blind review r147; they are there with the contact shading off) */
       if (!/^alpha_/.test(n)) { const inside = (k) => T.ShaderChunk[k].replace(/^(\s*)varying /gm, '$1centroid varying '); sh.vertexShader = sh.vertexShader.replace('#include <normal_pars_vertex>', inside('normal_pars_vertex')).replace('varying vec3 vViewPosition;', 'centroid varying vec3 vViewPosition;');
@@ -1126,7 +1141,7 @@ clearcoatRadiance += lr * lampSky( inverseTransformDirection( reflect( - geometr
 reflectedLight.directSpecular = min( reflectedLight.directSpecular, vec3( ${/^skin_/.test(n) ? '0.2' : '0.5'} ) );${/^(legs_)?skin_/.test(n) ? `
 #if defined( RE_IndirectDiffuse )
 /* the skin's own film gives back light of the light's colour, more where it turns away and where it faces up: without it a dark arm was one flat brown, 45 20 4, under a car full of tubes (reviews r154, both) */
-{ vec3 upS = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); float nvS = saturate( dot( geometryNormal, geometryViewDir ) ), riS = 1.0 - nvS; reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * ( 0.008 + 0.075 * riS * riS * riS )${/varying vec4 vEar;/.test(f) ? ' * ( vEar.r + vEar.g + vEar.b > 0.0 ? 1.0 - min( 1.0, vEar.a * 1.6 ) : 1.0 )' : ''} * ( 0.45 + 0.75 * saturate( dot( geometryNormal, upS ) * 0.6 + 0.4 ) ); }
+{ vec3 upS = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); float nvS = saturate( dot( geometryNormal, geometryViewDir ) ), riS = 1.0 - nvS;${/fcMot/.test(f) ? ` { vec3 rS = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix ); /* the ceiling's tubes on the oil of the skin: brow, nose and lips more than cheeks, broken up as the skin's tone is */ reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * lampSky( rS, 0.34 ) * ( 0.02 + 0.09 * riS * riS * riS ) * ( 0.55 + 1.3 * vFace.z ) * clamp( 1.0 + 0.6 * fcMot, 0.5, 1.4 ) * ( 1.0 - vFace.x ); }` : ''} reflectedLight.indirectSpecular += irradiance * RECIPROCAL_PI * ( 0.008 + 0.075 * riS * riS * riS )${/varying vec4 vEar;/.test(f) ? ' * ( vEar.r + vEar.g + vEar.b > 0.0 ? 1.0 - min( 1.0, vEar.a * 1.6 ) : 1.0 )' : ''} * ( 0.45 + 0.75 * saturate( dot( geometryNormal, upS ) * 0.6 + 0.4 ) ); }
 #endif` : ''}
 ${cloth && !hard ? 'reflectedLight.indirectSpecular = min( reflectedLight.indirectSpecular, 0.012 + 0.5 * reflectedLight.indirectDiffuse );' : ''}
 ${ROLL_OFF}`);
@@ -1154,7 +1169,8 @@ ${ROLL_OFF}`);
   diffuseColor.rgb *= mix( 1.0, mix( 0.62, 1.45, hb ) * ( 0.85 + 0.3 * clN( vec3( tw * 5.0, 2.0 ) ) ), k1 ); }
 #endif` : '')));
         if (!hard) {
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBindP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBindP = position;');
+          Object.assign(sh.uniforms, foldUniforms(T, mt));
+          sh.vertexShader = sh.vertexShader.replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\nvarying vec3 vBindP;\n' + FOLD_VERT_PARS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvBindP = position; transformed += normalize( normal ) * ( uClF.z * clBig( position ) );').replace('#include <skinning_vertex>', '#include <skinning_vertex>' + FOLD_VERT);
           f = f.replace('#include <common>', `#include <common>
 varying vec3 vBindP;
 float clH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
@@ -1167,24 +1183,29 @@ float clFold( vec3 p ) { vec3 q = p + 0.05 * vec3( clN( p * 6.0 ), clN( p * 6.0 
   float c = clN( q * vec3( 27.0, 13.0, 27.0 ) + 5.0 ), d = clN( q.yzx * vec3( 35.0, 19.0, 23.0 ) );   /* (and a soft unevenness a few centimetres long between them: close to, the broad folds alone read as a moulded shell - reviews r145, both) */
   return ( a * a * 0.7 + b * b * 0.45 ) * smoothstep( 0.3, 0.7, clN( p * 5.0 + 2.0 ) ) + 0.3 * c * d; }
 /* the same creases as light and shade about 0: nothing where the cloth lies smooth */
-float clShade( vec3 p ) { return ( clFold( p ) - 0.075 - 0.3 * smoothstep( 0.3, 0.7, clN( p * 5.0 + 2.0 ) ) ); }`)
+float clShade( vec3 p ) { return ( clFold( p ) - 0.075 - 0.3 * smoothstep( 0.3, 0.7, clN( p * 5.0 + 2.0 ) ) ); }
+` + FOLD_FRAG_PARS)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 float clS = clamp( clShade( vBindP ) * 1.7, -0.5, 0.8 ), clD = 1.0 - smoothstep( 0.03, 0.16, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), clK = ( 0.36 + 0.06 * clD ) * ( 1.0 - smoothstep( 9.0, 22.0, length( vViewPosition ) ) );   /* (the light the creases keep out: on near-black cloth their slopes alone changed nothing, and a black dress was a flat hole) */
+/* (the folds that hang from the body, clothfold.js; gone once one is only a pixel or two wide) */
+float clPx = 1.0 - smoothstep( 0.2, 0.55, max( length( dFdx( vBindP ) ), length( dFdy( vBindP ) ) ) / uClF.y ), clB = clPx > 0.0 ? clCloth( vBindP, vClFx ) : 0.0, clG = clBig( vBindP );${/gilet|puffer|quilt/.test(n) ? ' clB = 0.7 * clB + clPx * 0.42 * smoothstep( 0.25, 0.8, clN( vBindP * vec3( 62.0, 17.0, 62.0 ) ) );   /* (the stitching draws a quilted cloth up into little gathers) */' : ''}
+{ float h0 = clPx * clB * uClF.x + clG * uClF.z; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
+  vec3 R1 = cross( sy, normal ), R2 = cross( normal, sx ); float det = dot( sx, R1 ) * faceDirection; vec3 gr = sign( det ) * ( dFdx( h0 ) * R1 + dFdy( h0 ) * R2 ); normal = normalize( abs( det ) * normal - gr ); }
 { float fk = ${f3(CLOTH.fold)} * ( 1.0 - smoothstep( 5.0, 12.0, length( vViewPosition ) ) ); if ( fk > 0.0 ) { float h0 = clFold( vBindP ) * fk; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
   vec3 R1 = cross( sy, normal ), R2 = cross( normal, sx ); float det = dot( sx, R1 ) * faceDirection; vec3 gr = sign( det ) * ( dFdx( h0 ) * R1 + dFdy( h0 ) * R2 ); normal = normalize( abs( det ) * normal - gr ); } }`)
-            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max( roughnessFactor, ' + f3(CLOTH.rough) + ' );')
+            .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max( roughnessFactor, ' + f3(fabricOf(n).gloss || CLOTH.rough) + ' );')
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-{ float cl = 1.0 + clK * clS; reflectedLight.directDiffuse *= cl; reflectedLight.indirectDiffuse *= cl; }
+{ float cl = max( 0.35, 1.0 + clK * clS + clPx * step( 0.5, uClG.x ) * ( ( uClG.x > 3.5 ? 0.0 : ( 0.85 * min( 1.0, clB ) - 0.17 ) * min( 1.0, uClF.x / 0.0085 ) ) + ( uClF.z > 0.0 ? ( uClG.x > 3.5 ? 0.8 * clG - 0.2 : 0.3 * clG - 0.08 ) : 0.0 ) ) ) * ( 1.0 - 0.55 * vClAo * vClAo ); reflectedLight.directDiffuse *= cl; reflectedLight.indirectDiffuse *= cl; }
 #if defined( RE_IndirectDiffuse )
 reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * 0.012 * clD * ( 1.0 + clS );
-{ float rim = min( 0.7, 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ) ); reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * ${f3(CLOTH.fuzz)} * rim * rim * rim * ( 0.04 + diffuseColor.rgb ); }
+{ float rim = min( 0.7, 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ) ); reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * ${f3(CLOTH.fuzz * fabricOf(n).fuzz)} * rim * rim * rim * ( 0.04 + diffuseColor.rgb ); }
 #endif
 /* the inside of a garment lies in its own shade. Lit like the outside, but from the other side, the first sliver of it along an outline was a broken pale line down every sleeve ("pale broken seam lines", reviews r151, both) */
 ${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse *= 0.5; reflectedLight.indirectDiffuse *= 0.6; reflectedLight.directSpecular *= 0.2; reflectedLight.indirectSpecular *= 0.3; }`}`);   /* (not the padded gilet: its armholes fold under the arm, and the folds came out as black rags - reviews r152, both) */
         }
       }
       sh.fragmentShader = f; };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form17' + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form20' + (cloth ? (/gilet|puffer|quilt/.test(n) ? 'q' : '') + fabricOf(n).gloss + ',' + fabricOf(n).fuzz : '') + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
   }
   /** each person's skin a material of their own, near and far (no more draws: each body is a mesh of its own already), carrying their tone and where their face is (face.js skinOf, skinMap) */
   _skinPerson(c, root, far) {
@@ -1195,6 +1216,13 @@ ${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse
       mt.userData.skin = Object.assign({ id: c.id, cheek, far, frame: F ? [...F.mid, 1 / F.d, ...F.f] : null }, skinOf(c.id, src.name || '', cheek)); m.material = mt;
       if (far && eye) faceDetail(this.THREE, m, eye, { cavityMax: 0 });   /* (its few big faces make no true hollows: only where the blood and the shine are) */
     }
+  }
+  /** the made people's skins are painted each for its own person and keep their colours, but one even tone from the forehead to the jaw: they had none of face.js's zones of a face, blotches and shade, and the
+   *  people met most often were the "waxy", "near-uniform brown" ones (reviews r164 - r166, both). userData.zones: as userData.skin, with the tone left as it is */
+  _skinMade(root) {
+    let eye = null; const skins = []; root.traverse((m) => { if (!m.isSkinnedMesh || !m.material) return; const nm = m.material.name || ''; if (/^skin_/.test(nm)) skins.push(m); else if (/^eye_/.test(nm)) eye = eye || m; });
+    for (const m of skins) { const mt = m.material; if (mt.userData.zones) continue; const F = faceFrame(m, eye), cheek = cheekOf(mt.map && mt.map.image) || [0.4, 0.24, 0.17], l = cheek[0] * 0.2126 + cheek[1] * 0.7152 + cheek[2] * 0.0722;
+      mt.userData.zones = { cheek, tone: cheek, k: 1, beard: 0, grey: /_moira$/.test(mt.name) ? 1.2 : 0 /* (no beard: the height her fringe hangs to, in eye distances - face.js skinMap) */, shade: 0.38, freckle: 0, dark: Math.min(1, Math.max(0, (0.3 - l) / 0.2)), lip: [1, 1, 1], far: false, frame: F ? [...F.mid, 1 / F.d, ...F.f] : null }; }
   }
   /** the skin's subsurface approximation (see _materialPasses): wrap lighting, the part past the terminator tinted SKIN_SSS.col, and a faint sheen */
   _skinShader(mt) {
@@ -1210,7 +1238,7 @@ ${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse
     const F = SKIN_FACE, f3 = (x) => x.toFixed(3);
     mt.defaultAttributeValues = Object.assign({}, mt.defaultAttributeValues, { aFace: [0, 0, 0], aEar: [0, 0, 0, 0] });   // (a mesh without aFace - the simplified model, the legs - reads none)
     const pores = this._pores(); if (pores && !mt.bumpMap) { mt.bumpMap = pores; mt.bumpScale = F.bump; }
-    const V3 = (a) => new T.Vector3(...a), K = mt.userData.skin, fr = K && K.frame, own = K ? { uFcM: { value: fr ? new T.Vector4(fr[0], fr[1], fr[2], fr[3]) : new T.Vector4(0, -99, 0, 1) }, uFcF: { value: new T.Vector4(fr ? fr[4] : 0, fr ? fr[5] : 1, K.far ? 1 : 0.6, K.k) }, uFcC: { value: V3(K.cheek) }, uFcT: { value: V3(K.tone) }, uFcB: { value: new T.Vector4(K.beard, K.grey, K.freckle, K.dark) }, uFcL: { value: V3(K.lip) } } : null;
+    const V3 = (a) => new T.Vector3(...a), K = mt.userData.skin || mt.userData.zones, fr = K && K.frame, own = K ? { uFcM: { value: fr ? new T.Vector4(fr[0], fr[1], fr[2], fr[3]) : new T.Vector4(0, -99, 0, 1) }, uFcF: { value: new T.Vector4(fr ? fr[4] : 0, fr ? fr[5] : 1, K.shade || (K.far ? 1 : 0.6), K.k) }, uFcC: { value: V3(K.cheek) }, uFcT: { value: V3(K.tone) }, uFcB: { value: new T.Vector4(K.beard, K.grey, K.freckle, K.dark) }, uFcL: { value: V3(K.lip) } } : null;
     mt.onBeforeCompile = function (sh, r) {
       if (prev) prev.call(this, sh, r);
       if (own) { Object.assign(sh.uniforms, own); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkP = position;'); }
@@ -1224,7 +1252,7 @@ ${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= 1.0 - vFace.x;\nreflectedLight.indirectSpecular *= 1.0 - vFace.x;' + (own ? skinShade : ''))
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + (own ? skinToe : ''));
     };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|sss10' + (own ? 'p' : ''); };
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|sss11' + (own ? 'p' : ''); };
     mt.needsUpdate = true;
   }
   /** One long-haired head carries a knot of hair 5 cm over the crown and front locks that go down inside the hoodie and come out through it at the waist ("a tall helmet with ropes and detached tufts" - blind
@@ -1462,7 +1490,7 @@ if ( vHairTip > 0.0 ) { vec2 td = vec2( vHairP.x, vHairP.z * 0.35 ); float ta = 
         g.putImageData(id, 0, 0); const n = new this.THREE.CanvasTexture(cv); n.flipY = t.flipY; n.colorSpace = t.colorSpace; n.wrapS = t.wrapS; n.wrapT = t.wrapT; n.channel = t.channel; n.anisotropy = 8; n.userData.tweed = true; mt.map = n; mt.needsUpdate = true; });
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.map || mt.userData.knit || !/^cloth_.*knitted_sweater/i.test(mt.name || '')) return; mt.userData.knit = true; mt.map = reknit(this.THREE, mt.map, mt.map.image && mt.map.image.width >= 512); mt.needsUpdate = true; });
       for (const c of this.chars) { const T = GARMENT_TINT[c.id]; if (T) [c.node, c.lodNode].forEach((r, k) => { if (r) r.traverse((m) => { if (!m.isMesh || !m.material || m.material.userData.tintOf === c.id || (r.userData.lentHair && /^alpha_hair_crop/.test(m.material.name || ''))) return; const t = T.find((x) => x[0].test(m.material.name || '')); if (!t) return; if (t[4] && t[4].swap) { const w = byName[k].get(t[4].swap); if (w) { m.material = w; if (t[1] !== 1 || t[2] !== 1 || t[3] !== 1) { m.material = w.clone(); m.material.color.setRGB(t[1], t[2], t[3]); m.material.userData.tintOf = c.id; } } return; } { const src = m.material; m.material = src.clone(); if (/^alpha_(hair|beard)/.test(src.name || '')) this._hairShader(m.material); else if (src.customProgramCacheKey !== T0.prototype.customProgramCacheKey) { m.material.onBeforeCompile = src.onBeforeCompile; m.material.customProgramCacheKey = src.customProgramCacheKey; if (src._hairHook) m.material._hairHook = true; } } m.material.color.setRGB(t[1], t[2], t[3]); if (t[4] === 'flat') { m.material.map = null; if (/knitted/i.test(m.material.name || '') && m.material.normalScale) m.material.normalScale.multiplyScalar(0.4);   /* (with its picture gone the cables' relief was left alone, stretched over the shoulders in blotches) */ m.material.needsUpdate = true; } else if (t[4] && (t[4].region || t[4].patch)) regionTint(m.material, t[4]); m.material.userData.tintOf = c.id; }); }); }   // ('flat': the picture goes and the colour stands alone - a texture whose light parts stretch into wedges)   // (a clone: one material can be shared by several characters in the file)
-      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r && !c.made) this._skinPerson(c, r, r === c.lodNode);   /* (the made people's skins are painted each for its own person) */
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) { if (c.made) this._skinMade(r); else this._skinPerson(c, r, r === c.lodNode); }
       // (last: the tints above clone materials, and a clone does not keep a shader hook)
       /* fabric and skin maps filtered anisotropically: seen at a slant (a torso turned away, a skirt from above) the trilinear mip dropped a level too soon in one direction
          and a fine weave or print went to a smear, or crawled as the figure moved (graphics review r100: "noisy smear", "shirt shimmers"). three clamps 8 to what the GPU has */
@@ -1497,7 +1525,10 @@ if ( vHairTip > 0.0 ) { vec2 td = vec2( vHairP.x, vHairP.z * 0.35 ); float ta = 
         mt.onBeforeCompile = function (sh, rr) { if (prev) prev.call(this, sh, rr); if (sh.vertexShader.indexOf('/*capLift*/') >= 0) return;
           sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  /*capLift*/ transformed += normalize( objectNormal ) * 0.004;'); };
         mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|capLift'; }; mt.needsUpdate = true; });
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) foldRig(this.THREE, r);
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (mt && mt.isMeshStandardMaterial && /^(cloth_|skin_|legs_skin_|alpha_(hair|beard))/.test(mt.name || '')) this._formShader(mt); });   /* (after every pass that clones or hooks) */
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.isMeshStandardMaterial || mt._lampHook || mt._formHook) return; mt._lampHook = true; const T = this.THREE, prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey;   /* (eyes, brows, teeth, whatever is carried: in the same light as the face) */
+        mt.onBeforeCompile = function (sh, rr) { if (prev) prev.call(this, sh, rr); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', nearLamp(T)).replace(...NEAR_N); }; mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|lamp2'; }; mt.needsUpdate = true; });
       /* a lining under the string vest: the clothes' masks delete the skin a garment covers, so through the net's holes the seat and the car showed where his
          torso should be (blind reviews r209, both: "dark seat and background show through where a torso should be"). The vest's own mesh again, drawn 4 mm inside
          it in the flat tone of his skin, both sides drawn (the hem folds in), on the same skeleton */
@@ -1545,6 +1576,8 @@ if ( vHairTip > 0.0 ) { vec2 td = vec2( vHairP.x, vHairP.z * 0.35 ); float ta = 
           if (!made) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ /* blue irises were painted as bright as a swimming pool */ float il = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ), ib = smoothstep( 1.05, 1.5, diffuseColor.b / max( diffuseColor.r, 0.01 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( il ), diffuseColor.rgb, 0.5 ) * 0.62, ib ); /* and light brown ones as amber lamps */ float ab = smoothstep( 1.35, 2.0, diffuseColor.r / max( diffuseColor.b, 0.01 ) ) * smoothstep( 0.05, 0.15, il ); diffuseColor.rgb *= 1.0 - 0.6 * ab; diffuseColor.rgb *= 0.8; }')
             .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular ) && defined( RE_IndirectDiffuse )\n{ /* the painted room they mirror is as bright as the light that falls on them: in a dim hall it had glowed on */ vec3 eE = irradiance + reflectedLight.directDiffuse * PI / max( diffuseColor.rgb, vec3( 0.03 ) ); float eL = clamp( dot( eE, vec3( 0.333 ) ) * 0.42, 0.06, 1.2 ); radiance *= eL; clearcoatRadiance *= eL; }\n#endif'); };
         mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + (made ? '|eyelid2' : '|eyelid4'); }; mt.needsUpdate = true; });
+      /* the teeth lie in the shade of the lips and the cheeks, and nothing said so: between lips a little apart they were lit like the face, bright white specks on a dark gap (reviews r166, the seated man in shot 06) */
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || mt.name !== 'mouth' || mt.userData.shade) return; mt.userData.shade = true; mt.color.multiplyScalar(0.4); mt.roughness = Math.max(mt.roughness, 0.55); });
       // eyes: wet, so they mirror the room - without anything to mirror they were dull painted marbles with no catchlight. A small made-up room (eyeRoom) for them alone
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^eye_/.test(mt.name || '') || mt.userData.wet) return; mt.userData.wet = true; mt.color.multiplyScalar(EYE_WHITE); mt.envMap = this._eyeRoom(); mt.envMapIntensity = EYE_WET; mt.roughness = 0.06; if (mt.isMeshPhysicalMaterial) { mt.clearcoat = 1; mt.clearcoatRoughness = 0.04; } mt.needsUpdate = true; });   /* (a clear coat: the cornea over the iris) */
   }

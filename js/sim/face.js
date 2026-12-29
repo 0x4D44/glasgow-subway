@@ -390,6 +390,7 @@ if ( uFcM.w > 0.0 ) {
     q *= mix( vec3( 1.0 ), uFcL, smoothstep( 0.1, 0.6, lip ) );
     /* the light is overhead: the brow shades the socket, the nose the upper lip, the lower lip the chin's crease, the jaw the neck */
     fcOcc = 1.0 - uFcF.z * clamp( 0.4 * fcB( as, 0.48, 0.34 ) * fcB( u, 0.17, 0.2 ) * front + 0.26 * fcB( as, 0.2, 0.12 ) * fcB( u, 0.02, 0.28 ) * front + 0.42 * fcB( s, 0.0, 0.27 ) * fcB( u, -0.94, 0.1 ) * front + 0.12 * fcB( as, 0.36, 0.12 ) * fcB( u, -0.75, 0.2 ) * front + 0.3 * fcB( s, 0.0, 0.34 ) * fcB( u, -1.46, 0.1 ) * front + 0.46 * smoothstep( -1.8, -2.15, u ) * smoothstep( -3.2, -2.3, u ) + 0.2 * smoothstep( 0.8, 1.05, as ) * fcB( u, -0.7, 0.9 ), 0.0, 0.75 );
+    if ( uFcB.x == 0.0 && uFcB.y > 1.0 ) fcOcc *= 1.0 - 0.5 * smoothstep( uFcB.y - 0.42, uFcB.y + 0.02, u + 0.16 * m2 ) * front;   /* a bob's fringe shades the brow it hangs over: it met the skin along a razor's edge (review r166, shot 03) */
   }
   else {
     /* arms, middle and legs: one tone from shoulder to wrist was "plastic" (reviews r155, r157). It drifts over a hand's breadth, the sun's side of the arm a little deeper than the hollow of it, and
@@ -407,7 +408,7 @@ export const skinShade = `
 /** the renderer's tone curve (three.js NeutralToneMapping) takes the weakest channel away from all three where the light is low (x - 6.25 x^2 under 0.08, 0.04 above). On a dark face in a dim hall that is most of
  *  the green and the blue there are: the face went near black with a red cast, its modelling lost. What the curve is about to take is given back here by half (all of it, and a dark face was grey) */
 export const skinToe = `
-if ( uFcM.w > 0.0 ) { vec3 c = max( gl_FragColor.rgb, vec3( 0.0 ) ); float m = min( c.r, min( c.g, c.b ) ); gl_FragColor.rgb = c + ( ( m < 0.04 ? 0.4 * sqrt( m ) : m + 0.04 ) - m ) * 0.5 * ( 1.0 - 0.7 * smoothstep( 0.05, 0.2, m ) ); }`;
+if ( uFcM.w > 0.0 ) { vec3 c = max( gl_FragColor.rgb, vec3( 0.0 ) ); float m = min( c.r, min( c.g, c.b ) ); gl_FragColor.rgb = c + ( ( m < 0.04 ? 0.4 * sqrt( m ) : m + 0.04 ) - m ) * 0.58 * ( 1.0 - 0.7 * smoothstep( 0.05, 0.2, m ) ); }`;
 
 /** a tiling bump texture of skin: pores (small soft pits) over a faint fine grain. size px square, drawn once. null where there is no canvas (Node). */
 export function poreCanvas(size = 256, seed = 7) {
