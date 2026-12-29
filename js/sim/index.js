@@ -9,7 +9,7 @@ import { loadTrainTemplate, TrainView, ledTailLamps, sideBadge } from './trainvi
 import { loadTunnelTemplate, TunnelView, setCarGlow } from './tunnelview.js';
 import { buildStation, placeStation, stationHalfLength, PY } from './stationview.js';
 import { Walker } from './walker.js';
-import { Crowd, AnimCrowd, FORM, AXIS, WRAP, addCast, releasePictures, MADE_SETS, SEAT_GIVE, share as peopleShare } from './people.js';
+import { Crowd, AnimCrowd, FORM, AXIS, WRAP, addCast, addCastSlowly, releasePictures, MADE_SETS, SEAT_GIVE, share as peopleShare } from './people.js';
 import { SimAudio, reach, panOf } from './audio.js';
 import { Tms } from './tms.js';
 import { Hud, HELP_HTML } from './hud.js';
@@ -119,7 +119,7 @@ class Sim {
     this.madeSets = [];
     if (this.peopleLod && this.peopleMeta) for (let i = 0; i < MADE_SETS.length; i++) {
       const mm = madeLods[i] ? await this._json('models/' + MADE_SETS[i] + '_meta.json') : null; if (!mm || !mm.people) continue;
-      for (const q of mm.people) this.peopleMeta[q.id] = q; releasePictures(madeLods[i]); if (addCast(this.peopleLod, madeLods[i])) this.madeSets.push(MADE_SETS[i]);
+      for (const q of mm.people) this.peopleMeta[q.id] = q; releasePictures(madeLods[i]); if (addCast(this.peopleLod, madeLods[i], true)) this.madeSets.push(MADE_SETS[i]);
     }
      this.sigWallTpl = sigWallTpl; this.boardsTpl = boardsTpl;
     try { const SU = await import('three/addons/utils/SkeletonUtils.js'); this.SU = SU; } catch (e) { console.warn('[sim] SkeletonUtils unavailable', e && e.message); this.SU = null; }
@@ -210,12 +210,12 @@ class Sim {
     let made = null;
     for (const f of this.madeSets || []) {
       const m = this.disposed ? null : await this._optG('models/' + f + '.glb'); if (!m || this.disposed) continue;
-      m.meta = this.peopleMeta; releasePictures(m); addCast(m, made); made = m; attach(m, f + '.glb');
+      m.meta = this.peopleMeta; releasePictures(m); await addCastSlowly(m, made, this.quality === 'low'); if (this.disposed) return false; made = m; attach(m, f + '.glb');
     }
     /* a phone draws three to six people in full detail, and the made people of the files above are enough for that: people.glb would be 39 MB more to fetch and several hundred to hold */
     if (this.quality === 'low' && made && !this.ctx.allPeople) { this.madeFull = made; return true; }
     const g = this.disposed ? null : await this._optG('models/people.glb'); if (!g || this.disposed) return false;
-    g.meta = this.peopleMeta; addCast(g, made); this.peopleGltf = g;   // (one cast from here on: a crowd made later, for the other circle's train, is built from this file)
+    g.meta = this.peopleMeta; await addCastSlowly(g, made, this.quality === 'low'); if (this.disposed) return false; this.peopleGltf = g;   // (one cast from here on: a crowd made later, for the other circle's train, is built from this file)
     attach(g, 'people.glb');
     return true;
   }

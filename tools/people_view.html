@@ -37,7 +37,7 @@ const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), load = (u) => new 
     if (q.get('luggage') !== '0') { try { setLuggage(await load('../models/luggage.glb')); } catch (e) { console.warn('no luggage.glb'); } }
     const pm = await (await fetch('../models/people_meta.json')).json(); gltf.meta = {}; for (const p of pm.people) gltf.meta[p.id] = p;
     const cast = q.get('cast') || '../models';
-    if (cast !== '0') for (const set of MADE_SETS) { const f = cast + '/' + set, r = await fetch(f + '_meta.json'); if (r.ok) { for (const p of (await r.json()).people) gltf.meta[p.id] = p; addCast(gltf, await load(f + '.glb')); if (lod) addCast(lod, await load(f + '_lod.glb')); } }
+    if (cast !== '0') for (const set of MADE_SETS) { const f = cast + '/' + set, r = await fetch(f + '_meta.json'); if (r.ok) { for (const p of (await r.json()).people) gltf.meta[p.id] = p; addCast(gltf, await load(f + '.glb')); if (lod) addCast(lod, await load(f + '_lod.glb'), true); } }
     if (lod) lod.meta = gltf.meta;
     // the skins' own triangles, before the fits drop those under the clothes (tools/people_gaps.mjs draws them, shrunk, as a backstop that shows through a hole)
     for (const g of [gltf, lod]) if (g) g.scene.traverse((m) => { if (m.isSkinnedMesh && m.geometry.index && /^skin_/.test(m.material.name || '')) m.geometry.userData.origIndex = m.geometry.index.clone(); });

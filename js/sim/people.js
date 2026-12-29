@@ -13,6 +13,7 @@ import { makeHaggis, followStep, poseHaggis, poseLead } from './haggis.js';
 import { BLINK, blinkStep, eyeRig, gazeStep, makeEyes, makeLids } from './blink.js';
 import { buildSmile, smileMesh, mouthParts } from './smile.js';
 import { madeFace } from './madeface.js';
+import { growCrop, CUTS } from './crophair.js';
 import { lendCrop, thickenCrop, smoothHead, smoothClothes, faceDetail, poreCanvas, earColours, faceFrame, cheekOf, skinOf, retone, skinPars, skinMap, skinShade, skinToe, cropRoots, gatherTail } from './face.js';
 import { EXPR, moodStep, chatStep } from './expr.js';
 import { PROX, LOOK, chooseSpot, newAttention, attend } from './waiting.js';
@@ -539,13 +540,35 @@ const HAIR_LOAN = [['gregor', 'callum', [0.3, 0.33, 0.6]],
   ['ya_ginger_lad', 'callum', [0.8, 0.7, 0.7]], ['teen_ginger', 'callum', [1, 1, 1]], ['teen_boy', 'callum', [0.8, 1, 1.4]], ['man_trews', 'callum', [0.6, 0.8, 1.1]], ['man_hoodie', 'kenji', [2.4, 2.1, 1.8]], ['man_beard', 'kenji', [2.6, 1.9, 1.4]],
   ['man_commuter', 'kenji', [1, 1, 1]], ['adult_casual5', 'kenji', [1.3, 1.3, 1.3]], ['adult_tattoo_muscle', 'kenji', [1.8, 1.6, 1.4]], ['ya_smile_polo', 'kenji', [1, 1, 1]], ['sum_denim_shorts_m', 'kenji', [2, 1.8, 1.5]], ['teen_hood', 'kenji', [1, 1, 1]], ['man_kilt_casual', 'kenji', [4, 2, 1.2]], ['teen_runner', 'kenji', [3.4, 1.7, 1.1]],
   ['man_elder', 'kenji', [11, 15.5, 17.5]], ['elder_man_suit', 'kenji', [11, 15.5, 17.5]], ['man_longcoat', 'kenji', [5.6, 7.7, 8.6]], ['adult_tie_suit', 'kenji', [4.6, 6.4, 7.2]]];
+/** a person whose hair is a short crop gets it grown tuft by tuft (crophair.js) in the colour it had; anyone else is left alone. True when done, now or before */
+function regrow(root, far, few = false) {
+  if (root.userData.grownHair) return true; let hair = null, skin = null; const fuzz = []; root.traverse((m) => { const n = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (!hair && /^alpha_hair_(crop|side_part|swept|curl_top)/.test(n)) hair = m; if (/^alpha_hair_fuzz/.test(n)) fuzz.push(m); if (!skin && /^skin_/.test(n)) skin = m; }); if (!hair || !skin || !hair.material.map) return false; const cut = CUTS[/_minh/.test(hair.material.name) ? 'crop' : /^alpha_hair_(crop|side_part|swept|curl_top)/.exec(hair.material.name)[1]], old = /_(walter|hamish|manelder|eldermansuit)/.test(hair.material.name) ? 0.01 : 0;
+  for (const m of fuzz) m.removeFromParent();   /* (the shaved sides were dots on a cap; the hair is grown all over) */
+  const Color = hair.material.color.constructor; return (root.userData.grownHair = growCrop(hair, skin, hairColour({ Color, SRGBColorSpace: 'srgb' }, hair.material), far, { ...cut, few, line: old })) > 0;
+}
+/** two women's chests came to a point in close-fitting tops ("a hard, pointed cone": reviews r159, both, first): whatever stands more than `from` short of the tip, skin and cloth alike, is pressed back into a dome */
+const ROUND_CHEST = /^person_(priya|lena)$/;
+function roundChest(root, from = 0.034, most = 0.017) {
+  if (root.userData.roundChest || !ROUND_CHEST.test(root.name)) return; root.userData.roundChest = true; const ms = [], done = new Set(); let hi = 0, tip = 1e9, ty = 0; root.traverse((m) => { if (m.isSkinnedMesh && /^(skin_|cloth_)/.test((m.material && m.material.name) || '')) ms.push(m); });
+  for (const m of ms) if (/^skin_/.test(m.material.name)) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) hi = Math.max(hi, P.getY(i)); }
+  const inside = (P, i) => Math.abs(P.getX(i)) < 0.17 && P.getY(i) > hi * 0.66 && P.getY(i) < hi * 0.8; for (const m of ms) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) if (inside(P, i) && P.getZ(i) < tip) { tip = P.getZ(i); ty = P.getY(i); } }
+  for (const m of ms) { const g = m.geometry, P = g.attributes.position, N = g.attributes.normal; if (done.has(g)) continue; done.add(g); const under = /^skin_/.test(m.material.name) ? 0.013 : 0;   /* (the skin a little further, or a far model's few corners let it through) */
+    for (let i = 0; i < P.count; i++) { if (!inside(P, i) || Math.abs(P.getY(i) - ty) > 0.11) continue; const d = tip + from - P.getZ(i); if (d <= 0) continue;
+    const k = Math.min(1, (0.11 - Math.abs(P.getY(i) - ty)) / 0.055), w = k * k * (3 - 2 * k), s0 = Math.exp(-d / most), s = 1 - w * (1 - s0), n = [N.getX(i) * s, N.getY(i) * s, N.getZ(i)], l = Math.hypot(...n) || 1; P.setZ(i, P.getZ(i) + w * (d - most * (1 - s0) + under * (1 - s0))); N.setXYZ(i, n[0] / l, n[1] / l, n[2] / l); } P.needsUpdate = N.needsUpdate = true; }
+}
 /** Put the people of another file into a cast's own glTF, before a crowd is built from it or it is attached: they then play its clips. `extra` null is no change. Returns how many came. */
-export function addCast(gltf, extra) {
-  if (!gltf || !extra) return 0; const to = gltf.scene.getObjectByName('people') || gltf.scene; let n = 0;
-  for (const o of extra.scene.children.slice()) if (/^person_/.test(o.name) && !to.getObjectByName(o.name)) { to.add(o); n++; }
+export function addCast(gltf, extra, far = false, later = false) {
+  if (!gltf || (!extra && !later)) return 0; const to = gltf.scene.getObjectByName('people') || gltf.scene; let n = 0;
+  if (extra) for (const o of extra.scene.children.slice()) if (/^person_/.test(o.name) && !to.getObjectByName(o.name)) { to.add(o); n++; }
   for (const [id, from, tint] of HAIR_LOAN) lendCrop(to.getObjectByName('person_' + id), to.getObjectByName('person_' + from), id, tint);
-  for (const o of to.children) if (/^person_/.test(o.name)) thickenCrop(o);
+  for (const o of to.children) roundChest(o);
+  if (!later) for (const o of to.children) if (/^person_/.test(o.name) && !regrow(o, far)) thickenCrop(o);
   return n;
+}
+/** addCast for the full models, which come in while the game is being played: the hair is grown one head a frame, not all in one go (a second's stop on a slow machine). `few`: a phone's share of tufts */
+export async function addCastSlowly(gltf, extra, few = false) {
+  addCast(gltf, extra, false, true); let left = 1;
+  for (const o of (gltf.scene.getObjectByName('people') || gltf.scene).children.slice()) { if (!/^person_/.test(o.name) || o.userData.grownHair) continue; if (!regrow(o, false, few)) thickenCrop(o); else if (--left < 1) { const t = performance.now(); await new Promise((r) => setTimeout(r, 30)); left = performance.now() - t > 400 ? 8 : 1; } }   /* (where a frame takes half a second already, eight at a time, or they would be minutes coming) */
 }
 /** The browser keeps its own decoded copy of every picture after it has gone to the graphics card. The made people's clothes and relief are never read back, so theirs is let go
  *  once each is there. Their skin and hair stay: _materialPasses and blink.js do read those. Returns how many pictures will go. */
@@ -1227,7 +1250,7 @@ ${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse
       ' vec3 t1 = normalize( hairT + geometryNormal * ' + f3(K.shift1) + ' ), t2 = normalize( hairT + geometryNormal * ' + f3(K.shift2) + ' );' +
       ' reflectedLight.directDiffuse += directLight.color * ' + f3(K.trans) + ' * saturate( 0.3 - dot( geometryNormal, directLight.direction ) ) * BRDF_Lambert( material.diffuseColor );' +
       ' reflectedLight.directSpecular += directLight.color * wl * hairBreak * ( ' + f3(K.lobe1) + ' * hkk( t1, hh, ' + f3(K.exp1) + ' ) + ' + f3(K.lobe2) + ' * hkk( t2, hh, ' + f3(K.exp2) + ' ) * material.diffuseColor * 2.0 ); }');
-    const fuzz = /^alpha_hair_fuzz/.test(mt.name || ''), cut = /^alpha_hair_(crop|side_part|swept|bob_moira)/.test(mt.name || '') /* (each strand of the made men's cuts was lit from white to near-black: straw, reviews r153, r154) */, edge = /^alpha_(hair|beard)/.test(mt.name || '') ? '#include <alphatest_fragment>' : null, shell = /^alpha_(hairfur|beard)/.test(mt.name || ''), locks = /^(scalp_)?alpha_hair/.test(mt.name || '') && !/afro|braid|dread|curl|corn|patsy/i.test(mt.name || ''), coils = /^alpha_hair.*afro/.test(mt.name || ''), strands = !!(mt.map && mt.userData.hairK && !coils), falls = !strands || /Hair\.png|80shair|daisyhair|hazel|long01|hairtex1/.test(mt.name || ''), even = /_lift/.test(mt.name || '');   /* (the pictures lightened for fair and white hair kept the broad shadows painted for dark hair: black patches the size of a hand on every white head - review r138, "blown-out white with a dark patch") */   /* (the pictures of long straight hair are one even tone, and from behind it was "a flat brown plank" - shot 05, r267; not the pinned-up one, patsytex, whose hair is wrapped round the head) */   /* (cards seen edge-on are blades past the ears and at a bob's tips (face review 2): fade a card as it turns side-on; not the beard's or the hair's shells, whose edge-on rim is the fuzz) */
+    const grown = /_grown$/.test(mt.name || ''), fuzz = /^alpha_hair_fuzz/.test(mt.name || ''), cut = /^alpha_hair_(crop|side_part|swept|bob_moira)/.test(mt.name || '') /* (each strand of the made men's cuts was lit from white to near-black: straw, reviews r153, r154) */, edge = !grown && /^alpha_(hair|beard)/.test(mt.name || '') ? '#include <alphatest_fragment>' : null, shell = /^alpha_(hairfur|beard)/.test(mt.name || ''), locks = !grown && /^(scalp_)?alpha_hair/.test(mt.name || '') && !/afro|braid|dread|curl|corn|patsy/i.test(mt.name || ''), coils = /^alpha_hair.*afro/.test(mt.name || ''), strands = !!(mt.map && mt.userData.hairK && !coils), falls = !strands || /Hair\.png|80shair|daisyhair|hazel|long01|hairtex1/.test(mt.name || ''), even = /_lift/.test(mt.name || '');   /* (the pictures lightened for fair and white hair kept the broad shadows painted for dark hair: black patches the size of a hand on every white head - review r138, "blown-out white with a dark patch") */   /* (the pictures of long straight hair are one even tone, and from behind it was "a flat brown plank" - shot 05, r267; not the pinned-up one, patsytex, whose hair is wrapped round the head) */   /* (cards seen edge-on are blades past the ears and at a bob's tips (face review 2): fade a card as it turns side-on; not the beard's or the hair's shells, whose edge-on rim is the fuzz) */
     /* grey and white hair: each head at its own grey (all eleven came out the one white), and the near-black gaps painted between the cropped picture's tufts lifted with the rest: at arm's length
        they were a black and white cow-hide, and across a car a checked cap (reviews r141: "grey hair shows a plaid grid", "white hair with black blotches") */
     const gHex = even && /#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})_lift/i.exec(mt.name || ''), grey = !!gHex && Math.max(...gHex.slice(1).map((h) => parseInt(h, 16))) - Math.min(...gHex.slice(1).map((h) => parseInt(h, 16))) < 24, gTone = (strands ? 0.06 : 0.11) + (strands ? 0.34 : 0.40) * Math.pow((gHex ? parseInt(gHex[1], 16) : 0xc0) / 255, 2.2), crop = grey && /short01/.test(mt.name || ''), gKeep = /short01/.test(mt.name || '') ? 0.34 : 0.75, hK = strands ? mt.userData.hairK : null, hKl = hK ? hK.was[0] * 0.3 + hK.was[1] * 0.59 + hK.was[2] * 0.11 : 1, lift = strands && even ? Math.pow(0.42 / Math.max(hKl, 0.02), 0.86) : 1,
@@ -1250,7 +1273,12 @@ vec2 hairLocks( vec3 p ) { vec2 q = p.xz + vec2( 1e-4, ${f3(K.axisZ)} ); float r
 float hrCoil( vec3 p ) { return hrN( p * 120.0 ) * 0.27 + hrN( p * 270.0 + 7.0 ) * 0.47 + hrN( p * 520.0 + 3.0 ) * 0.26; }
 ` + kk)
         .replace('#include <lights_physical_pars_fragment>', patched)
-        .replace('#include <map_fragment>', `#include <map_fragment>
+        .replace('#include <map_fragment>', grown ? `#include <map_fragment>
+{ /* tufts grown one by one (crophair.js): the picture is the light on single strands, the colour is all the material's; darker at the root, each tuft its own tone; thin strands kept as they shrink */
+  vec2 hz = vec2( textureSize( map, 0 ) ), hx = dFdx( vMapUv ) * hz, hy = dFdy( vMapUv ) * hz; float hq = max( 0.0, 0.5 * log2( max( max( dot( hx, hx ), dot( hy, hy ) ), 1e-6 ) ) );
+  diffuseColor.a = opacity * min( 1.0, sampledDiffuseColor.a * ( 1.0 + 0.22 * hq ) ); float hl = dot( diffuse, vec3( 0.3, 0.59, 0.11 ) );
+  diffuseColor.rgb = ( ${f3(K.floor)} * 0.5 + mix( diffuse, vec3( hl ), 0.1 ) ) * ( 0.5 + 1.0 * sampledDiffuseColor.g ) * mix( 0.72, 1.3, vHairUp ) * mix( 0.5, 1.08, smoothstep( 0.0, 0.55, vMapUv.y ) ); }
+` : `#include <map_fragment>
 #ifdef USE_MAP
 { /* the painted alpha is all but on or off, so close to, neither the 4x coverage nor the blended pass had anything to soften and the hairline was a jagged cut-out; read from a blurred level it
      falls off over a few pixels. And the strands' contrast raised about their local mean: most of the hair pictures are one even tone ("helmet hair", every round to r255) */
@@ -1286,7 +1314,7 @@ if ( vHairTip > 0.0 ) { vec2 td = vec2( vHairP.x, vHairP.z * 0.35 ); float ta = 
   vec3 R1 = cross( sy, normal ), R2 = cross( normal, sx ); float det = dot( sx, R1 ) * faceDirection; vec3 gr = sign( det ) * ( dFdx( h0 ) * R1 + dFdy( h0 ) * R2 ); normal = normalize( abs( det ) * normal - gr ); } }\n` : '') + (coils ? `normal *= faceDirection; { float hk = 1.0 - smoothstep( 2.0, 7.0, length( vViewPosition ) ), h0 = hrCoil( vHairP ) * 0.0034 * hk; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
   vec3 R1 = cross( sy, normal ), R2 = cross( normal, sx ); float det = dot( sx, R1 ); vec3 gr = sign( det ) * ( dFdx( h0 ) * R1 + dFdy( h0 ) * R2 ); normal = normalize( abs( det ) * normal - gr ); }\n` : '') + '{ vec3 dn = ( viewMatrix * vec4( 0.0, -1.0, 0.0, 0.0 ) ).xyz; hairT = dn - normal * dot( dn, normal ); hairT = length( hairT ) > 1e-3 ? normalize( hairT ) : vec3( 0.0, -1.0, 0.0 ); }');
     };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|hairkk30' + (cut ? 'k' : '') + (fuzz ? 'z' : '') + (locks ? 'l' : coils ? 'c' : '') + (strands ? 's' + (falls ? 'f' : '') : '') + (edge ? 'e' : '') + (shell ? 'h' : '') + (even ? 'v' + (crop ? 'k' : '') + (grey ? (strands ? 'g' : f3(gTone) + f3(gKeep)) : '') : ''); };
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|hairkk30' + (grown ? 'G' : '') + (cut ? 'k' : '') + (fuzz ? 'z' : '') + (locks ? 'l' : coils ? 'c' : '') + (strands ? 's' + (falls ? 'f' : '') : '') + (edge ? 'e' : '') + (shell ? 'h' : '') + (even ? 'v' + (crop ? 'k' : '') + (grey ? (strands ? 'g' : f3(gTone) + f3(gKeep)) : '') : ''); };
     mt.needsUpdate = true;
   }
   /** the pores' bump texture (face.js poreCanvas), made once, tiled finely over the skin's UVs */
@@ -2049,7 +2077,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
       let map = null;
       if (typeof document !== 'undefined') {
         const c = document.createElement('canvas'); c.width = 32; c.height = 64; const g = c.getContext('2d'); g.translate(16, 32); g.scale(1, 2);
-        const gr = g.createRadialGradient(0, 0, 0, 0, 0, 16); gr.addColorStop(0, 'rgba(0,0,0,0.9)'); gr.addColorStop(0.35, 'rgba(0,0,0,0.62)'); gr.addColorStop(0.7, 'rgba(0,0,0,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)');   /* (a soft falloff, not a flat dark sole: r199) */
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, 16); gr.addColorStop(0, 'rgba(0,0,0,0.95)'); gr.addColorStop(0.4, 'rgba(0,0,0,0.84)'); gr.addColorStop(0.62, 'rgba(0,0,0,0.42)'); gr.addColorStop(0.8, 'rgba(0,0,0,0.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)');   /* (a soft falloff, not a flat dark sole: r199; dark right out to the edge of the shoe, and under the toes, or she hovers: reviews r158) */
         g.fillStyle = gr; g.fillRect(-16, -16, 32, 32); map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
       }
       this._fsMap = map; this._fsGeo = new T.PlaneGeometry(0.32, 0.54).rotateX(-Math.PI / 2);
@@ -2063,7 +2091,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
       const m = p._fs.m[k], f = bs.find((b) => b.name === 'foot_' + sd), b = bs.find((x) => x.name === 'ball_' + sd); if (!f || !b) { m.visible = false; return; }
       f.getWorldPosition(v); par.worldToLocal(v); b.getWorldPosition(w); par.worldToLocal(w);   /* (heights over the floor in the parent's frame, where p.y is) */
       const lift = Math.max(0, Math.min(v.y, w.y) - p.y - 0.03), a = Math.max(0, 1 - lift / 0.14); m.visible = a > 0.02; if (!m.visible) return;
-      v.set(v.x * 0.35 + w.x * 0.65, p.y + 0.014, v.z * 0.35 + w.z * 0.65); o.worldToLocal(par.localToWorld(v)); m.position.copy(v); at.push(v.x, v.z);   /* (a child of the person: removed and swapped with them) */
+      v.set(v.x * 0.2 + w.x * 0.8, p.y + 0.014, v.z * 0.2 + w.z * 0.8); o.worldToLocal(par.localToWorld(v)); m.position.copy(v); at.push(v.x, v.z);   /* (a child of the person: removed and swapped with them) */
       f.getWorldPosition(w); o.worldToLocal(w); const fx = w.x, fz = w.z; b.getWorldPosition(w); o.worldToLocal(w);
       const sc = 1 + lift * 3; m.rotation.set(0, Math.atan2(w.x - fx, w.z - fz), 0); m.scale.set(sc, 1, sc);
       m.material.opacity = (this._fsMap ? 0.76 : 0) * a;
@@ -2747,11 +2775,16 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     const at = new Map(), basis = (f, l) => { const x = f.clone().normalize(), z = x.clone().cross(l).normalize(), y = z.clone().cross(x); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); };
     const aim = (s) => {   /* where the wrist goes (G) and which way the fingers point (F) */
       const [a, b] = legs[s], A = a.p.clone().setY(a.top), F = b.p.clone().setY(b.top).sub(A).normalize(), other = legs[s === 'l' ? 'r' : 'l'][0].p, inward = other.clone().sub(a.p).setY(0).normalize(), nrm = F.clone().cross(inward); if (nrm.y < 0) nrm.negate();
-      F.applyAxisAngle(Y, (new T.Vector3().crossVectors(F, inward).y > 0 ? 1 : -1) * 0.12);   F.y -= 0.24 * Math.min(1, Math.max(0, 1 - F.y / 0.12)); F.normalize();   /* (turned in 7 degrees, and the fingers let down on the cloth, which falls away to the knee; not on a crossed leg, which rises to it) */
+      F.applyAxisAngle(Y, (new T.Vector3().crossVectors(F, inward).y > 0 ? 1 : -1) * 0.12);   F.y -= 0.24 * Math.min(1, Math.max(0, 1 - F.y / 0.12)); if (legs[s].rise != null) F.y = Math.max(F.y, legs[s].rise); F.normalize();   /* (turned in 7 degrees, and the fingers let down on the cloth, which falls away to the knee; not on a crossed leg, which rises to it) */
       return { G: A.addScaledVector(nrm.normalize(), 0.02).addScaledVector(inward, -0.012), F, inward }; };
     { /* the cloth can stand higher under the knuckles than at either point: lifted by what they would sink into it */
       const kn = ['l', 'r'].map((s) => { const { G, F } = aim(s), p = G.addScaledVector(F, pos(B['middle_01_' + s]).distanceTo(pos(B['hand_' + s]))); return { s, p, top: p.y - 0.05 }; });
-      this._lapTop(obj, kn); for (const q of kn) legs[q.s][0].top += Math.min(0.03, Math.max(0, q.top + 0.006 - q.p.y)); }
+      this._lapTop(obj, kn); for (const q of kn) legs[q.s][0].top += Math.min(0.03, Math.max(0, q.top + 0.006 - q.p.y));
+      /* nor may the fingers dip into it further on: one man's went into the knee up to the knuckles (review r158) */
+      const tips = ['l', 'r'].flatMap((s) => { const { G, F } = aim(s), l = pos(B['middle_01_' + s]).distanceTo(pos(B['hand_' + s])); return [l + 0.035, l + 0.075].map((d) => { const p = G.clone().addScaledVector(F, d); return { s, d, G, p, top: p.y - 0.05 }; }); });
+      this._lapTop(obj, tips); for (const q of tips) { const up = (q.top + 0.012 - q.G.y) / q.d; if (q.top + 0.012 > q.p.y) legs[q.s].rise = Math.max(legs[q.s].rise == null ? -1 : legs[q.s].rise, Math.min(0.5, up)); }
+      /* (but the knuckles stay down on the cloth: lifted with the fingers, a few stood 3.5 cm over it) */
+      for (const q of kn) if (legs[q.s].rise != null) { const { G } = aim(q.s), l = pos(B['middle_01_' + q.s]).distanceTo(pos(B['hand_' + q.s])); legs[q.s].rise = Math.min(legs[q.s].rise, (q.top + 0.017 - G.y) / l); } }
     const pose = (t) => { let P = at.get(t); if (P) return P; at.set(t, P = {}); mixer.setTime(t); obj.updateMatrixWorld(true);
       for (const s of ['l', 'r']) { const up = B['upperarm_' + s], fa = B['lowerarm_' + s], ha = B['hand_' + s], S = pos(up), E = pos(fa), H = pos(ha); if (fa.parent !== up || ha.parent !== fa) continue;
         const { G, F, inward } = aim(s), l1 = S.distanceTo(E), l2 = E.distanceTo(H), SG = G.clone().sub(S), r = Math.min(SG.length(), (l1 + l2) * 0.985), dir = SG.normalize();

@@ -1000,7 +1000,7 @@ export function evenStrands(px, w, h) {
 const HAIRCOL = new WeakMap();
 /** the colour hair is drawn in, on the whole: the middle of its picture where it is not see-through, times the material's colour */
 export function hairColour(THREE, m) {
-  const col = m.color ? m.color.clone() : new THREE.Color(0x2a2018), img = m.map && m.map.image;
+  const col = m.color ? m.color.clone() : new THREE.Color(0x2a2018), img = m.map && m.map.image; if (m.userData && m.userData.grown) return col;   /* (crophair.js: the colour is all in the material) */
   if (!img || typeof document === 'undefined') return m.map ? col.multiplyScalar(0.55) : col;
   let a = HAIRCOL.get(img);
   if (a === undefined) { a = null; try { const cv = document.createElement('canvas'), w = cv.width = 64, h = cv.height = 64, x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h); const px = x.getImageData(0, 0, w, h).data; let r = 0, gg = 0, b = 0, k = 0;
