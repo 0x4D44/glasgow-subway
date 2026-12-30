@@ -121,6 +121,17 @@ float pDamp;`)
 
 /* the carriageway, on top of tarmacTex's 4 m tile: "a large untextured asphalt plane" (blind reviews r149, both). In world space, so it never repeats: utility-trench
    and pothole repairs - squared patches of darker, newer tarmac with a pale sealed edge - big tonal blotches of old resurfacing, and oil drips */
+/* the stones the surface is made of: chippings 6 - 14 mm across, each its own grey, the binder dark between them, lit on the side toward the sun. The paint wears off the same stones (paintWear), so what shows
+   through it is this road. x: tone, y: how far in from the stone's edge, z: the stone's own number */
+const ROAD_STONES = `
+vec2 rH2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+vec3 roadStones(vec2 p, float px) {
+  float k = 1.0 - smoothstep(0.35, 1.1, px * 80.0); if (k <= 0.0) return vec3(1.0, 0.5, 0.5);
+  vec2 u = mod(p, 64.0) * 80.0 + 1.1 * vec2(rN(p * 31.0 + 3.0), rN(p * 31.0 + 47.0)) + 0.5 * vec2(rN(p * 97.0 + 13.0), rN(p * 97.0 + 71.0)), i = floor(u), f = fract(u), bo = vec2(0.0), bi = vec2(0.0); float d1 = 9.0, d2 = 9.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), o = g + rH2(i + g) - f; float d = dot(o, o); if (d < d1) { d2 = d1; d1 = d; bo = o; bi = i + g; } else if (d < d2) d2 = d; }
+  float id = rH2(bi + 7.0).x, edge = sqrt(d2) - sqrt(d1), aw = 0.08 + px * 80.0, top = smoothstep(0.02, 0.2 + aw, edge);
+  float tone = mix(0.74, 0.86 + 0.32 * id * id + 0.5 * smoothstep(0.92, 0.99, id), top) * (1.0 - 0.22 * dot(bo, vec2(0.7, 0.7)) * top) * 1.05;
+  return vec3(mix(1.0, tone, k), mix(0.5, top, k), mix(0.5, id, k)); }`;
 function roadWear(mt) {
   if (!mt || mt.userData.roadWear) return; mt.userData.roadWear = true;
   mt.onBeforeCompile = (sh) => {
@@ -130,20 +141,20 @@ function roadWear(mt) {
 varying vec3 vRW;
 float rH(vec2 p) { p = fract(p * vec2(0.3183, 0.3679) + 0.1); p *= 17.0; return fract(p.x * p.y * (p.x + p.y)); }
 float rN(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(rH(i), rH(i + vec2(1, 0)), f.x), mix(rH(i + vec2(0, 1)), rH(i + vec2(1, 1)), f.x), f.y); }`)
+  return mix(mix(rH(i), rH(i + vec2(1, 0)), f.x), mix(rH(i + vec2(0, 1)), rH(i + vec2(1, 1)), f.x), f.y); }${ROAD_STONES}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-{ vec2 p = vRW.xz; float g = mix(0.93, 1.06, rN(p * 0.07)) * mix(0.93, 1.06, rN(p * 0.6 + 4.1));
+{ vec2 p = vRW.xz; float g = mix(0.93, 1.06, rN(p * 0.07)) * mix(0.93, 1.06, rN(p * 0.6 + 4.1)) * mix(0.88, 1.12, rN(p * 3.1 + 8.0)) * mix(0.9, 1.1, rN(p * 11.0 + 2.0));   /* (the last two: where the mix came off the paver coarse or fine, a hand's breadth across) */
   /* (squared repair patches read as shadows with nothing to cast them - reviews r149, r150.) Cracks: thin wandering lines, some sealed with a band of black bitumen, and the chippings showing pale where the binder has worn */
   float px = max(length(dFdx(p)), length(dFdy(p))); vec2 q = p + 0.5 * vec2(rN(p * 1.3), rN(p * 1.3 + 9.2)) + 0.07 * vec2(rN(p * 9.0), rN(p * 9.0 + 5.0));
   float e = 0.03, a0 = rN(q * 0.33 + 17.0) - 0.5, b0 = rN(q * 0.75 + 31.0) - 0.5;   /* (how far off the line is: the noise over its own slope, or the line swells wherever the noise lies flat) */
   float n1 = abs(a0) / max(0.12, length(vec2(rN((q + vec2(e, 0.0)) * 0.33 + 17.0) - 0.5 - a0, rN((q + vec2(0.0, e)) * 0.33 + 17.0) - 0.5 - a0)) / e), n2 = abs(b0) / max(0.3, length(vec2(rN((q + vec2(e, 0.0)) * 0.75 + 31.0) - 0.5 - b0, rN((q + vec2(0.0, e)) * 0.75 + 31.0) - 0.5 - b0)) / e);
   float m1 = smoothstep(0.55, 0.62, rN(p * 0.16 + 3.0)), m2 = smoothstep(0.55, 0.66, rN(p * 0.27 + 12.0));
-  float seal = m1 * (1.0 - smoothstep(0.02, 0.028 + 0.7 * px, n1)), crack = m2 * (1.0 - smoothstep(0.003, 0.009 + px, n2)) * min(1.0, 0.012 / max(px, 0.004));
-  g *= mix(1.0, 0.55, seal) * mix(1.0, 0.5, crack);
-  float k1 = 1.0 - smoothstep(0.3, 0.9, px * 70.0); g *= 1.0 + 0.22 * k1 * (rN(p * 70.0) - 0.5) + 0.35 * k1 * smoothstep(0.78, 0.95, rN(p * 95.0 + 2.0)) * rN(p * 0.8 + 6.0);
+  float rag = 0.014 * (rN(p * 24.0) + rN(p * 61.0) - 1.0), seal = m1 * (1.0 - smoothstep(0.008, 0.022 + 0.7 * px, n1 + rag)), crack = m2 * (1.0 - smoothstep(0.003, 0.009 + px, n2)) * min(1.0, 0.012 / max(px, 0.004));
+  g *= mix(1.0, 0.7, seal) * mix(1.0, 0.6, crack);   /* (clean-edged and near black, they read as drawn in ink - reviews r163, both) */
+  g *= mix(1.0, roadStones(p, px).x, 1.0 - 0.6 * seal);
   diffuseColor.rgb *= g * vec3(1.05, 1.0, 0.92); }   /* (the sky's blue lay on it: "slate") */   /* (no oil stains: soft and metres long, they read as "big dark blotches with nothing casting them" - blind reviews r150, r151, and still as stray shadows at r267) */`);
   };
-  mt.customProgramCacheKey = () => 'roadWear7'; mt.needsUpdate = true;
+  mt.customProgramCacheKey = () => 'roadWear9'; mt.needsUpdate = true;
 }
 
 /* road paint, worn: scuffed through to the tarmac in patches and pitted all over, where it was flat clean white (blind A/B reviews s3: "unworn white paint") */
@@ -153,16 +164,18 @@ function paintWear(mt) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vRW;
 float rH(vec2 p) { p = fract(p * vec2(0.3183, 0.3679) + 0.1); p *= 17.0; return fract(p.x * p.y * (p.x + p.y)); }
-float rN(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(rH(i), rH(i + vec2(1, 0)), f.x), mix(rH(i + vec2(0, 1)), rH(i + vec2(1, 1)), f.x), f.y); }`)
+float rN(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(rH(i), rH(i + vec2(1, 0)), f.x), mix(rH(i + vec2(0, 1)), rH(i + vec2(1, 1)), f.x), f.y); }${ROAD_STONES}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 { /* flaked and scuffed: chips a centimetre or three across with the tarmac's own grey in them, thicker in patches where the wheels run. (Broad soft grey patches read as "leaf shade that darkens
      only the white paint, never the asphalt beside it" - blind reviews r267, both) */
-  vec2 p = vRW.xz; float far = smoothstep(3.0, 14.0, length(vViewPosition)), worn = mix(0.05, 0.3, smoothstep(0.4, 0.8, rN(p * 0.8 + 3.7))), chip = rN(p * 38.0) * 0.55 + rN(p * 91.0 + 5.0) * 0.45, th = 0.24 + 0.62 * worn;
-  float px = length(fwidth(p)) * 38.0, ed = 0.03 + 0.22 * clamp(px, 0.0, 1.0); far = max(far, smoothstep(0.5, 1.6, px));   /* (each chip's edge as soft as a pixel is wide, and the lot gone to its mean before they fall under one: hard, they speckled the far bars) */
-  float m = mix(1.0 - smoothstep(th - ed, th + ed, chip), worn, far);
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.88 + 0.12 * rN(p * 7.0)), vec3(0.105, 0.107, 0.114), m * 0.85); }`);
+  vec2 p = vRW.xz; float px = max(length(dFdx(p)), length(dFdy(p))), worn = mix(0.05, 0.42, smoothstep(0.35, 0.8, rN(p * 0.8 + 3.7) * 0.7 + rN(p * 4.3 + 1.7) * 0.3));
+  /* the paint goes stone by stone, off the tops first, and what shows is the same stone the road beside it is made of (blobs of one flat grey cut through it read as camouflage - reviews r163, both) */
+  vec3 st = roadStones(p, px); float k = 1.0 - smoothstep(0.35, 1.1, px * 80.0), go = st.z * 0.34 + rN(p * 41.0) * 0.33 + rN(p * 13.0 + 5.0) * 0.33;
+  float m = mix(worn, (1.0 - smoothstep(worn * 0.75 + 0.14, worn * 0.75 + 0.3, go)) * smoothstep(-0.1, 0.5, st.y), k);
+  vec3 paint = diffuseColor.rgb * mix(0.78, 1.0, rN(p * 2.3 + 6.0) * 0.6 + rN(p * 17.0) * 0.4) * mix(1.0, 0.84 + 0.16 * st.y, k) * (1.0 + 0.25 * k * (st.x - 1.0));   /* (rubbed grey by tyres, and the stones' shape still in it) */
+  diffuseColor.rgb = mix(paint, vec3(0.115, 0.115, 0.117) * st.x, m * 0.92); }`);
   };
-  mt.customProgramCacheKey = () => 'paintWear3'; return mt;
+  mt.customProgramCacheKey = () => 'paintWear5'; return mt;
 }
 
 function tarmacTex(THREE, rng) {
@@ -1270,7 +1283,7 @@ let _ironM = null;
 function ironAtlas(THREE) {
   return canvasTex(THREE, 512, 512, (g) => { const r = mulberry32(4711); g.clearRect(0, 0, 512, 512);
     g.fillStyle = 'rgba(100,99,98,0.88)'; g.fillRect(0, 0, 250, 512); for (let i = 0; i < 26000; i++) { const v = 55 + r() * 110 | 0; g.fillStyle = `rgba(${v},${v},${v},0.4)`; g.fillRect(r() * 250, r() * 512, 1 + (r() < 0.2), 1 + (r() < 0.2)); }
-    for (const x0 of [4, 234]) { g.fillStyle = 'rgba(56,56,57,0.9)'; g.beginPath(); g.moveTo(x0, 0); for (let y = 0; y <= 512; y += 32) g.lineTo(x0 + (y % 512 ? (r() - 0.5) * 5 : 0), y); for (let y = 512; y >= 0; y -= 32) g.lineTo(x0 + 13 + (y % 512 ? (r() - 0.5) * 5 : 0), y); g.fill(); }
+    for (const x0 of [4, 234]) { g.fillStyle = 'rgba(56,56,57,0.6)'; g.beginPath(); g.moveTo(x0, 0); for (let y = 0; y <= 512; y += 32) g.lineTo(x0 + (y % 512 ? (r() - 0.5) * 5 : 0), y); for (let y = 512; y >= 0; y -= 32) g.lineTo(x0 + 13 + (y % 512 ? (r() - 0.5) * 5 : 0), y); g.fill(); }
     const cell = (cy, round) => { const cx = 384, R0 = 122; const ring = (q, st) => { g.fillStyle = st; g.beginPath(); if (round) g.arc(cx, cy, q, 0, 7); else g.rect(cx - q * 0.94, cy - q * 0.94, q * 1.88, q * 1.88); g.fill(); };
       ring(R0, 'rgba(66,66,66,0.92)'); ring(R0 - 12, '#8b8985'); ring(R0 - 20, '#191919'); ring(R0 - 24, '#6d6964');
       g.save(); g.beginPath(); if (round) g.arc(cx, cy, R0 - 26, 0, 7); else g.rect(cx - 90, cy - 90, 180, 180); g.clip();
@@ -1295,6 +1308,15 @@ function roadIron(THREE, k, hit, segs, centre, R, dashes = []) {
     if (P.some((p) => !p)) continue; cov.push([x, z]); const v0 = rnd ? 0.5 : 0; quad(P, [[0.505, v0 + 0.004], [0.995, v0 + 0.004], [0.995, v0 + 0.496], [0.505, v0 + 0.496]]); }
   if (!idx.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(idx);
   _ironM = _ironM || new THREE.MeshStandardMaterial({ name: 'mat_road_iron', map: ironAtlas(THREE), roughness: 0.75, metalness: 0.1, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  if (!_ironM.userData.stones) { _ironM.userData.stones = true; _ironM.onBeforeCompile = (sh) => {   /* the filled trench is stones and binder too: smooth between its edges, it lay like a strip of lino */
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vRW;
+float rH(vec2 p) { p = fract(p * vec2(0.3183, 0.3679) + 0.1); p *= 17.0; return fract(p.x * p.y * (p.x + p.y)); }
+float rN(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(rH(i), rH(i + vec2(1, 0)), f.x), mix(rH(i + vec2(0, 1)), rH(i + vec2(1, 1)), f.x), f.y); }${ROAD_STONES}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+if (vMapUv.x < 0.49) { vec2 p = vRW.xz + 17.0; diffuseColor.rgb *= roadStones(p, max(length(dFdx(p)), length(dFdy(p)))).x * mix(0.88, 1.12, rN(p * 3.1)) * mix(0.9, 1.1, rN(p * 11.0)); }`); };
+    _ironM.customProgramCacheKey = () => 'roadIron1'; }
   const m = new THREE.Mesh(g, _ironM); m.name = 'street_road_iron'; m.receiveShadow = true; m.userData.count = { covers: cov.length, trenches: tr.length }; k.add(m);
 }
 

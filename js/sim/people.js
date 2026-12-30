@@ -1151,7 +1151,10 @@ ${ROLL_OFF}`);
 /* the cloth's own grain, a millimetre or two of nap and thread, which the pictures are too coarse to hold within arm's reach: "one smooth moulded shell", "blurry and rubbery at close range" (reviews r150, both).
    Each size goes out as it nears a pixel */
 { float px = max( length( dFdx( vBindP ) ), length( dFdy( vBindP ) ) ); float g1 = 1.0 - smoothstep( 0.3, 0.9, px * 700.0 ), g2 = 1.0 - smoothstep( 0.3, 0.9, px * 260.0 );
-  diffuseColor.rgb *= 1.0 + 0.3 * g1 * ( clN( vBindP * vec3( 700.0, 420.0, 700.0 ) ) - 0.5 ) + 0.12 * g2 * ( clN( vBindP * vec3( 260.0, 150.0, 260.0 ) + 3.7 ) - 0.5 ); }` + (/_moira/.test(n) && /coat/i.test(n) ? `
+  diffuseColor.rgb *= 1.0 + 0.3 * g1 * ( clN( vBindP * vec3( 700.0, 420.0, 700.0 ) ) - 0.5 ) + 0.12 * g2 * ( clN( vBindP * vec3( 260.0, 150.0, 260.0 ) + 3.7 ) - 0.5 ); }
+/* dark cloth: a twill's slant as short flecks of thread (unbroken ribs were flat slices through the body, and ran round a thigh in rings like a contour map: r303), the unevenness of cloth that has been worn, and a little more light back from it. Navy and black trousers were "near-black, featureless" cut-outs (reviews r163, both) */
+{ float dk = 1.0 - smoothstep( 0.045, 0.13, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ); if ( dk > 0.0 ) { float u = ( vBindP.y * 0.8 + vBindP.x + vBindP.z ) * 420.0, pu = fwidth( u ), rb = ( clN( vec3( u, ( vBindP.y - 0.8 * vBindP.x ) * 110.0, ( vBindP.z - vBindP.x ) * 110.0 ) ) - 0.5 ) * 2.0 * ( 1.0 - smoothstep( 0.3, 0.9, pu ) );
+  diffuseColor.rgb = ( diffuseColor.rgb + 0.012 * dk ) * ( 1.0 + dk * ( 0.16 * rb + 0.4 * ( clN( vBindP * vec3( 19.0, 8.0, 19.0 ) + 1.3 ) - 0.5 ) ) ); } }` + (/_moira/.test(n) && /coat/i.test(n) ? `
 #ifdef USE_MAP
 /* a tweed: herringbone ribs 13 mm wide over a faint window check, in the picture's own run, so it breaks at the seams as cut cloth does. Plain tan, the coat was "one inflated suede shell" (both reviewers, r149 - r154) */
 { vec2 tw = vMapUv * ${f3(TWEED_REP)}; vec3 tw0 = diffuseColor.rgb; float onC = smoothstep( 0.2, 0.4, ( tw0.g - tw0.b ) / max( tw0.g, 0.001 ) );   /* (not the tartan scarf, which is one piece with the coat) */
@@ -1187,7 +1190,7 @@ float clFold( vec3 p ) { vec3 q = p + 0.05 * vec3( clN( p * 6.0 ), clN( p * 6.0 
 float clShade( vec3 p ) { return ( clFold( p ) - 0.075 - 0.3 * smoothstep( 0.3, 0.7, clN( p * 5.0 + 2.0 ) ) ); }
 ` + FOLD_FRAG_PARS)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-float clS = clamp( clShade( vBindP ) * 1.7, -0.5, 0.8 ), clD = 1.0 - smoothstep( 0.03, 0.16, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), clK = ( 0.36 + 0.06 * clD ) * ( 1.0 - smoothstep( 9.0, 22.0, length( vViewPosition ) ) );   /* (the light the creases keep out: on near-black cloth their slopes alone changed nothing, and a black dress was a flat hole) */
+float clS = clamp( clShade( vBindP ) * 1.7, -0.5, 0.8 ), clD = 1.0 - smoothstep( 0.03, 0.16, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), clK = ( 0.36 + 0.22 * clD ) * ( 1.0 - smoothstep( 9.0, 22.0, length( vViewPosition ) ) );   /* (the light the creases keep out: on near-black cloth their slopes alone changed nothing, and a black dress was a flat hole) */
 /* (the folds that hang from the body, clothfold.js; gone once one is only a pixel or two wide) */
 float clPx = 1.0 - smoothstep( 0.2, 0.55, max( length( dFdx( vBindP ) ), length( dFdy( vBindP ) ) ) / uClF.y ), clB = clPx > 0.0 ? clCloth( vBindP, vClFx ) : 0.0, clG = clBig( vBindP );${/gilet|puffer|quilt/.test(n) ? ' clB = 0.7 * clB + clPx * 0.42 * smoothstep( 0.25, 0.8, clN( vBindP * vec3( 62.0, 17.0, 62.0 ) ) );   /* (the stitching draws a quilted cloth up into little gathers) */' : ''}
 { float h0 = clPx * clB * uClF.x + clG * uClF.z; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
@@ -1206,7 +1209,7 @@ ${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse
         }
       }
       sh.fragmentShader = f; };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form21' + (cloth ? (/gilet|puffer|quilt/.test(n) ? 'q' : '') + fabricOf(n).gloss + ',' + fabricOf(n).fuzz : '') + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form23' + (cloth ? (/gilet|puffer|quilt/.test(n) ? 'q' : '') + fabricOf(n).gloss + ',' + fabricOf(n).fuzz : '') + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
   }
   /** each person's skin a material of their own, near and far (no more draws: each body is a mesh of its own already), carrying their tone and where their face is (face.js skinOf, skinMap) */
   _skinPerson(c, root, far) {

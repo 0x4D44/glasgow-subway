@@ -976,7 +976,7 @@ class Sim {
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPanelP, vPanelW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPanelP = position; vPanelW = (modelMatrix * vec4(position, 1.0)).xyz;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPanelP, vPanelW;\nuniform vec4 uPlO, uPlR; uniform vec2 uPlX; uniform vec3 uPlF, uPlD, uPlW;\nfloat pnG = 1.0; vec2 pnB = vec2(0.0);   /* how much of the gloss is left (none in a joint, on a fixing, under dirt), and the paint\'s lean along the car and up it */\n#define PANEL_K ' + k_).replace('#include <color_fragment>', '#include <color_fragment>\n' + SIDE_GLSL.paint)
           .replace('#include <opaque_fragment>', SIDE_GLSL.mirror + '\n#include <opaque_fragment>'); };
-      mt.customProgramCacheKey = () => 'panelled17' + k_; mt.needsUpdate = true; };
+      mt.customProgramCacheKey = () => 'panelled18' + k_; mt.needsUpdate = true; };
     root.traverse((m) => { if (!m.isMesh) return; for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && /^(livery_white|subway_orange)$/.test(mt.name || '')) panel(mt); });
     for (const [re, rough, k] of [[/^(livery_white|subway_orange)$/, 0.08, 2.6], [/^(skirt_black|glass_black)$/, 0.12, 2.2], [/^(bellows_dark|rubber_black|steel_dark|bogie_frame)$/, 0.5, 1]]) root.traverse((m) => { if (m.isMesh) for (const mt of [].concat(m.material)) if (mt && mt.isMeshStandardMaterial && re.test(mt.name || '')) lampGloss(THREE, mt, rough, k); });   /* (lamps.js: the tubes along the cantrail and the solebar; "flat white panels, no reflection", "black underframe never sold" - blind reviews to r255) */
   }
