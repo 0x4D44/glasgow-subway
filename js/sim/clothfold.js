@@ -56,8 +56,8 @@ function rim(g) {
 }
 /** the uniforms of a garment's folds: uClJ, its person's left joints with x positive (shoulder, elbow, wrist, hip, knee, ankle); uClF, amp, len, big, round; uClG, zone, the hem's height */
 export function foldUniforms(T, mt) {
-  const R = mt._clRig, F = R ? R.F : { amp: 0, len: 0.03, round: 0.1, zone: 0 };
-  return { uClJ: { value: R ? R.J : Array.from({ length: 6 }, () => new T.Vector3()) }, uClF: { value: new T.Vector4(F.amp, F.len, R ? R.big : 0, F.round) }, uClG: { value: new T.Vector2(R ? F.zone : 0, R ? R.lo : 0) } };
+  const R = mt._clRig, F = R ? R.F : { amp: 0, len: 0.03, round: 0.1, zone: 0 }; const top = F.zone === 1 || F.zone === 3, ka = top ? 0.35 : 1, kb = top ? 0.6 : 1;   /* (at full height the folds of a coat or a jumper caught the lamps along their backs in broad pale smears, over scarf and coat alike: "smeared white fold highlights", reviews r160 and r161, both) */
+  return { uClJ: { value: R ? R.J : Array.from({ length: 6 }, () => new T.Vector3()) }, uClF: { value: new T.Vector4(F.amp * ka, F.len, R ? R.big * kb : 0, F.round) }, uClG: { value: new T.Vector2(R ? F.zone : 0, R ? R.lo : 0) } };
 }
 /* both shaders: noise (the fragment shader brings its own clH, clN) and the broad folds, 0 - 1 */
 export const FOLD_NOISE = `float clH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }

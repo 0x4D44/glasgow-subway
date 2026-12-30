@@ -12,7 +12,7 @@
 export const PROX = { intimate: 0.45, personal: 1.2, social: 3.6 };   // m (Hall 1966)
 export const WAIT = {
   space: 1.2,      // m: the distance kept from a stranger while there is room
-  hard: 0.55,      // m: never closer than this
+  hard: 0.68,      // m: never closer than this (0.55 let two people in thick jackets stand with a sleeve in each other: reviews r160, r161)
   edge: 0.9,       // m: nobody waits closer to the platform edge
   wall: 0.35,      // cost per metre away from the back wall, for someone who likes a wall behind them
   door: 0.5,       // the pull of a place where a door will stop (within doorR along the platform)
