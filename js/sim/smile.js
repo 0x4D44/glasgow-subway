@@ -140,7 +140,7 @@ export function smileNormals(T, geo, D) {
 
 const PIX = new WeakMap();
 /** a reader of a material's picture: (u, v) -> [r, g, b] (0..255), or null where there is no picture or no canvas to read it with */
-function texels(mat) {
+export function texels(mat) {
   const map = mat && mat.map, img = map && map.image; if (!img || typeof document === 'undefined') return null;
   let d = PIX.get(img);
   if (d === undefined) { d = null; try { const c = document.createElement('canvas'), w = c.width = Math.min(1024, img.width), h = c.height = Math.min(1024, img.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); d = { w, h, px: g.getImageData(0, 0, w, h).data }; } catch (e) { d = null; } PIX.set(img, d); }

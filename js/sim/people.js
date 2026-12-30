@@ -1,6 +1,6 @@
 // Instanced low-poly people (platform crowd, boarding/alighting streams).
 import { mulberry32, clamp } from './util.js';
-import { evenStrands, looseHairs, fitHair, fitScalp, roundHair, roundOnce, fitHoseLegs, fitLegs, legFit, trimUnderSkirt, underShorts, trimUnderTop, trimUnderTrousers, trimWebbing, fillPinholes, countWebbing, fitShoes, armRig, armAxes, armClip, armProbe, pleatKilt, kiltSwing, sporranMade, hairColour } from './bodyfit.js';
+import { evenStrands, looseHairs, fitHair, fitScalp, roundHair, roundOnce, softFringe, fitHoseLegs, fitLegs, legFit, trimUnderSkirt, underShorts, trimUnderTop, trimUnderTrousers, trimWebbing, fillPinholes, countWebbing, fitShoes, armRig, armAxes, armClip, armProbe, pleatKilt, kiltSwing, sporranMade, hairColour } from './bodyfit.js';
 import { ARM_OUT, ARM_DROP } from './armfit.js';
 import { LEG_RADII } from './legradii.js';
 import * as G from './gait.js';
@@ -11,7 +11,7 @@ import { VARIANTS as PHONE_VARIANTS } from './phone.js';
 import { pickBag, fitBody, wearBag, stepBag, dropBag } from './bags.js';
 import { makeHaggis, followStep, poseHaggis, poseLead } from './haggis.js';
 import { BLINK, blinkStep, eyeRig, gazeStep, makeEyes, makeLids } from './blink.js';
-import { buildSmile, smileMesh, mouthParts } from './smile.js';
+import { buildSmile, smileMesh, mouthParts, texels } from './smile.js';
 import { madeFace } from './madeface.js';
 import { growCrop, CUTS } from './crophair.js';
 import { lendCrop, thickenCrop, smoothHead, smoothClothes, faceDetail, poreCanvas, earColours, faceFrame, cheekOf, skinOf, retone, skinPars, skinMap, skinShade, skinToe, cropRoots, gatherTail } from './face.js';
@@ -885,7 +885,7 @@ export class AnimCrowd {
   /** the roots under lent hair, painted on the skin where the old cards had a cap laid over it: how many points took the colour, or null if none did */
   _lentRoots(n) { const roots = this._cropRoots(n); return roots ? { roots, tris: roots } : null; }
   _fitFullNow(c) {
-    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); slimMade(this.THREE, c.id, c.node); puffGilet(this.THREE, c.node, roundOnce); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
+    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); slimMade(this.THREE, c.id, c.node); puffGilet(this.THREE, c.node, roundOnce); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); if (c.id === 'moira') softFringe(this.THREE, c.node, { texels }); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
     const T = this.THREE, n = c.node, f = this.fit[c.id], sk = this._skirted(c), lent = !!n.userData.lentHair;   /* (hair lent by one of the made men: none of the mending the old cards need) */
     f.face = this._faceFit(n);   // first: the scalp and the trims below share the skin's attributes, and should see the smoothed head
     if (/kilt|skirt|highland/.test(c.outfit) && !/trews/.test(c.outfit)) this._extendHem(n); if (KILT_TARTAN[c.id]) this._newKilt(n, c.id);
@@ -1158,16 +1158,16 @@ ${ROLL_OFF}`);
   { float den = length( vec4( dFdx( tw ), dFdy( tw ) ) ) / max( length( vec2( length( dFdx( vBindP ) ), length( dFdy( vBindP ) ) ) ), 1e-6 ); if ( den < 46.0 ) tw *= 4.0; }   /* (the cuffs have four times the room in the picture) */
   float wv = max( length( dFdx( tw ) ), length( dFdy( tw ) ) ), k1 = 1.0 - smoothstep( 0.25, 0.8, wv ), k2 = 1.0 - smoothstep( 2.0, 6.0, wv ); float zz = abs( fract( tw.x * 0.5 ) - 0.5 ) * 2.0, hb = smoothstep( 0.3, 0.7, abs( fract( tw.y * 1.6 + zz * 1.0 ) - 0.5 ) * 2.0 );
   float fl = clN( vec3( tw * 5.0, 2.0 ) ); vec2 ck = abs( fract( tw / 10.0 ) - 0.5 ) * 10.0; float ch = max( 1.0 - smoothstep( 0.15, 0.4, 5.0 - ck.x ), 1.0 - smoothstep( 0.15, 0.4, 5.0 - ck.y ) );
-  diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 0.62, 0.6, 0.6 ), diffuseColor.rgb * mix( vec3( 0.52, 0.49, 0.48 ), vec3( 0.75, 0.74, 0.73 ), hb ), k1 ) * ( 1.0 + 0.3 * k1 * ( fl - 0.5 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.11, 0.035, 0.022 ), 0.4 * ch * k2 );
+  diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 0.62, 0.6, 0.6 ), diffuseColor.rgb * mix( vec3( 0.57, 0.545, 0.54 ), vec3( 0.69, 0.68, 0.675 ), hb ), k1 ) * ( 1.0 + 0.3 * k1 * ( fl - 0.5 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.11, 0.035, 0.022 ), 0.4 * ch * k2 );
   /* the front: one edge lapped over the other from the scarf to the hem, stitched 1 cm in, and horn buttons down it */
   if ( vBindP.z < 0.0 && vBindP.y < 1.32 ) { float wx = max( fwidth( vBindP.x ), 0.0004 ), ex = vBindP.x - 0.03, st = 1.0 - smoothstep( 0.0008, 0.0008 + wx, abs( ex + 0.011 ) ); diffuseColor.rgb *= ( 1.0 - 0.7 * smoothstep( -wx, 0.0, ex ) * exp( - max( ex, 0.0 ) / 0.006 ) ) * ( 1.0 - 0.25 * st * min( 1.0, 0.002 / wx ) );
     vec2 bq = vec2( vBindP.x - 0.004, ( fract( vBindP.y / 0.125 ) - 0.5 ) * 0.125 ); float br = length( bq ), bw = wx * 1.2, bs = length( bq - vec2( 0.002, -0.004 ) ); diffuseColor.rgb *= 1.0 - 0.45 * ( 1.0 - smoothstep( 0.012, 0.02, bs ) ); vec3 horn = vec3( 0.05, 0.028, 0.016 ) * ( 1.0 + 1.6 * smoothstep( 0.0085, 0.011, br ) ) * ( 1.0 - 0.7 * ( 1.0 - smoothstep( 0.001, 0.0022, length( abs( bq ) - 0.0028 ) ) ) ); diffuseColor.rgb = mix( diffuseColor.rgb, horn, 1.0 - smoothstep( 0.0135 - bw, 0.0135 + bw, br ) ); }
   diffuseColor.rgb = mix( tw0, diffuseColor.rgb, onC ); }
 #endif` : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? `
 #ifdef USE_MAP
-/* a dark herringbone cloth, ribs of 8 mm: plain grey, the jacket was a smudged shell with painted buttons (reviews r153, both) */
-{ vec2 tw = vMapUv * ${f3(TWEED_REP * 1.15)}; float wv = max( length( dFdx( tw ) ), length( dFdy( tw ) ) ), k1 = 1.0 - smoothstep( 0.25, 0.8, wv ), zz = abs( fract( tw.x * 0.5 ) - 0.5 ) * 2.0, hb = smoothstep( 0.3, 0.7, abs( fract( tw.y * 1.6 + zz ) - 0.5 ) * 2.0 );
-  diffuseColor.rgb *= mix( 1.0, mix( 0.62, 1.45, hb ) * ( 0.85 + 0.3 * clN( vec3( tw * 5.0, 2.0 ) ) ), k1 ); }
+/* a dark herringbone cloth, ribs of 5 mm, and quiet (at 8 mm and twice the contrast it read as coarse knitting: reviews r161, r162): plain grey, the jacket was a smudged shell with painted buttons (reviews r153, both) */
+{ vec2 tw = vMapUv * ${f3(TWEED_REP * 1.9)}; float wv = max( length( dFdx( tw ) ), length( dFdy( tw ) ) ), k1 = 1.0 - smoothstep( 0.25, 0.8, wv ), zz = abs( fract( tw.x * 0.5 ) - 0.5 ) * 2.0, hb = smoothstep( 0.3, 0.7, abs( fract( tw.y * 1.6 + zz ) - 0.5 ) * 2.0 );
+  diffuseColor.rgb *= mix( 1.0, mix( 0.76, 1.26, hb ) * ( 0.85 + 0.3 * clN( vec3( tw * 5.0, 2.0 ) ) ), k1 ); }
 #endif` : '')));
         if (!hard) {
           Object.assign(sh.uniforms, foldUniforms(T, mt));
@@ -1206,7 +1206,7 @@ ${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse
         }
       }
       sh.fragmentShader = f; };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form20' + (cloth ? (/gilet|puffer|quilt/.test(n) ? 'q' : '') + fabricOf(n).gloss + ',' + fabricOf(n).fuzz : '') + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form21' + (cloth ? (/gilet|puffer|quilt/.test(n) ? 'q' : '') + fabricOf(n).gloss + ',' + fabricOf(n).fuzz : '') + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
   }
   /** each person's skin a material of their own, near and far (no more draws: each body is a mesh of its own already), carrying their tone and where their face is (face.js skinOf, skinMap) */
   _skinPerson(c, root, far) {
@@ -1578,7 +1578,7 @@ if ( vHairTip > 0.0 ) { vec2 td = vec2( vHairP.x, vHairP.z * 0.35 ); float ta = 
             .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular ) && defined( RE_IndirectDiffuse )\n{ /* the painted room they mirror is as bright as the light that falls on them: in a dim hall it had glowed on */ vec3 eE = irradiance + reflectedLight.directDiffuse * PI / max( diffuseColor.rgb, vec3( 0.03 ) ); float eL = clamp( dot( eE, vec3( 0.333 ) ) * 0.42, 0.06, 1.2 ); radiance *= eL; clearcoatRadiance *= eL; }\n#endif'); };
         mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + (made ? '|eyelid2' : '|eyelid4'); }; mt.needsUpdate = true; });
       /* the teeth lie in the shade of the lips and the cheeks, and nothing said so: between lips a little apart they were lit like the face, bright white specks on a dark gap (reviews r166, the seated man in shot 06) */
-      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || mt.name !== 'mouth' || mt.userData.shade) return; mt.userData.shade = true; mt.color.multiplyScalar(0.4); mt.roughness = Math.max(mt.roughness, 0.55); });
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || mt.name !== 'mouth' || mt.userData.shade) return; mt.userData.shade = true; mt.color.multiplyScalar(0.7);   /* (0.4, and an open mouth was a black hole with no teeth in it: review r162) */ mt.roughness = Math.max(mt.roughness, 0.55); });
       // eyes: wet, so they mirror the room - without anything to mirror they were dull painted marbles with no catchlight. A small made-up room (eyeRoom) for them alone
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !/^eye_/.test(mt.name || '') || mt.userData.wet) return; mt.userData.wet = true; mt.color.multiplyScalar(EYE_WHITE); mt.envMap = this._eyeRoom(); mt.envMapIntensity = EYE_WET; mt.roughness = 0.06; if (mt.isMeshPhysicalMaterial) { mt.clearcoat = 1; mt.clearcoatRoughness = 0.04; } mt.needsUpdate = true; });   /* (a clear coat: the cornea over the iris) */
   }
