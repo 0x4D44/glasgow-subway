@@ -724,7 +724,15 @@ vec3 calmCeiling(vec3 c) { const vec3 W = vec3(0.2126, 0.7152, 0.0722); vec3 s =
   float t = 1.0 + ( h.x - 0.5 ) * 0.1 + dot( f - 0.5, h.yz - 0.5 ) * 0.16 - 0.1 * step( 0.965, h.y );
   vec2 e = vec2( 0.05 ), lo = 1.0 - smoothstep( vec2( 0.012 ), e, f ), hi = 1.0 - smoothstep( vec2( 0.012 ), e, 1.0 - f );
   t += far * ( 0.16 * max( lo.x, lo.y ) - 0.26 * max( hi.x, hi.y ) );
-  diffuseColor.rgb *= t; }`);
+  /* the picture's perforations stood 4 cm apart, "a flat printed dot pattern, oversized" (reviews r160 - r163): of the picture only its tone is kept, and the panel is drilled here, 5 mm holes 19 mm apart with a plain margin,
+     gone to their mean before they are too fine to draw; and a true open joint round it */
+  vec2 g = f * 26.0, gw = max( fwidth( q ) * 26.0, vec2( 1e-4 ) ); float gm = max( gw.x, gw.y ), hd = length( fract( g ) - 0.5 ), inn = step( 1.5, min( min( g.x, g.y ), min( 26.0 - g.x, 26.0 - g.y ) ) );
+  float hole = mix( 1.0 - smoothstep( 0.15 - 0.5 * gm, 0.15 + 0.5 * gm + 0.04, hd ), 0.09, smoothstep( 0.3, 0.62, gm ) ) * inn; t *= 1.0 - 0.52 * hole;
+  vec2 jd = min( f, 1.0 - f ); float jw = 0.007, jl = max( ( 1.0 - smoothstep( jw - 0.5 * fw.x, jw + fw.x, jd.x ) ) * min( 1.0, 2.0 * jw / max( fw.x, 1e-5 ) ), ( 1.0 - smoothstep( jw - 0.5 * fw.y, jw + fw.y, jd.y ) ) * min( 1.0, 2.0 * jw / max( fw.y, 1e-5 ) ) ); t *= 1.0 - 0.6 * jl;
+  /* the columns' own shade where they meet it: they ran into an evenly lit sheet (reviews r163, both) */
+  for ( int i = 0; i < 10; i ++ ) { float cd = length( vHL.xz - uCols[ i ].xy ) - uCols[ i ].z; t *= 1.0 - 0.42 * exp( - max( cd, 0.0 ) / 0.4 ) * step( cd, 3.0 ); }
+  diffuseColor.rgb = diffuse * textureLod( map, vMapUv, 20.0 ).rgb * t; }`);
+  if (this.userData.panels) { sh.uniforms.uCols = { value: this.userData.cols }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uCols[ 10 ];'); }
   sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', THREE_CHUNK.lib.ShaderChunk.lights_fragment_maps.replace('vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', 'vec3 lmT = max( ' + (this.userData.weld ? 'weldLight()' : this.userData.round ? 'roundLight()' : 'lightMapTexel.rgb') + ', vec3( uLmMin ) ); if ( uKnee > 0.0 && uSmooth > 0.0 ) lmT = calmCeiling( lmT ); if ( uRow.w > 0.0 ) lmT += vec3( 0.97, 0.985, 1.0 ) * rowLight(); if ( uKnee > 0.0 ) { float lmL = dot( lmT, vec3( 0.2126, 0.7152, 0.0722 ) ), lmE = max( lmL - uKnee, 0.0 ); lmT *= ( min( lmL, uKnee ) + lmE / ( 1.0 + 3.0 * lmE / uKnee ) ) / max( lmL, 1e-4 ); float lmS = 1.0 - abs( inverseTransformDirection( normal, viewMatrix ).y ); lmT *= 1.0 + 0.5 * lmS; if ( uSmooth > 0.0 ) lmT *= 1.0 + 1.1 * smoothstep( 0.08, 0.5, lmS ) * ( 1.0 - smoothstep( 0.05, 0.24, dot( lmT, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ); /* and the light thrown back by the white walls and pale floor: seen along its length the ceiling was pale, but what stands over the viewer was charcoal beside white tiles (reviews r159, both) */ if ( uSmooth > 0.0 ) { float lmQ = max( dot( lmT, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-4 ), lmG = lmQ * ( 1.1 + 1.2 * smoothstep( 0.08, 0.6, abs( dot( normal, normalize( vViewPosition ) ) ) ) ), lmM = 3.0 * uKnee; lmT *= max( lmQ, lmG / sqrt( 1.0 + lmG * lmG / ( lmM * lmM ) ) ) / lmQ; } /* (levelling off where a lamp has already lit it: multiplied there too, the downlights were lost in white smudges - blind comparison r160; at 1.15 knees it took the whole lift away again and three halls went back to charcoal - r161, all three) */ }\nvec3 lightMapIrradiance = mix( vec3( dot( lmT, vec3( 0.2126, 0.7152, 0.0722 ) ) ), lmT, uChroma ) * lightMapIntensity;'));
   /* wear: the halls' floors and tiles were "clean, even, repeated at one scale - no grime, wear or variation" (blind reviews r106, r108):
    * broad scuffed and damp tones in world space, worn paler along the walking line, darker where the walls meet the floor */
@@ -866,6 +874,12 @@ function mouthRims(THREE, tpl, tracks) {
     if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(uv1, 2)); const m = new THREE.Mesh(g, stone); m.name = 'mouth_rim'; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); add.push([o.parent, m]); });
   for (const [p, m] of add) p.add(m);
 }
+/** where the columns meet the ceiling, in the hall's frame: ten of (x, z, radius), those not needed far away */
+function columnTops(THREE, tpl, info) {
+  const C = [], top = (info && info.ceilingY) || 9; tpl.traverse((o) => { if (!o.isMesh || !o.geometry || Array.isArray(o.material) || !/^col_/.test((o.material && o.material.name) || '')) return; const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) { if (P.getY(i) < top - 0.4) continue; const x = P.getX(i), z = P.getZ(i); let c = C.find((q) => Math.hypot(q.x - x, q.z - z) < 1.2); if (!c) C.push(c = { x, z, a: x, b: x, e: z, f: z }); c.a = Math.min(c.a, x); c.b = Math.max(c.b, x); c.e = Math.min(c.e, z); c.f = Math.max(c.f, z); } });
+  C.sort((p, q) => Math.abs(p.z) - Math.abs(q.z)); return Array.from({ length: 10 }, (_, i) => (C[i] ? new THREE.Vector3((C[i].a + C[i].b) / 2, (C[i].e + C[i].f) / 2, (C[i].b - C[i].a) / 2) : new THREE.Vector3(1e3, 1e3, 0)));
+}
 export async function applyHallLightmap(THREE, tpl, info, url, opt = {}) {
   const lm = info && info.lightmap; if (!lm || !tpl) return 0;
   THREE_CHUNK.lib = THREE; if (!ZERO3) ZERO3 = new THREE.Vector3();
@@ -878,7 +892,7 @@ export async function applyHallLightmap(THREE, tpl, info, url, opt = {}) {
     const iron = new Map(); for (const o of add) if (/^steel_dark/.test(o.material.name)) { let m = iron.get(o.material); if (!m) { m = o.material.clone(); m.name = 'rail_chair'; m.color.setRGB(0.075, 0.052, 0.04); m.metalness = 0; m.roughness = 0.9; iron.set(o.material, m); } o.material = m; }
     for (const o of add) for (const dz of [-0.8, 0.8]) { const c = o.clone(); c.name = o.name + (dz < 0 ? '_a' : '_b'); c.position.z += dz; o.parent.add(c); } }
   if (!tpl.userData.rims) { tpl.userData.rims = true; mouthRims(THREE, tpl, info.trackX || []); }
-  const names = new Set(lm.objects || []), cache = new Map(), rows = opt.spill ? null : stripRows(tpl), side = opt.spill ? null : sideRow(info); let n = 0;
+  const names = new Set(lm.objects || []), cache = new Map(), rows = opt.spill ? null : stripRows(tpl), side = opt.spill ? null : sideRow(info), cols = columnTops(THREE, tpl, info); let n = 0;
   tpl.traverse((o) => {
     if (!o.isMesh || !o.geometry || !o.geometry.attributes.uv1) return;
     let p = o; while (p && !names.has(p.name)) p = p.parent; if (!p) return;
@@ -886,7 +900,7 @@ export async function applyHallLightmap(THREE, tpl, info, url, opt = {}) {
       if (!m || !m.isMeshStandardMaterial || (skip && skip.test(m.name || ''))) return m;
       if (cache.has(m)) return cache.get(m);
       const c = m.clone(); c.lightMap = tex; c.lightMapIntensity = level(lm) * Math.PI * (PIT_LIFT.test(m.name || '') ? 1.9 : 1);
-      if (opt.spill) c.userData.spill = opt.spill; if (WALL_KNEE.re.test(m.name || '')) { c.userData.knee = WALL_KNEE.k; c.color.multiplyScalar(WALL_ALBEDO); } if (CEIL_KNEE.re.test(m.name || '')) { c.userData.knee = CEIL_KNEE.k; c.userData.smooth = 72 / 2048; c.userData.panels = /^soffit_/.test(m.name || '') && !!c.map && !(info && info.coved); c.userData.chroma = 0.15; c.roughness = Math.max(c.roughness ?? 1, 0.55); }   /* (the enamel at 0.35 focused a lamp's gloss into a broad near-white patch on the vault, read as clipping - graphics review r101) */
+      if (opt.spill) c.userData.spill = opt.spill; if (WALL_KNEE.re.test(m.name || '')) { c.userData.knee = WALL_KNEE.k; c.color.multiplyScalar(WALL_ALBEDO); } if (CEIL_KNEE.re.test(m.name || '')) { c.userData.knee = CEIL_KNEE.k; c.userData.smooth = 72 / 2048; c.userData.panels = /^soffit_/.test(m.name || '') && !!c.map && !(info && info.coved); if (c.userData.panels) { c.userData.cols = cols; if (/partick/.test(m.name)) c.color.multiplyScalar(0.8);   /* (its white went on up to clipping under twice the lamps of the others: reviews r160 - r163) */ } c.userData.chroma = 0.15; c.roughness = Math.max(c.roughness ?? 1, 0.55); }   /* (the enamel at 0.35 focused a lamp's gloss into a broad near-white patch on the vault, read as clipping - graphics review r101) */
       { const nm = m.name || ''; if (/^(platform_face|stencil_danger)/.test(nm)) c.userData.chroma = 0.12;   /* (the track side is lit off the orange friezes across it: soot under that light came out brown) */ c.userData.grime = /^mouthbrick/.test(nm) ? 2.0 : /^(concrete_dark|ballast)/.test(nm) ? 3.2 : /^sleeper/.test(nm) ? 3.0 : /^(floor|platform)/.test(nm) ? 1.0 : /^(wall|tile|dado)/.test(nm) ? 0.55 : /^tactile/.test(nm) ? -1.0 : 0; }   /* (the dado is most of the tiled wall below the posters: left out, it was the "flat, perfectly even" tiling - blind reviews r153) */
       if (/^floor_/.test(m.name || '') && rows) { const walk = ([a, b]) => { const edge = (x) => (info.trackX || []).some((t) => Math.abs(x - t) < 2.4) ? 0.8 : 0; return [a + edge(a), b - edge(b)]; };   /* (from strip to strip, or strip to wall: the part people walk on) */
         const F = FLOORS[(info && info.id) || (m.name || '').slice(6).replace(/_/g, '-')] || FLOORS['shields-road'], pl = info.platforms || [[-1.6, 1.6]], hw = info.hallHalfWidth || [5, 5], wx = tpl.userData.wallX, by = info.coved ? 0.75 : 0.95;
@@ -896,7 +910,7 @@ export async function applyHallLightmap(THREE, tpl, info, url, opt = {}) {
       /* the rails were nine tenths metal, which takes no baked light: near-black bars from end to end, with no worn head ("near-black with no shiny head", blind review r151). Steel polished by the wheels along the top, rust and brake dust down the sides */
       if (/^(rail_steel|conductor_rail)$/.test(m.name || '')) { const run = m.name === 'rail_steel'; c.userData.rail = run ? 1 : 2; c.metalness = 0; c.roughness = run ? 0.3 : 0.42; c.color.setRGB(1, 1, 1); if (rows) c.userData.glaze = { rough: run ? 0.22 : 0.34, xs: rows.xs, y: rows.y, tile: 0 }; }
       if (side) c.userData.row = [side.x, side.y, side.a, 1];
-      c.onBeforeCompile = bakedShader; c.customProgramCacheKey = () => 'hallbake33' + (c.userData.panels ? 'p' : '') + (c.userData.weld ? 'w' : '') + (c.userData.round ? 'r' : '') + (c.userData.rail || '') + (c.userData.floor ? 'f' : '');
+      c.onBeforeCompile = bakedShader; c.customProgramCacheKey = () => 'hallbake34' + (c.userData.panels ? 'p' : '') + (c.userData.weld ? 'w' : '') + (c.userData.round ? 'r' : '') + (c.userData.rail || '') + (c.userData.floor ? 'f' : '');
       c.userData.baked = true; cache.set(m, c); return c;
     };
     o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); n++;

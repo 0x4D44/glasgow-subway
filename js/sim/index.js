@@ -984,7 +984,7 @@ class Sim {
    *  standing, on open ground beside the entrance - a spot is kept only where a ray straight down meets the paving, not a building or the kiosk */
   _streetCrowd(st, stn) {
     if (!this._peopleOk()) return;
-    const THREE = this.THREE, sc = new AnimCrowd(THREE, this.SU, this.peopleGltf, this.quality === 'low' ? 8 : 30, this.quality, this.peopleLod); sc.unique = true; if (this.madeFull) sc.attachFull(this.madeFull);
+    const THREE = this.THREE, sc = new AnimCrowd(THREE, this.SU, this.peopleGltf, this.quality === 'low' ? 8 : 30, this.quality, this.peopleLod); sc.unique = true; sc.sun = true; if (this.madeFull) sc.attachFull(this.madeFull);
     if (this._saloonMeas) sc.meas = this._saloonMeas;
     st.scene.add(sc.group); st.crowd = sc; st.scene.updateMatrixWorld(true);   /* (or a ray at what has only just been put down finds it at the middle of the world: a woman stood in the fruit) */
     /* first the traders behind their stalls and people at the cafe tables, one table's company at a time (terrace.js) */
@@ -1018,7 +1018,6 @@ class Sim {
       const gy = paved(x, z); if (gy == null) continue; const yaw = rng() * Math.PI * 2, two = rng() < 0.4 && sc.people.length < sc.max - 1, x2 = x + Math.sin(yaw) * 0.95, z2 = z + Math.cos(yaw) * 0.95, gy2 = two && free(x2, z2, 2.4) ? paved(x2, z2) : null;
       sc.add({ x, z, y: gy, yaw: yaw + Math.PI, mode: 'stand', static: true }, sc.group); used.push([x, z]); if (gy2 != null) { sc.add({ x: x2, z: z2, y: gy2, yaw, mode: 'stand', static: true }, sc.group); used.push([x2, z2]); }
     }
-    sc.group.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   }
   _leaveStreetScene() { if (this.street) { if (this.street.crowd) this.street.crowd.clear(); this.street.dispose(); this.street = null; } }
   async leaveStreet() {

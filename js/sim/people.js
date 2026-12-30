@@ -2076,6 +2076,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     if (p.pose) { p.poseFrom = p.pose; p.pose = null; p.poseT = 0; this._poseBlend(p, 0); }
     this.people.push(p); this._place(p, true); if (p.state === 'pole') this._gripStep(p, 0, !p.poseFrom);
     this._bagOn(p);
+    this._sunlit(obj);
     if (ch.id === PET_OWNER) { p.pet = makeHaggis(this.THREE); this._petStep(p, 0); }
     return p;
   }
@@ -2459,6 +2460,9 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     if (p.print == null) { p.print = takePrint(this.printRng); p.teeColour = teeColour(this.printRng); }
     dressTee(this.THREE, obj, p.print, p.teeColour);
   }
+  /** On the street, which has a sun: a body throws its shadow and takes the shade of the houses. Set once as the street was made, it was lost with the first swap to the full model, and nobody ever took
+   *  the shade: in a block's shadow they stood in full sun, "pasted onto the paving" (reviews r155, r163). Not the soft parts (hair tips, tattoos, the marks at the feet) */
+  _sunlit(o) { if (this.sun) o.traverse((m) => { if (m.isMesh && !/_shadow$/.test(m.name)) { m.receiveShadow = true; m.castShadow = !m.material.transparent && !m.userData.isLining; } }); }
   /** LOD0 (people.glb) near, LOD1 (people_lod.glb, same rig/clips) beyond ~12 m: rebuild the clone and resume the same clip at the same time */
   _swapLod(p, lod) {
     const old = p.obj, par = p.parent, t = p.cur ? p.cur.time : 0, clip = p.curClip, vis = old.visible;
@@ -2467,7 +2471,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
     obj.traverse((b) => { if (b.isBone) b.userData.restPos = b.position.clone(); });   // (the new body's own rest, as add() takes it: without it a body swapped to the full model mid hand-over kept every untracked bone at the clip's, and the pelvis popped 4 - 7 cm - review 65)
     p.obj = obj; par.add(obj); obj.add(this._blob()); obj.visible = vis; p.mixer = new this.THREE.AnimationMixer(obj); p.act = new Map(); p.cur = null; if (p.gait) { p.gait.rig = null; const gb = this._gaitBody(p.char, lod); if (gb) { p.gait.gb = gb; p.gait.g.body = gb.body; } }   // the gait lives on, on the new skeleton
     if (clip) { this._play(p, clip, 0, p.cur ? 1 : (clip.name.startsWith('walk') ? (p.speed ? p.speed / p.char.walkSpeed : 1) : 1)); if (p.cur) { p.cur.time = t; } }
-    if (clip && mid && p.cur) { const o = this._action(p, prev); o.enabled = true; o.play(); o.time = pt; p.fadeEnd = fe; p.fadeDur = fd; p.yFrom = yF; p.prevAct = o; p.manFade = { o, n: p.cur }; this._manFade(p); } p.mixer.update(0.0001); p.dirty = false; if (p.hold) { const r0 = p.hold.rig; p.hold.rig = null; this._holdStep(p, 0, false); const r1 = p.hold.rig; if (r0 && r1 && r0.hasSnap && r0 !== r1) { r1.snap.set(r0.snap); r1.hasSnap = true; } }   /* (the hold goes on from where it was, with the pose it rose from: snapped to its end, the hands jumped 0.18 m at a swap during a put-away - review 62) */ this._place(p, true); this._bagOn(p); if (mid && p.manFade) this._floorFeet(p);
+    if (clip && mid && p.cur) { const o = this._action(p, prev); o.enabled = true; o.play(); o.time = pt; p.fadeEnd = fe; p.fadeDur = fd; p.yFrom = yF; p.prevAct = o; p.manFade = { o, n: p.cur }; this._manFade(p); } p.mixer.update(0.0001); p.dirty = false; if (p.hold) { const r0 = p.hold.rig; p.hold.rig = null; this._holdStep(p, 0, false); const r1 = p.hold.rig; if (r0 && r1 && r0.hasSnap && r0 !== r1) { r1.snap.set(r0.snap); r1.hasSnap = true; } }   /* (the hold goes on from where it was, with the pose it rose from: snapped to its end, the hands jumped 0.18 m at a swap during a put-away - review 62) */ this._place(p, true); this._bagOn(p); this._sunlit(obj); if (mid && p.manFade) this._floorFeet(p);
   }
   /** a blend carried across a model swap, weighted by hand to the end it would have had (three's own cross-fade cannot be resumed part-way) */
   /** how far a clip change has blended, 0..1: eased (smoothstep), so that a limb the two clips put in different places sets off and comes to rest gently. Three's own cross-fade moves the
