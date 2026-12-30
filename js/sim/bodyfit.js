@@ -849,7 +849,7 @@ export function looseHairs(THREE, root, count = 110) {
     for (const nm2 of names) { const T = g.attributes[nm2], it = T.itemSize, arr = new (nm2 === 'skinIndex' ? Uint16Array : Float32Array)(next * it); for (let i = 0; i < n; i++) for (let j = 0; j < it; j++) arr[i * it + j] = T.getComponent(i, j); arr.set(add[nm2], n * it); g.setAttribute(nm2, new THREE.BufferAttribute(arr, it)); }
     g.setIndex(ix); g.computeBoundingSphere(); g.computeBoundingBox(); made += (next - n) / 8; }); return made;
 }
-function roundOnce(THREE, g, bend) {
+export function roundOnce(THREE, g, bend) {
   const P = g.attributes.position, N = g.attributes.normal, n = P.count; if (!N || n > 30000) return 0; const src = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
   const id = new Int32Array(n), byPos = new Map(); for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4); let a = byPos.get(k); if (!a) byPos.set(k, a = []); a.push(i); id[i] = a[0]; }
   /* one normal for all the corners that meet at a point and face the same way */

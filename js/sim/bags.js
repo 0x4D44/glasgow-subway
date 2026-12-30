@@ -452,6 +452,7 @@ export function stepBag(rig, sit, pole, fresh, o) {
     else { mesh.position.set(hx + (kx - hx) * 0.45, top + rig.h + rig.drop * 0.55, hf + (kf - hf) * 0.45); mesh.rotation.set(0, Math.PI / 2, 0); }   // standing on the lap, broadside on
     return;
   }
+  if (o && o.live) for (const b of [rig.grip, rig.gripR, rig.tip, rig.tipR]) if (b) b.updateWorldMatrix(true, false);   // (the arm has moved since it was drawn)
   let g = rig.grip, sd = fit.side;
   if (pole) { at(rig.grip, v); at(rig.gripR, u); if (u.y < v.y - 0.1) { g = rig.gripR; sd = -sd; } }
   rig.gh = g === rig.gripR ? 1 : 0;   // which hand holds the handle (0 left, 1 right): people.js closes that hand round it

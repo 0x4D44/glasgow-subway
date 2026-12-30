@@ -1,6 +1,6 @@
 // Instanced low-poly people (platform crowd, boarding/alighting streams).
 import { mulberry32, clamp } from './util.js';
-import { evenStrands, looseHairs, fitHair, fitScalp, roundHair, fitHoseLegs, fitLegs, legFit, trimUnderSkirt, underShorts, trimUnderTop, trimUnderTrousers, trimWebbing, fillPinholes, countWebbing, fitShoes, armRig, armAxes, armClip, armProbe, pleatKilt, kiltSwing, sporranMade, hairColour } from './bodyfit.js';
+import { evenStrands, looseHairs, fitHair, fitScalp, roundHair, roundOnce, fitHoseLegs, fitLegs, legFit, trimUnderSkirt, underShorts, trimUnderTop, trimUnderTrousers, trimWebbing, fillPinholes, countWebbing, fitShoes, armRig, armAxes, armClip, armProbe, pleatKilt, kiltSwing, sporranMade, hairColour } from './bodyfit.js';
 import { ARM_OUT, ARM_DROP } from './armfit.js';
 import { LEG_RADII } from './legradii.js';
 import * as G from './gait.js';
@@ -18,7 +18,7 @@ import { lendCrop, thickenCrop, smoothHead, smoothClothes, faceDetail, poreCanva
 import { EXPR, moodStep, chatStep } from './expr.js';
 import { PROX, LOOK, chooseSpot, newAttention, attend } from './waiting.js';
 import { LookRig } from './look_three.js';
-import { foldRig, slimMade, foldUniforms, fabricOf, FOLD_VERT, FOLD_VERT_PARS, FOLD_FRAG_PARS } from './clothfold.js';
+import { foldRig, slimMade, puffGilet, foldUniforms, fabricOf, FOLD_VERT, FOLD_VERT_PARS, FOLD_FRAG_PARS } from './clothfold.js';
 export const SKIN_SSS = { wrap: 0.45, col: [0.55, 0.22, 0.14], sheen: 0.15 };   // (sheen 0.15, was 0.22: an oily gloss on every face - face review 6) the skin's subsurface approximation (_skinShader)
 /** the side light on people: xyz the way it comes from (world), w its strength. index.js sets it (_hallProbe): the halls' bake reaches people as an up/down hemisphere, the same on a
  *  chest, a back and both flanks, so nobody standing on a platform had a lit side and a shaded one ("flat, painted-on clothing", every blind review of the people to r255) */
@@ -57,6 +57,7 @@ export const HAIR_SHELL_CUT = [0.42, 0.14];
 export const HAIR_KK = { lobe1: 0.07, exp1: 140, shift1: 0.1, lobe2: 0.11, exp2: 36, shift2: -0.12, edge0: 0.06, edge1: 0.3, trans: 0.45, amb: 1.6, shellEdge0: 0.25, shellEdge1: 0.6, soft: 3.4, strand: 0.75, floor: 0.012, halo1: 0.22, halo2: 1.4, even: 0.75, locks: 0.8, relief: 0.0026, reliefP: 0.0011, axisZ: 0.045, sDark: 0.95, sFair: 0.62, sGrey: 0.42 };   // soft: the least mip level the cut's alpha is read from; strand: how far the painted strands' contrast is raised; halo: the two highlights under the light from above
    // (shellEdge: the shells fade as they turn edge-on too - at the silhouette they were dark crumbs, face review 5; trans, amb: light through the hair from behind and a lifted ambient, so the under-layers are not black slivers - face review 5) the hair's two strand highlights (_hairShader, Kajiya-Kay): a pale narrow one toward the root, a broad one in the hair's own colour toward the tip
 export const BROW = { floor: 0.06, hue: [1, 0.68, 0.48], least: [0, 0.3, 0.14] };   // the brows' colour: the least its brightest channel may be (linear), the brown a near-black one leans to, the least green and blue against red
+const HELD = { live: true };   // stepBag: read the hand as it is now, not as it was last drawn
 export const SKIN_COAT = { coat: 0.16, rough: 0.36 };   // skin's second, sharper specular lobe (the oil on it), scaled by face.js's shine: forehead, nose, cheekbones, lips
 export const EYE_WET = 0.42, EYE_WHITE = 0.74;   // (0.9: the room in the eye does not dim with the hall, so on a dark face the eyes glowed - blind A/B rounds 2 and 3, both judges. EYE_WHITE: a white of the eye reflects under half the light, in the shade of its lids)   // how strongly the eyes mirror their small room (_eyeRoom)
 export const PET_OWNER = 'adult_string_vest';   // the man in the string vest walks a haggis (haggis.js)
@@ -884,7 +885,7 @@ export class AnimCrowd {
   /** the roots under lent hair, painted on the skin where the old cards had a cap laid over it: how many points took the colour, or null if none did */
   _lentRoots(n) { const roots = this._cropRoots(n); return roots ? { roots, tris: roots } : null; }
   _fitFullNow(c) {
-    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); slimMade(this.THREE, c.id, c.node); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
+    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); slimMade(this.THREE, c.id, c.node); puffGilet(this.THREE, c.node, roundOnce); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
     const T = this.THREE, n = c.node, f = this.fit[c.id], sk = this._skirted(c), lent = !!n.userData.lentHair;   /* (hair lent by one of the made men: none of the mending the old cards need) */
     f.face = this._faceFit(n);   // first: the scalp and the trims below share the skin's attributes, and should see the smoothed head
     if (/kilt|skirt|highland/.test(c.outfit) && !/trews/.test(c.outfit)) this._extendHem(n); if (KILT_TARTAN[c.id]) this._newKilt(n, c.id);
@@ -3159,6 +3160,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
         if (Math.abs(a.yaw) > 0.004 || Math.abs(pitch) > 0.004 || chest) { if (!p.look || p.look.obj !== p.obj) p.look = new LookRig(this.THREE, p.obj); const e = hold && hold.w > 0 ? hold.w * hold.w * (3 - 2 * hold.w) : 0, hk = 1 - e * (hold && hold.kind === 'call' ? 0.7 : 0); const gw = p.grip ? p.grip.w : 0, b = 1 - Math.max(e, gw * gw * (3 - 2 * gw)); p.look.apply(a.yaw * hk, pitch * hk, chest * b, b); }   /* (nor the shoulders of a rider holding a pole: turned after the hand had closed on it, they took it 5 cm off and the fist held air - both reviews r160) */   // (held to the hold's own eased weight: switched on whole when the weight fell under 0.02, the shoulders turned back with the head in one frame and the hand jumped 0.12 m as the phone went away - review 61)
       }
       if (upd && p.pipeRig) p.pipeRig.lay();   /* (after the look: the blowpipe goes to the mouth where the head has turned it) */
+      if (upd && p.bagRig && p.bagRig.where === 'hand' && p.obj.visible) stepBag(p.bagRig, false, p.state === 'pole', false, HELD);   /* (a bag in the hand goes on last, where the hand is this frame: placed from the frame before, a walker's handbag hung up to 8 cm beside the fist - both reviews r162) */
     }
   }
   // ------------------------------------------------------------------ the procedural walk (gait.js: the maths, gait_three.js: the skeleton)

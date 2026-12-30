@@ -134,3 +134,25 @@ export function slimMade(T, id, root) {
     else { const h = at('thigh_l').y, c = at('pelvis'); for (let i = 0; i < P.count; i++) { const y = P.getY(i), k = 0.1 * Math.exp(-(((y - h - 0.17) / 0.11) ** 2)) + 0.055 * (1 - ss(h, h + 0.2, y)); if (k < 1e-3) continue; P.setX(i, P.getX(i) * (1 - k)); P.setZ(i, c.z + (P.getZ(i) - c.z) * (1 - 0.6 * k)); } }
     P.needsUpdate = true; if (P.isInterleavedBufferAttribute) P.data.needsUpdate = true; });
 }
+
+/** The stitching of isla's gilet, read off its picture (1024 to its width): at each place across it, the lines from the hem up. The front, the back */
+const QUILT = [[[8, 466, 415, 365, 313], [40, 467, 417, 368, 317, 267, 218], [80, 469, 422, 374, 324, 274, 227, 185], [120, 474, 428, 380, 331, 282, 239, 197], [160, 479, 432, 383, 335, 290, 249, 210, 153, 103], [200, 480, 434, 384, 337, 293, 252, 208, 143, 91], [245, 480, 434, 384, 337, 293, 252, 207, 139, 87], [281, 480, 434, 384, 337, 293, 252, 207, 139, 87], [320, 480, 434, 384, 337, 293, 252, 208, 142, 91], [360, 479, 433, 383, 335, 291, 250, 211, 152, 101], [400, 474, 428, 381, 331, 283, 240, 199], [440, 470, 422, 375, 325, 274, 228, 185], [480, 467, 418, 369, 318, 268, 219], [512, 466, 415, 365, 314, 261]],
+  [[535, 448], [560, 453, 401, 350], [600, 460, 408, 358, 309, 261, 215], [640, 465, 415, 366, 317, 268, 223, 185], [680, 467, 420, 374, 325, 276, 232, 188, 147, 103, 52], [720, 466, 422, 380, 330, 280, 237, 191, 141, 96, 41], [770, 466, 426, 384, 334, 283, 239, 191, 139, 91, 35], [820, 466, 422, 381, 331, 280, 238, 191, 140, 95, 40], [860, 468, 420, 375, 326, 276, 233, 188, 146, 103, 52], [900, 465, 416, 367, 318, 269, 224, 185], [940, 461, 409, 359, 310, 262, 216], [980, 453, 402, 352], [1005, 449]]];
+/** Isla's gilet was quilted in paint only: "a smooth tube with quilting painted on, no puffed silhouette" (every round to r162). Its triangles are split in four and the cloth between two lines of
+ *  stitching stands out from them, h metres at the middle; nothing at the zip, the hem and the armholes. split: bodyfit.js roundOnce. Bind pose, once, the near model only. Returns the points moved */
+export function puffGilet(T, root, split, h = 0.011) {
+  let moved = 0; root.traverse((m) => {
+    if (!m.isSkinnedMesh || !m.material || !/^cloth_gilet_vest_isla/.test(m.material.name || '') || m.geometry.userData.puffed) return; const g = m.geometry; g.userData.puffed = true; split(T, g, -1);
+    const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, n = P.count, ix = g.index.array, id = new Int32Array(n), at = new Map(), ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 2e4) + ',' + Math.round(P.getY(i) * 2e4) + ',' + Math.round(P.getZ(i) * 2e4); if (!at.has(k)) at.set(k, i); id[i] = at.get(k); }
+    const E = new Map(), rim = new Uint8Array(n); for (let t = 0; t < ix.length; t += 3) for (let c = 0; c < 3; c++) { const a = id[ix[t + c]], b = id[ix[t + (c + 1) % 3]], k = a < b ? a * 1e6 + b : b * 1e6 + a; E.set(k, (E.get(k) || 0) + 1); }
+    for (const [k, c] of E) if (c === 1) { rim[Math.floor(k / 1e6)] = 1; rim[k % 1e6] = 1; }
+    const puff = (x, y) => { const L = QUILT[x < 520 ? 0 : 1]; let j = 0; while (j + 2 < L.length && L[j + 1][0] < x) j++; const A = L[j], B = L[j + 1], f = Math.min(1, Math.max(0, (x - A[0]) / (B[0] - A[0]))), K = Math.max(A.length, B.length);
+      const line = (k) => (k >= A.length ? B[k] : k >= B.length ? A[k] : A[k] + (B[k] - A[k]) * f); let lo = line(1) + 43; if (y >= lo) return 0;
+      for (let k = 1; k <= K; k++) { const up = k < K ? line(k) : lo - 46; if (y >= up) { const t = (lo - y) / (lo - up); return Math.pow(4 * t * (1 - t), 0.6) * (x < 520 ? ss(3, 24, Math.abs(x - 263)) : 1); } lo = up; } return 0; };
+    const R = [], near = new Float32Array(n); for (let i = 0; i < n; i++) if (rim[i] && id[i] === i) R.push(P.getX(i), P.getY(i), P.getZ(i));   /* (flat under the binding, or the armhole's edge went up and down with the padding) */
+    for (let i = 0; i < n; i++) if (id[i] === i) { let b = 1; const x = P.getX(i), y = P.getY(i), z = P.getZ(i); for (let k = 0; k < R.length; k += 3) { const dx = R[k] - x, dy = R[k + 1] - y, dz = R[k + 2] - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < b) b = d2; } near[i] = ss(0.012, 0.036, Math.sqrt(b)); }
+    const H = new Float32Array(n), C = new Uint16Array(n), M = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const q = id[i]; H[q] += near[q] * puff(U.getX(i) * 1024, U.getY(i) * 1024); C[q]++; M[q * 3] += N.getX(i); M[q * 3 + 1] += N.getY(i); M[q * 3 + 2] += N.getZ(i); }
+    for (let i = 0; i < n; i++) { const q = id[i], d = h * H[q] / C[q]; if (d < 1e-5) continue; const l = Math.hypot(M[q * 3], M[q * 3 + 1], M[q * 3 + 2]) || 1; P.setXYZ(i, P.getX(i) + M[q * 3] / l * d, P.getY(i) + M[q * 3 + 1] / l * d, P.getZ(i) + M[q * 3 + 2] / l * d); moved++; }
+    P.needsUpdate = true; g.computeBoundingSphere(); g.computeBoundingBox(); }); return moved;
+}
