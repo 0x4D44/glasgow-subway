@@ -610,9 +610,19 @@ export const FLOORS = {
 };
 /** What a floor shows at a glancing angle: the hall itself, mirrored about it - its own rows of tubes (glzSky), its side walls with the name band along them, the end walls with their bores -
  *  blurred the further off the thing stands. rough: worn along the walking line, and dull with dirt off it. */
+/** the people near the camera, for the floors to mirror and to be shaded by: where each stands (world) and how tall (0: nobody). index.js fills it every frame */
+export const FLOOR_FOLK = { value: new Float32Array(48) };
+/* each one an upright post, soft at the edge by how far off the ray meets it: people stood on the polished stone with nothing of them in it, "smudges that do not match the lights" (reviews r167, both) */
+const FOLK_GLSL = `uniform vec4 uFolk[12];
+float folkMirror(vec3 p, vec3 r, float rough) { float k = 1.0, hl = max(length(r.xz), 1e-4); vec2 d = r.xz / hl; float up = r.y / hl;
+  for (int i = 0; i < 12; i++) { if (uFolk[i].w <= 0.0) break; vec2 o = uFolk[i].xz - p.xz; float a = dot(o, d); if (a < -0.25 || a > 14.0) continue; a = max(a, 0.0); float s = length(o - d * a), y = p.y + up * a - uFolk[i].y, w = 0.05 + a * rough * 0.7, h = uFolk[i].w;
+    float rad = 0.13 + 0.1 * smoothstep(0.35 * h, 0.6 * h, y) - 0.12 * smoothstep(0.8 * h, 0.88 * h, y); k *= 1.0 - (1.0 - smoothstep(rad - w, rad + w, s)) * (1.0 - smoothstep(h - w, h + w, y)); }
+  return k; }
+float folkShade(vec3 p) { float k = 1.0; for (int i = 0; i < 12; i++) { if (uFolk[i].w <= 0.0) break; vec3 o = p - uFolk[i].xyz; if (abs(o.y) > 0.3) continue; float q = dot(o.xz, o.xz); k *= 1.0 - 0.3 * exp(-q / 0.12) - 0.14 * exp(-q / 0.6); } return k; }
+`;
 const FLOOR_GLSL = `uniform vec4 uFl; uniform vec4 uPl; uniform vec3 uFlJ; uniform vec4 uRm; float flR = -1.0;
 vec3 glzRoom(vec3 p, vec3 r, float rough) {
-  if (r.y < 0.004) r.y = 0.004; float ty = (uGlz.z - p.y) / r.y, tx = ((r.x > 0.0 ? uRm.y : uRm.x) - p.x) / (abs(r.x) < 1e-4 ? 1e-4 : r.x), tz = ((r.z > 0.0 ? 27.0 : -27.0) - p.z) / (abs(r.z) < 1e-4 ? 1e-4 : r.z);
+  if (r.y < 0.004) r.y = 0.004; float ty = (uGlz.z - p.y) / r.y, tx = ((r.x > 0.0 ? uRm.y : uRm.x) - p.x) / (abs(r.x) < 1e-4 ? (r.x > 0.0 ? 1e-4 : -1e-4) : r.x), tz = ((r.z > 0.0 ? 27.0 : -27.0) - p.z) / (abs(r.z) < 1e-4 ? (r.z > 0.0 ? 1e-4 : -1e-4) : r.z);   /* (the sign kept: straight ahead of the camera the wall was met behind it, and a dashed line of dull pixels ran down the floor - reviews r167, both) */
   if (ty < min(tx, tz)) { float g = glzSky(p, r, rough), b0 = min(g, 0.605); g -= b0; return vec3(b0 + 2.4 * g / (1.0 + g * 0.05)); }   /* (the lamps against the room as a polished floor shows them: at the walls' setting they were lost in the pale stone. They level off, or Partick's cream porcelain clipped) */
   float t = min(tx, tz), w = 0.03 + t * rough * 0.5; vec3 q = p + r * t; float up = smoothstep(0.4, 3.2, q.y); vec3 c = vec3(0.62 + 0.25 * up);
   if (tx < tz) { float band = smoothstep(uRm.z - w, uRm.z + w, q.y) * (1.0 - smoothstep(uRm.w - w, uRm.w + w, q.y)); return mix(c, r.x > 0.0 ? vec3(0.62, 0.16, 0.04) : vec3(0.05), band * smoothstep(18.5, 17.5, abs(q.z))); }
@@ -704,6 +714,7 @@ vec3 weldLight() { vec3 s = vec3(0.0); float n = 1e-5; for (int i = 0; i < 16; i
   sh.uniforms.uGrime = { value: this.userData.grime || 0 }; sh.uniforms.uRow = { value: this.userData.row || [0, 0, 0, 0] };
   const F = this.userData.floor; if (F) { sh.uniforms.uFl = { value: F.a }; sh.uniforms.uPl = { value: F.pl }; sh.uniforms.uFlJ = { value: F.j }; sh.uniforms.uRm = { value: F.rm }; sh.uniforms.uGlB = { value: F.b }; }
   /* the bake's grain, a cloud a metre or so across, lay over the ceilings as smoke ("ceilings blotchy", blind reviews r142 - r144): there the light is the mean of a disc round the point, and only what stands well above it - the pool round a lamp - is put back */
+  sh.uniforms.uFolk = FLOOR_FOLK;
   sh.uniforms.uSmooth = { value: this.userData.smooth || 0 };
   sh.fragmentShader = sh.fragmentShader.replace('#include <lightmap_pars_fragment>', `#include <lightmap_pars_fragment>
 uniform float uSmooth;
@@ -750,16 +761,20 @@ float glzSky(vec3 p, vec3 r, float rough) {
   float t = (uGlz.z - p.y) / r.y; if (t < 0.0 || t > 60.0) return base; vec2 q = p.xz + r.xz * t; float w = 0.1 + t * rough * 0.55, seg = abs(mod(q.y + 1.5, 3.0) - 1.5), z = smoothstep(1.05 + w, 1.05 - w, seg) * smoothstep(27.0, 25.0, abs(q.y)), b = 0.0;
   for (int i = 0; i < 6; i++) { float d = (q.x - uGlx[i]) / w; b += exp(-d * d); }
   return base + ${GLAZE.gain.toFixed(1)} * (0.09 / w) * b * z; }
-${F ? 'uniform float uGlB;\n' + FLOOR_GLSL : ''}
+${FOLK_GLSL}${F ? 'uniform float uGlB;\n' + FLOOR_GLSL : ''}
 float hH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float hN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hH(i), hH(i + vec3(1,0,0)), f.x), mix(hH(i + vec3(0,1,0)), hH(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(hH(i + vec3(0,0,1)), hH(i + vec3(1,0,1)), f.x), mix(hH(i + vec3(0,1,1)), hH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
     .replace('#include <lights_fragment_end>', `/* (it hung on the lights_fragment_maps include, which the bake's own replacement above had already used up: so nothing in the halls mirrored a lamp) */
 #if defined( RE_IndirectSpecular )
-if (uGlz.y > 0.0) { vec3 gn = normalize(vHN); gn *= gl_FrontFacing ? 1.0 : -1.0; gn = normalize(gn + glzTilt); vec3 gr = reflect(normalize(vHL - vHE), gn); radiance += vec3(1.0, 0.985, 0.95) * uGlz.y * glzOn * ${F ? 'glzRoom(vHL, gr, max(flR, 0.05))' : 'vec3(glzSky(vHL, gr, uGlz.x))'}; }
+if (uGlz.y > 0.0) { vec3 gn = normalize(vHN); gn *= gl_FrontFacing ? 1.0 : -1.0; gn = normalize(gn + glzTilt); vec3 gr = reflect(normalize(vHL - vHE), gn); radiance += vec3(1.0, 0.985, 0.95) * uGlz.y * glzOn * ${F ? '(1.0 - 0.6 * smoothstep(0.35, 0.65, dot(diffuseColor.rgb, vec3(0.3333)))) * glzRoom(vHL, gr, max(flR * 0.65, 0.035)) * mix(0.16, 1.0, folkMirror(vHW, normalize(vHW - cameraPosition) * vec3(1.0, -1.0, 1.0), max(flR, 0.05)))' : 'vec3(glzSky(vHL, gr, uGlz.x))'}; }
 #endif
-#include <lights_fragment_end>`)
+#include <lights_fragment_end>
+if (vHN.y > 0.9) reflectedLight.indirectDiffuse *= folkShade(vHW);
+${this.userData.vlit ? `{ vec3 n = normalize(vHN); if (dot(n.xy, vec2(-vHL.x, 1.5 - vHL.y)) < 0.0) n = -n; float e = 0.0, z0 = floor(vHL.z / 3.0 + 0.5) * 3.0;   /* the curved vault under the row of lamps: lit by the three nearest, each by its distance and the angle it lands at ("almost no light falloff from the bright central strip" - reviews r166, r167, both) */
+  for (int i = 0; i < 6; i++) { if (uGlx[i] > 900.0) break; for (int k = -1; k <= 1; k++) { vec3 d = vec3(uGlx[i], uGlz.z - 0.12, clamp(vHL.z, z0 + 3.0 * float(k) - 0.7, z0 + 3.0 * float(k) + 0.7)) - vHL; float q = dot(d, d); e += max(dot(n, d) / sqrt(q), 0.0) / (q + 0.4); } }
+  reflectedLight.indirectDiffuse *= 0.45 + 5.0 * e / (1.0 + 0.9 * e); }` : ''}`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 ${F ? 'if (flR > 0.0) roughnessFactor = flR;' : ''}`)
     .replace('#include <map_fragment>', `#include <map_fragment>
@@ -907,6 +922,7 @@ export async function applyHallLightmap(THREE, tpl, info, url, opt = {}) {
         const F = FLOORS[(info && info.id) || (m.name || '').slice(6).replace(/_/g, '-')] || FLOORS['shields-road'], pl = info.platforms || [[-1.6, 1.6]], hw = info.hallHalfWidth || [5, 5], wx = tpl.userData.wallX, by = info.coved ? 0.75 : 0.95;
         c.map = c.normalMap = null; c.color.setHex(F.body); c.roughness = 0.3; const j = new THREE.Color(F.joint); c.userData.floor = { a: [...F.size, F.bond, F.kind], j: [j.r, j.g, j.b], pl: [...walk(pl[0]), ...(pl[1] ? walk(pl[1]) : [900, 901])], rm: [wx ? wx.l : -hw[0], wx ? wx.r : hw[1], by, by + 0.5], b: Math.abs((info.trackX || [2.845])[0]) }; c.userData.glaze = { rough: 0.2, xs: rows.xs, y: rows.y, tile: 0 }; }
       { const gz = rows && GLAZE_RE.find(([re]) => re.test(m.name || '')); if (gz) { c.userData.glaze = { rough: gz[1], xs: rows.xs, y: rows.y, tile: /^(wall_|dado_|tile_white)/.test(m.name || '') && c.map ? (/brick/.test((c.map.name || '') + ((c.map.image && c.map.image.name) || '')) ? 2 : /tile/.test(c.map.name || 'tile') ? 1 : 0) : 0 }; c.roughness = Math.min(c.roughness ?? 1, gz[1] + 0.06); } }
+      if (rows && info && info.coved && /^vault_/.test(m.name || '')) { c.userData.vlit = true; c.userData.glaze = { rough: 0.3, xs: rows.xs, y: rows.y, tile: 0 }; }   /* (enamelled steel: a soft sheen of the lamps, and their light falling off round the curve) */
       if (m.name === 'col_black' && o.geometry.attributes.aLmA) c.userData.round = true;
       /* the rails were nine tenths metal, which takes no baked light: near-black bars from end to end, with no worn head ("near-black with no shiny head", blind review r151). Steel polished by the wheels along the top, rust and brake dust down the sides */
       if (/^(rail_steel|conductor_rail)$/.test(m.name || '')) { const run = m.name === 'rail_steel'; c.userData.rail = run ? 1 : 2; c.metalness = 0; c.roughness = run ? 0.3 : 0.42; c.color.setRGB(1, 1, 1); if (rows) c.userData.glaze = { rough: run ? 0.22 : 0.34, xs: rows.xs, y: rows.y, tile: 0 }; }
@@ -1092,7 +1108,9 @@ function enamelPanels() {
     for (const [f, k] of [[0, 0.9], [0.5, 1], [1, 0.9]]) { const v = Math.round(Math.min(255, 236 * t * k)); gr.addColorStop(f, `rgb(${v},${v},${v})`); }
     g.fillStyle = gr; g.fillRect(x0, y0, pw, sh);
     /* weathering: soft streaks along the sheet, darker towards its lower end */
-    for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(70,64,58,${0.015 + rnd() * 0.03})`; g.fillRect(x0 + rnd() * pw, y0, 2 + rnd() * 10, sh); }
+    /* (across the sheet, the way the wet runs: along it they were "streaks smeared lengthwise" - reviews r166, r167) */
+    for (let k = 0; k < 9; k++) { const yy = y0 + rnd() * sh, hh = 1 + rnd() * 5, a = 0.02 + rnd() * 0.05, l = pw * (0.3 + 0.7 * rnd()), xa = x0 + rnd() * (pw - l), rg = g.createLinearGradient(xa, 0, xa + l, 0); rg.addColorStop(0, 'rgba(74,62,50,0)'); rg.addColorStop(0.3, `rgba(74,62,50,${a})`); rg.addColorStop(1, 'rgba(74,62,50,0)'); g.fillStyle = rg; g.fillRect(xa, yy, l, hh); }
+    for (let k = 0; k < 3; k++) { const q = 14 + rnd() * 34, x = x0 + rnd() * pw, y = y0 + rnd() * sh, rg = g.createRadialGradient(x, y, 0, x, y, q), v = rnd() < 0.5 ? '60,56,50' : '255,255,255'; rg.addColorStop(0, `rgba(${v},0.07)`); rg.addColorStop(1, `rgba(${v},0)`); g.save(); g.beginPath(); g.rect(x0, y0, pw, sh); g.clip(); g.fillStyle = rg; g.fillRect(x - q, y - q, 2 * q, 2 * q); g.restore(); }
     const dg = g.createLinearGradient(0, y0, 0, y0 + sh); dg.addColorStop(0, 'rgba(60,55,50,0)'); dg.addColorStop(1, 'rgba(60,55,50,0.06)'); g.fillStyle = dg; g.fillRect(x0, y0, pw, sh);
   }
   for (let k = 0; k < 2500; k++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)'; g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1 + rnd() * 2); }
@@ -1269,7 +1287,7 @@ function lightPools(THREE, hg, meshes, M, inv, FY, inFloor, info) {
   try { wallScallops(THREE, hg, meshes, inv, FY, fixW); } catch (e) { console.warn('[sim] wall scallops', e && e.message); }
   if (!idx.length) return;
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ name: 'light_pool', color: 0xbcbcbc /* (linear 0.5: the floors mirror the lamps themselves, and the pools under them read as 'soft blobs, no reflection of the fittings' - round r166, both) */, map: _poolTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, toneMapped: false }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ name: 'light_pool', color: 0x808080 /* (linear 0.2: the floors mirror the lamps themselves, and the pools under them read as 'soft blobs, no reflection of the fittings' - rounds r166 and r167, both) */, map: _poolTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, toneMapped: false }));
   mesh.name = 'light_pool'; mesh.renderOrder = -8;   /* (before the contact shadows: drawn after them, the added light washed out the shade under people - graphics review r18) */ mesh.userData.noBake = true; hg.add(mesh);
 }
 

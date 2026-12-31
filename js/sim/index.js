@@ -20,7 +20,7 @@ import { setLuggage, luggageNames } from './bags.js';
 import { loadSignFont } from './gfx.js';
 import { stripFittings } from './hall.js';
 import { lampGloss } from './lamps.js';
-import { layoutFor, loadGLB, disposeTemplate, lookHints, fixHallSigns, frontFaceSigns, stripIslandFurniture, stripBenchBacks, rebuildBenches, lightenFence, measureHallWalls, HALL_FULL, applyHallLightmap, HALL_BAKE, TRAIN_BAKE, TRAIN_SKIP, TRAIN_SPILL, trainLevel } from './hall.js';
+import { layoutFor, loadGLB, disposeTemplate, lookHints, fixHallSigns, frontFaceSigns, stripIslandFurniture, stripBenchBacks, rebuildBenches, lightenFence, measureHallWalls, HALL_FULL, applyHallLightmap, HALL_BAKE, TRAIN_BAKE, TRAIN_SKIP, TRAIN_SPILL, trainLevel, FLOOR_FOLK } from './hall.js';
 import { cutStairHoles } from './stairs.js';
 import { Rats } from './rats.js';
 import { Fleet, measureCycle, advanceToLap } from './fleet.js';
@@ -1743,7 +1743,7 @@ class Sim {
         const lv = v.group.userData.psdLeaves;
         if (lv && lv.length) { const open = svc.phase === 'station' && svc.idx === v.stopIdx && (svc.doors.L > 0.04 || svc.doors.R > 0.04); for (const m of lv) m.visible = !open; }
       }
-      this.crowd.beyondGlass = this.ctxKind === 'train'; this.crowd.update(dt, this.time, (x, z, y) => y, this.camera.position); this._updateRats(this.paused || this._modalOpen ? 0 : dt);
+      this.crowd.beyondGlass = this.ctxKind === 'train'; this.crowd.update(dt, this.time, (x, z, y) => y, this.camera.position); this._floorFolk(); this._updateRats(this.paused || this._modalOpen ? 0 : dt);
       this._updateSaloons(dt);
       this._signal(svc);
       { const nf = svc.info(); this.tms.update(dt, nf, this.mode); this.trainView.setGauges(nf.brakeBar || 0, 7 + 0.35 * Math.sin(this.time * 0.05)); } if (this.mode === 'drive' && this.trainView.cctv) this.trainView.cctv.tick(svc.phase === 'station');
@@ -1799,6 +1799,12 @@ class Sim {
   }
 
   /** explore only: the occasional rat on the track bed of the station you are standing in (see rats.js) */
+  /** the dozen people nearest the camera, for the hall floors to mirror (hall.js FLOOR_FOLK) */
+  _floorFolk() {
+    const v = this._ffv || (this._ffv = new this.THREE.Vector3()), F = FLOOR_FOLK.value, near = [], c = this.camera.position;
+    for (const p of this.crowd.people || []) { if (!p.obj || p.hidden || !p.obj.visible || p.state === 'sit' || p.pet) continue; p.obj.getWorldPosition(v); const d = v.distanceToSquared(c); if (d < 500) near.push([d, v.x, v.y, v.z, (p.m && p.m.height) || 1.7]); }
+    near.sort((a, b) => a[0] - b[0]); for (let i = 0; i < 12; i++) { const n = near[i]; for (let k = 0; k < 4; k++) F[i * 4 + k] = n ? n[k + 1] : 0; }
+  }
   _updateRats(dt) {
     const R = this.rats; if (!R) return;
     const v = this.activeStation, on = this.mode === 'explore' && this.ctxKind === 'station' && v && v.info && v.info.hall;
