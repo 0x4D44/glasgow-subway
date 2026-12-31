@@ -224,3 +224,17 @@ resting smile are deliberate.
 | r165 (31 Dec 2026): build r305, against r304: rimmed downlights, slabs at the stair foot, cab key at ON, clean window band. Blind r304 v r305: new better in 7 of 12 (09 10 clear, 01 03 04 07 08 slight), old in none, five the same, so a real gain; no difference seen in the people. Sceptical 7 6 7 5 6 7 8 8 6, harsh 7 7 8 6 7 7 8 8 7. Lower of the two: | 7 | 6 | 7 | 5 | 6 | 7 | 8 | 8 | 6 |
 | r166 (31 Dec 2026): build r306, against r305: hi-vis vests, calmer far ceilings, metal advert frames. Blind r305 v r306: SAME in all 12, so no real gain (first of three). Sceptical 7 7 8 6 7 8 8 8 7, harsh 6 6 7 5 6 7 7 8 6. Both: light looks painted on (floor blobs, no reflections of the fittings), clothes smooth inflated shells. Lower of the two: | 6 | 6 | 7 | 5 | 6 | 7 | 7 | 8 | 6 |
 | r167 (31 Dec 2026): build r307, against r306: the lamps mirrored in floors, tiles and rails again (a lost shader hook), cloth lit from above. Blind r306 v r307: new better in 01 02 03 04 (all clear), old slightly in 08 and 10 (Partick's floor clipped to white), six the same, so a real gain; people better in the four halls too. Sceptical 7 6 8 6 7 8 8 8 7, harsh 7 6 8 5 7 7 8 8 7. Lower of the two: | 7 | 6 | 8 | 5 | 7 | 7 | 8 | 8 | 7 |
+| r168 (31 Dec 2026): build r308, against r307: people mirrored in the floors, softer Partick glare, vault light, train side. Blind r307 v r308: new better in 01 02 03 04 10 (slight to clear, all for the floor's reflections), the other seven the same, old in none, so a real gain. Sceptical 7 6 8 5 6 7 7 8 6, harsh 7 7 8 5 7 7 8 8 7. Both: the piper (flat jacket, faceted bag), white blobs on the Partick floor, clean fronts on the street. BROKEN none. Lower of the two: | 7 | 6 | 8 | 5 | 6 | 7 | 7 | 8 | 6 |
+
+## Campaign closed, 31 December 2026
+
+Stopped at the owner's request, short of the target of 9 for every element. Last scored build: r308 (row r168),
+lower of the two reviewers 7 6 8 5 6 7 7 8 6. r309 passed all checks and followed, but was never scored.
+Smooth running on a real PC and phone was never tested; only a play test on real hardware can show it.
+
+Weakest first, for whoever picks this up:
+- People (5): the woman in the gilet (waxy skin, hard hairline, balloon padding); the couple at St Enoch (stiff,
+  overlapping shoulders); the older woman's hair and coat; the piper's armpit tear; plain T-shirts.
+- Lighting and train exterior (6): flat bodyside, joints drawn rather than raised, little depth in the glass.
+- Street (6): bare plaza, smooth cloudy road, clumped tree leaves, blocky rooms behind the windows.
+- Saloon and tunnel (7): plain ceiling and side panels, seat fabric looks printed; noisy ribs near the vanishing point.

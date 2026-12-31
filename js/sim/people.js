@@ -286,6 +286,18 @@ const KILT_SETT = { green: { rep: 1, sett: [['#0b0e13', 4], ['#1a2747', 14], ['#
   school: { rep: 1, sett: [['#1b2440', 20], ['#0e1118', 4], ['#24463a', 14], ['#0e1118', 3], ['#a9a596', 1], ['#0e1118', 3], ['#24463a', 10], ['#1b2440', 7], ['#77262b', 2]] },
   grey: { rep: 1, sett: [['#2b2d31', 22], ['#6b6e73', 5], ['#17181b', 9], ['#8d8f92', 2], ['#17181b', 5], ['#4b4e54', 15], ['#17181b', 4], ['#5d2a30', 2]] } };
 const KILT_TARTAN = { man_highland: 'green', boy_kilt: 'green', adult_piper: 'red', girl_school_kilt: 'school', man_kilt_casual: 'grey' }, FLAT_TARTAN = { man_trews: 'school', woman_sash: 'red' };
+/** a coarse closed shape rounded: every triangle cut in four twice over, each new point stood out to the curve its ends' normals ask for (PN triangles' midpoint), and laid with a picture 16 cm across by its own place */
+function roundOut(THREE, m) {
+  if (m.geometry.userData.rounded) return; let g = m.geometry; if (!g.index) return; const nm = ['position', 'skinIndex', 'skinWeight'].filter((k) => g.attributes[k]);
+  /* one point to a place, or the seams open */
+  const P = g.attributes.position, key = new Map(), V = [], of = []; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v * 5000)).join(); if (!key.has(k)) { key.set(k, V.length); V.push(nm.map((a) => { const A = g.attributes[a], o = []; for (let c = 0; c < A.itemSize; c++) o.push(A.getComponent(i, c)); return o; })); } of.push(key.get(k)); }
+  let I = Array.from(g.index.array, (i) => of[i]); const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const norms = () => { const N = V.map(() => [0, 0, 0]); for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [V[I[t]][0], V[I[t + 1]][0], V[I[t + 2]][0]], u = sub(b, a), v = sub(c, a), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) N[I[t + k]][j] += n[j]; } return N.map((n) => { const l = Math.hypot(...n) || 1; return n.map((v) => v / l); }); };
+  for (let pass = 0; pass < 2; pass++) { const N = norms(), mid = new Map(), J = []; const half = (a, b) => { const k = a < b ? a + '_' + b : b + '_' + a; if (mid.has(k)) return mid.get(k); const A = V[a], B = V[b], d = sub(B[0], A[0]), wa = dot(d, N[a]), wb = -dot(d, N[b]), v = A.map((x) => x.slice()); v[0] = A[0].map((x, j) => (x + B[0][j]) / 2 - (wa * N[a][j] + wb * N[b][j]) / 8); mid.set(k, V.length); V.push(v); return V.length - 1; };
+    for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t], I[t + 1], I[t + 2]]; if (a === b || b === c || a === c) continue; const x = half(a, b), y = half(b, c), z = half(c, a); J.push(a, x, z, x, b, y, z, y, c, x, y, z); } I = J; }
+  const N = norms(), o = new THREE.BufferGeometry(), T = { position: Float32Array, skinIndex: Uint16Array, skinWeight: Float32Array }; nm.forEach((a, k) => o.setAttribute(a, new THREE.BufferAttribute(T[a].from(V.flatMap((v) => v[k])), g.attributes[a].itemSize)));
+  o.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(N.flat()), 3)); o.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(V.flatMap((v) => [(v[0][0] * 0.35 + v[0][2]) / 0.16, v[0][1] / 0.16])), 2)); o.setIndex(I); o.userData = { ...g.userData, rounded: true }; o.computeBoundingSphere(); o.computeBoundingBox(); m.geometry = o;
+}
 /** one repeat of a tartan in a 2/2 twill, two pixels to the thread, on a repeating mipped picture */
 function tartanTile(THREE, T) {
   const half = []; for (const [h, n] of T.sett) for (let k = 0; k < n; k++) half.push(parseInt(h.slice(1), 16)); const line = half.concat(half.slice().reverse()), n = line.length, N = 512;
@@ -1216,11 +1228,21 @@ ${ROLL_OFF}`);
   if ( vBindP.z < 0.0 && vBindP.y < 1.32 ) { float wx = max( fwidth( vBindP.x ), 0.0004 ), ex = vBindP.x - 0.03, st = 1.0 - smoothstep( 0.0008, 0.0008 + wx, abs( ex + 0.011 ) ); diffuseColor.rgb *= ( 1.0 - 0.7 * smoothstep( -wx, 0.0, ex ) * exp( - max( ex, 0.0 ) / 0.006 ) ) * ( 1.0 - 0.25 * st * min( 1.0, 0.002 / wx ) );
     vec2 bq = vec2( vBindP.x - 0.004, ( fract( vBindP.y / 0.125 ) - 0.5 ) * 0.125 ); float br = length( bq ), bw = wx * 1.2, bs = length( bq - vec2( 0.002, -0.004 ) ); diffuseColor.rgb *= 1.0 - 0.45 * ( 1.0 - smoothstep( 0.012, 0.02, bs ) ); vec3 horn = vec3( 0.05, 0.028, 0.016 ) * ( 1.0 + 1.6 * smoothstep( 0.0085, 0.011, br ) ) * ( 1.0 - 0.7 * ( 1.0 - smoothstep( 0.001, 0.0022, length( abs( bq ) - 0.0028 ) ) ) ); diffuseColor.rgb = mix( diffuseColor.rgb, horn, 1.0 - smoothstep( 0.0135 - bw, 0.0135 + bw, br ) ); }
   diffuseColor.rgb = mix( tw0, diffuseColor.rgb, onC ); }
-#endif` : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? `
+#endif` : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) && !/Suit-tie-Jacket/.test(n) ? `
 #ifdef USE_MAP
 /* a dark herringbone cloth, ribs of 5 mm, and quiet (at 8 mm and twice the contrast it read as coarse knitting: reviews r161, r162): plain grey, the jacket was a smudged shell with painted buttons (reviews r153, both) */
-{ vec2 tw = vMapUv * ${f3(TWEED_REP * 1.9)}; float wv = max( length( dFdx( tw ) ), length( dFdy( tw ) ) ), k1 = 1.0 - smoothstep( 0.25, 0.8, wv ), zz = abs( fract( tw.x * 0.5 ) - 0.5 ) * 2.0, hb = smoothstep( 0.3, 0.7, abs( fract( tw.y * 1.6 + zz ) - 0.5 ) * 2.0 );
-  diffuseColor.rgb *= mix( 1.0, mix( 0.76, 1.26, hb ) * ( 0.85 + 0.3 * clN( vec3( tw * 5.0, 2.0 ) ) ), k1 ); }
+{ vec2 tw = vMapUv * ${f3(TWEED_REP * 1.9)}; float wv = max( length( dFdx( tw ) ), length( dFdy( tw ) ) ), k1 = 1.0 - smoothstep( 0.25, 0.8, wv ), zz = abs( fract( tw.x * 0.5 ) - 0.5 ) * 2.0, hb = smoothstep( 0.3, 0.7, abs( fract( tw.y * 1.6 + zz ) - 0.5 ) * 2.0 ), ck_ = 0.0; { vec2 ck = abs( fract( tw / 15.0 ) - 0.5 ) * 15.0; ck_ = max( 1.0 - smoothstep( 0.15, 0.4, 7.5 - ck.x ), 1.0 - smoothstep( 0.15, 0.4, 7.5 - ck.y ) ) * ( 1.0 - smoothstep( 1.5, 5.0, wv ) ); }   /* (and a window check in rust, which carries at the distance the ribs do not) */
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.16, 0.075, 0.045 ), 0.45 * ck_ * step( dot( diffuseColor.rgb, vec3( 0.3333 ) ), 0.25 ) ); diffuseColor.rgb *= mix( 1.0, mix( 0.72, 1.32, hb ) * ( 0.85 + 0.3 * clN( vec3( tw * 5.0, 2.0 ) ) ), k1 ); }
+#endif` : /Suit-tie-Jacket/.test(n) ? `
+#ifdef USE_MAP
+/* the kilt jackets: a charcoal tweed in herringbone with a faint blue-grey check, a seam down the back and one round each side of it. In plain grey the piper's was "a flat grey-brown shape with almost no weave or seams" (reviews r168, both). The shirt and tie are one piece with it and stay as they are */
+{ vec3 jk = diffuseColor.rgb; float jl = dot( jk, vec3( 0.3, 0.59, 0.11 ) ), jon = ( 1.0 - smoothstep( 0.12, 0.25, ( max( jk.r, max( jk.g, jk.b ) ) - min( jk.r, min( jk.g, jk.b ) ) ) / max( jk.r, 0.01 ) ) ) * ( 1.0 - smoothstep( 0.2, 0.32, jl ) );
+  vec2 tw = vMapUv; { float den = length( vec4( dFdx( tw ), dFdy( tw ) ) ) / max( length( vec2( length( dFdx( vBindP ) ), length( dFdy( vBindP ) ) ) ), 1e-6 ); tw *= 165.0 * exp2( floor( log2( 1.4 / max( den, 0.05 ) ) + 0.5 ) ); }   /* (ribs near 6 mm wherever the picture gives a part more room or less) */
+  float wv = max( length( dFdx( vMapUv ) ), length( dFdy( vMapUv ) ) ) * 165.0, k1 = 1.0 - smoothstep( 0.25, 0.9, wv ), k2 = 1.0 - smoothstep( 1.5, 5.0, wv ), zz = abs( fract( tw.x * 0.5 ) - 0.5 ) * 2.0, hb = smoothstep( 0.3, 0.7, abs( fract( tw.y * 1.6 + zz ) - 0.5 ) * 2.0 );
+  vec2 ck = abs( fract( tw / 13.0 ) - 0.5 ) * 13.0; float ch = max( 1.0 - smoothstep( 0.12, 0.35, 6.5 - ck.x ), 1.0 - smoothstep( 0.12, 0.35, 6.5 - ck.y ) );
+  vec3 tc = jk * vec3( 1.12, 1.15, 1.2 ) * mix( 1.0, mix( 0.76, 1.26, hb ) * ( 0.8 + 0.4 * clN( vec3( tw * 5.0, 2.0 ) ) ), k1 ); tc = mix( tc, vec3( 0.1, 0.15, 0.21 ), 0.34 * ch * k2 );
+  if ( vBindP.z > 0.0 ) { float sx = max( fwidth( vBindP.x ), 0.0004 ), d0 = abs( vBindP.x ), d1 = abs( abs( vBindP.x ) - 0.095 - 0.12 * max( vBindP.y - 1.25, 0.0 ) ) + ( vBindP.y > 1.42 ? 1.0 : 0.0 ), sd = min( d0, d1 ); tc *= 1.0 - 0.42 * ( 1.0 - smoothstep( 0.0009, 0.0009 + sx, sd ) ) * min( 1.0, 0.0018 / sx ) - 0.16 * exp( - sd / 0.006 ); }
+  diffuseColor.rgb = mix( jk, tc, jon ); }
 #endif` : '')));
         if (!hard) {
           Object.assign(sh.uniforms, foldUniforms(T, mt));
@@ -1259,7 +1281,7 @@ ${/gilet/.test(n) ? '' : `if ( ! gl_FrontFacing ) { reflectedLight.directDiffuse
         }
       }
       sh.fragmentShader = f; };
-    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form23' + (cloth ? (/gilet|puffer|quilt/.test(n) ? 'q' : '') + fabricOf(n).gloss + ',' + fabricOf(n).fuzz : '') + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|form24' + (/Suit-tie-Jacket/.test(n) ? 'k' : '') + (cloth ? (/gilet|puffer|quilt/.test(n) ? 'q' : '') + fabricOf(n).gloss + ',' + fabricOf(n).fuzz : '') + (/_moira/.test(n) && /coat/i.test(n) ? 't' : /_imran/.test(n) && /coat|jacket|blazer/i.test(n) ? 'u' : '') + (/^skin_/.test(n) ? 's' : '') + (/gilet/.test(n) ? 'g' : '') + (cloth ? (hard ? 'h' : 'c') : /^alpha_/.test(n) ? 'a' : ''); }; mt.needsUpdate = true;
   }
   /** each person's skin a material of their own, near and far (no more draws: each body is a mesh of its own already), carrying their tone and where their face is (face.js skinOf, skinMap) */
   _skinPerson(c, root, far) {
@@ -1439,6 +1461,9 @@ if ( vHairTip > 0.0 ) { vec2 td = vec2( vHairP.x, vHairP.z * 0.35 ); float ta = 
          flat and at one scale (2.63 m to the picture's width), so a woven tile repeats over it square to the pleats; the dye's tint is left off, the tile being its own colour */
       if (typeof document !== 'undefined') for (const c of this.chars) if (MINI_TARTAN[c.id]) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.map || !/pleated_miniskirt/.test(mt.name || '') || mt.userData.woven) return;
         const w = m.material = mt.clone(); w.userData.woven = true; w.userData.tintOf = c.id; w.map = (this._minis = this._minis || {})[c.id] = (this._minis || {})[c.id] || tartanTile(this.THREE, MINI_TARTAN[c.id]); if (w.color) w.color.setRGB(1, 1, 1); });
+      /* the pipe bag wears its cover: tartan, and rounded (a plain green bag of 200 points was "a low-poly balloon with a visibly angular outline" - reviews r168, both) */
+      if (typeof document !== 'undefined') for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || mt.name !== 'pipes_bag') return; roundOut(this.THREE, m);
+        if (!mt.userData.cover) { mt.userData.cover = true; mt.map = this._sett('green', 1); mt.color.setRGB(1, 1, 1); mt.roughness = 0.95; mt.needsUpdate = true; } });
       if (typeof document !== 'undefined') for (const c of this.chars) if (FLAT_TARTAN[c.id]) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.map || !/^cloth_.*tartan/i.test(mt.name || '') || mt.userData.woven) return; const w = m.material = mt.clone(); w.userData.woven = true; w.map = this._sett(FLAT_TARTAN[c.id], 8); if (w.color) w.color.setRGB(1, 1, 1); });
       for (const c of this.chars) if (c.id === 'man_student') for (const r of [c.node, c.lodNode]) if (r) { let top = null, legs = null; r.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^cloth_bohotop1/.test(nm)) top = m; else if (/^cloth_male-classic-jeans/.test(nm)) legs = m; }); if (top && legs) hangsOver(top, legs); }
       for (const c of this.chars) if (/^(woman_mini|teen_skirt|teen_crop_leggings|adult_cyclist)$/.test(c.id)) for (const r of [c.node, c.lodNode]) if (r) { let top = null, skirt = null; r.traverse((m) => { const nm = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (/^cloth_.*(camisole|top|tee|T-shirt)/i.test(nm)) top = m; else if (/pleated_miniskirt|^cloth_lycra/.test(nm)) skirt = m; }); if (top && skirt) hangsOver(top, skirt, 0.007); }   /* (the vest and the waistband crossed in a jagged line) */

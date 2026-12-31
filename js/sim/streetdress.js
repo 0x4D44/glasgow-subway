@@ -276,7 +276,11 @@ vec3 dressedWall(vec2 q, vec2 dx, vec2 dy, vec4 wall, out vec2 g) {
   float sth = max(wall.y, 1.0), led = y > wall.x ? (1.0 - fract((y - wall.x) / sth)) * sth : max(wall.x - y, 0.0), n = 0.6 * sN(q * vec2(0.2, 0.26)) + 0.4 * sN(q * vec2(0.8, 0.7) + 3.0), soot = smoothstep(0.42, 0.8, n);
   float run = smoothstep(0.45, 0.9, sN(vec2(q.x * 6.5, q.y * 0.3))) * exp(-led * 1.3) + 0.45 * smoothstep(0.55, 0.9, sN(vec2(q.x * 2.7 + 7.0, q.y * 0.13)));
   float clean = (1.0 - smoothstep(0.9, 2.8, wall.z - y)) * smoothstep(0.3, 0.65, sN(vec2(q.x * 1.2, q.y * 0.5) + 31.0));
-  c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.95, 0.88), 0.4 * soot); return c * (1.0 - 0.26 * soot - 0.3 * min(run, 1.0) * (1.0 - clean)) * (1.0 + 0.17 * clean); }
+  c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.95, 0.88), 0.55 * soot);
+  /* smoke lying thickest under each ledge and up beneath the eaves, damp and splash dark at the foot, and some stones flaked back to a paler face: the fronts were "crisp but uniform, with little soot, staining or edge wear" (reviews r168, both) */
+  float lee = exp(-led * 2.6) * (0.35 + 0.65 * sN(vec2(q.x * 1.7, y * 0.4))) + 0.8 * exp(-max(wall.z - y, 0.0) * 1.4) * sN(vec2(q.x * 0.9, 4.0)), foot = (1.0 - smoothstep(0.1, 1.3 + 0.7 * sN(vec2(q.x * 1.3, 8.0)), y)) * (0.5 + 0.5 * sN(q * vec2(3.0, 4.0)));
+  float fl = smoothstep(0.7, 0.76, sN(q * vec2(2.3, 3.1) + 50.0) * 0.75 + 0.25 * sN(q * 17.0)) * (1.0 - smoothstep(3.0, 7.0, max(dx.x + dy.x, 0.0) * 100.0)); c = mix(c, c * vec3(1.32, 1.24, 1.12), fl * 0.6);
+  return c * (1.0 - 0.4 * soot - 0.4 * min(run, 1.0) * (1.0 - clean)) * (1.0 - 0.42 * min(lee, 1.0)) * (1.0 - 0.3 * foot) * (1.0 + 0.17 * clean); }
 `;
 /* the built trim is stone too, where aStoneK says so: 1 a dressed member (cut to lengths, its arrises rounded, soot on its underside), 2 a face of ashlar (the bay windows); 0 is paint and iron.
    aEdge: metres across the face from its corner, and the face's size */
@@ -373,7 +377,7 @@ function facadeParallax(THREE, mat, height, ground = null) {   /* the walls mark
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n      totalEmissiveRadiance += roomE * roomK;')
       .replace('#include <normal_fragment_maps>', 'if (vDress > 0.5) normal = stoneTilt(normal, -vViewPosition, sq_, sg_);\nelse {\n' + THREE.ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv/g, 'pomUv') + '\n}');
   };
-  mat.customProgramCacheKey = () => 'facadePOM7';
+  mat.customProgramCacheKey = () => 'facadePOM8';
 }
 
 function wallUVs(THREE, mesh, grp) {
