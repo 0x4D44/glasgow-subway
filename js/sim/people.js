@@ -77,6 +77,41 @@ function slimArms(T, root) {
     P.needsUpdate = true; });
   return done;
 }
+/** The staff's hi-vis vest is painted on to the work suit (T-shirt and dungarees, one mesh) by whole triangles: it could only follow the dungarees' bib and straps, saw-toothed at the shoulder, and ended at the waist
+ *  ("a cropped bib with jagged, torn shoulder straps" - blind reviews r165, both). It is drawn here point by point, where each point of the suit stands at rest: broad shoulders, a V neck, armholes along the sleeve,
+ *  a hem over the hips, two bands round and two braces over, a zip and a bound edge. Returns the materials dressed */
+function drawVest(T, root) {
+  let top = -1e9, low = 1e9, done = 0; const suit = [];
+  root.traverse((m) => { const n = (m.isSkinnedMesh && m.material && m.material.name) || ''; if (!/^cloth_hivis|worksuit/.test(n)) return; suit.push(m);
+    if (/^cloth_hivis_(?!band)/.test(n)) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > top) top = y; if (y < low) low = y; } } });
+  if (top < low) return 0; const f = (x) => x.toFixed(4), lo = low - 0.125, H = top - low;
+  for (const m of suit) { const g = m.geometry, mt = m.material, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
+    if (!g.attributes.vestP) { const P = g.attributes.position, A = new Float32Array(P.count * 4), arm = m.skeleton.bones.map((b) => /upperarm|lowerarm|hand/.test(b.name));
+      for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (arm[SI.getComponent(i, k)]) w += SW.getComponent(i, k); A.set([P.getX(i), P.getY(i), P.getZ(i), w], i * 4); } g.setAttribute('vestP', new T.BufferAttribute(A, 4)); }
+    if (mt._vestHook) continue; mt._vestHook = true; const own = /^cloth_hivis/.test(mt.name), prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey;
+    mt.onBeforeCompile = function (sh, rr) { if (prev) prev.call(this, sh, rr); if (sh.vertexShader.indexOf('attribute vec4 vestP;') >= 0) return;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 vestP; varying vec4 vVest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvVest = vestP;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vVest; float vestIn = 0.0, vestSil = 0.0;').replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 p = vVest.xyz; float ax = abs( p.x ), front = step( p.z, - 0.02 ), aa = max( fwidth( p.y ), 0.0006 );
+  /* metres inside each edge: hem, armhole (along the sleeve's own seam, by how far the arm carries the cloth), neck */
+  float hem = p.y - ${f(lo)}, armh = ( 0.42 - vVest.w ) * 0.16, vy = mix( ${f(top - 0.035)}, ${f(low + H * 0.5)}, front ), neck = ( ax - 0.004 - 0.078 * clamp( ( p.y - vy ) / ( ${f(top - 0.02)} - vy ), 0.0, 1.0 ) ) * 0.93;
+  if ( p.y < vy ) neck = 1.0;
+  float d = min( min( hem, armh ), neck );
+  vestIn = smoothstep( - 0.5 * aa, 0.5 * aa, d );
+  float b1 = abs( p.y - ${f(low + H * 0.36)} ), b2 = abs( p.y - ${f(low + H * 0.36 - 0.165)} ), br = max( abs( ax - 0.105 ), ( ${f(low + H * 0.36)} - p.y ) );
+  float bd = min( min( b1, b2 ), br ) - 0.024;
+  vestSil = ( 1.0 - smoothstep( - 0.5 * aa, 0.5 * aa, bd ) ) * vestIn;
+  vec3 org = vec3( 0.93, 0.155, 0.006 ); float wv = 0.96 + 0.04 * sin( p.x * 2400.0 ) * sin( p.y * 2400.0 ) * ( 1.0 - smoothstep( 0.0004, 0.0012, aa ) );
+  org *= wv;
+  org *= 1.0 - 0.45 * ( 1.0 - smoothstep( 0.009, 0.011, d ) );
+  org *= 1.0 - 0.3 * ( 1.0 - smoothstep( 0.0008, 0.0022, abs( bd ) ) );
+  vec3 c = mix( org, vec3( 0.50, 0.52, 0.53 ) * ( 0.95 + 0.05 * step( 0.5, fract( ( p.x + p.y ) * 160.0 ) ) ), vestSil );
+  float zip = front * ( 1.0 - smoothstep( 0.0035, 0.0045, ax ) ) * step( p.y, vy ); c = mix( c, vec3( 0.035 ), zip );
+  diffuseColor.rgb = mix( diffuseColor.rgb, c, vestIn ); }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, mix( 0.62, 0.34, vestSil ), vestIn );')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix( metalnessFactor, 0.0, vestIn );'); };
+    mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|vest1' + (own ? 'o' : '') + f(lo) + f(top); }; if (own) { mt.color.setRGB(0.014, 0.02, 0.055); mt.metalness = 0; } mt.needsUpdate = true; done++; }
+  return done;
+}
 const ARM_FADE = 0.8, ARM_BONE = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/;   // s: an arm that was up on a pole is lowered over this long, as a person lets go and drops the hand (POSE_FADE dropped it 0.6 m in 0.2 s - review 65)
 const COAST_R = 0.34;   // m: a braking coast (v^2/2b, a few cm) may close on someone to this, centre to centre: held to 0.42 it was cancelled whenever the two were already that close, and boarders converging on a door stopped dead from 1.1 m/s (review 77 follow-up: 5 of 12 one-frame stops); _separate eases them back out to 0.42
 const POSE_FADE = 0.4;   // s: a person handed over between crowds goes from their old pose to their new one in this long
@@ -1545,6 +1580,7 @@ if ( vHairTip > 0.0 ) { vec2 td = vec2( vHairP.x, vHairP.z * 0.35 ); float ta = 
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (mt && mt.isMeshStandardMaterial && /^(cloth_|skin_|legs_skin_|alpha_(hair|beard))/.test(mt.name || '')) this._formShader(mt); });   /* (after every pass that clones or hooks) */
       for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) r.traverse((m) => { const mt = m.isMesh && m.material; if (!mt || !mt.isMeshStandardMaterial || mt._lampHook || mt._formHook) return; mt._lampHook = true; const T = this.THREE, prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey, dull = c.made && /^alpha_brows/.test(mt.name || '');   /* (eyes, brows, teeth, whatever is carried: in the same light as the face) */
         mt.onBeforeCompile = function (sh, rr) { if (prev) prev.call(this, sh, rr); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_pars_begin>', nearLamp(T)).replace(...NEAR_N); if (dull) sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= 0.12; reflectedLight.indirectSpecular *= 0.12;'); }; mt.customProgramCacheKey = function () { return (pk ? pk.call(this) : '') + '|lamp2' + (dull ? 'd' : ''); };   /* (near-black brows took the lamps' shine as one flat card: 'a pasted grey strip', both reviews r160) */ mt.needsUpdate = true; });
+      for (const c of this.chars) for (const r of [c.node, c.lodNode]) if (r) drawVest(this.THREE, r);
       /* a lining under the string vest: the clothes' masks delete the skin a garment covers, so through the net's holes the seat and the car showed where his
          torso should be (blind reviews r209, both: "dark seat and background show through where a torso should be"). The vest's own mesh again, drawn 4 mm inside
          it in the flat tone of his skin, both sides drawn (the hem folds in), on the same skeleton */

@@ -55,7 +55,7 @@ function addCard(buf, side, z0, z1, rect) {
   /* the holder: an aluminium channel round the card, 11 mm wide and standing 5 mm off it, shaded along its lower lip. Without one the cards lay on the lining like transfers. In the card's own mesh (a white
      patch of the atlas under a grey vertex colour), so it costs no draw call */
   const da = 0.6, dz = 0.011, ri = r - 0.005, W = [0.457, 0.223];
-  const strip = (aa, ab, za, zb, ca, cb) => { const b = buf.pos.length / 3; for (const [a, c] of [[aa, ca], [ab, cb]]) { const t = a * Math.PI / 180; for (const z of [za, zb]) { buf.pos.push(side * ri * Math.cos(t), CZ + ri * Math.sin(t), z); buf.uv.push(W[0], W[1]); buf.col.push(c, c, c * 1.03); } } buf.idx.push(b, b + 1, b + 3, b, b + 3, b + 2); };
+  const strip = (aa, ab, za, zb, ca, cb) => { const b = buf.pos.length / 3; for (const [a, c] of [[aa, ca], [ab, cb]]) { const t = a * Math.PI / 180; for (const z of [za, zb]) { buf.pos.push(side * ri * Math.cos(t), CZ + ri * Math.sin(t), z); buf.uv.push(W[0], W[1]); buf.col.push(c * 0.26, c * 0.28, c * 0.34);   /* (dark anodised: at full tone, on the atlas's cream, it was the lining's own colour) */ } } buf.idx.push(b, b + 1, b + 3, b, b + 3, b + 2); };
   strip(CARD.a0 - da, CARD.a0, z0 - dz, z1 + dz, 0.16, 0.5); strip(CARD.a1, CARD.a1 + da, z0 - dz, z1 + dz, 0.24, 0.42);
   for (let k = 0; k < n; k++) { const p = CARD.a0 + (CARD.a1 - CARD.a0) * k / n, q = CARD.a0 + (CARD.a1 - CARD.a0) * (k + 1) / n; strip(p, q, z0 - dz, z0, 0.36, 0.36); strip(p, q, z1, z1 + dz, 0.36, 0.36); }
 }

@@ -22,7 +22,7 @@ export function fabricOf(n) {
   if (/jacket/i.test(n)) return F(0.0065, 0.036, 0.006, 0.035, 0.6, 0.8, 1);
   return F(0.007, 0.034, 0.004, 0.045, 0, 1, 1);
 }
-const OVER = /coat|jacket|cardigan|gilet|vest|blazer|hivis/i;
+const OVER = /coat|jacket|cardigan|gilet|vest|blazer/i;   // (not the staff's hi-vis: it is painted on the suit, and its triangles' edge drew a dark outline inside the vest)
 /** once for each model: which two bones bend the cloth at each point (aBnd: the bone above, the bone below, how deep the point lies in the shade of the garment over it), and on each material where its person's joints are */
 export function foldRig(T, root) {
   const L = []; root.traverse((m) => { const mt = m.isSkinnedMesh && m.material, g = m.geometry; if (!mt || !/^cloth_/.test(mt.name || '') || !g.attributes.skinIndex || m.userData.isLining) return; const F = fabricOf(mt.name); if (F.zone) L.push({ m, mt, g, F }); });

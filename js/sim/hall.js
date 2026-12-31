@@ -709,7 +709,7 @@ vec3 weldLight() { vec3 s = vec3(0.0); float n = 1e-5; for (int i = 0; i < 16; i
 uniform float uSmooth;
 vec3 calmCeiling(vec3 c) { const vec3 W = vec3(0.2126, 0.7152, 0.0722); vec3 s = vec3(0.0); float n = 0.0, cl = dot(c, W);
   for (int i = 0; i < 32; i++) { float a = float(i) * 2.39996, r = uSmooth * sqrt((float(i) + 0.5) / 32.0); vec3 t = texture2D(lightMap, vLightMapUv + r * vec2(cos(a), sin(a) * 1.6), 3.7).rgb; float l = dot(t, W); t *= min(1.0, uKnee * 0.8 / max(l, 1e-4)); float w = smoothstep(0.02, 0.06, l); s += t * w; n += w; }
-  if (n < 1.0) return c; s /= n; float sl = dot(s, W); { float up = pow(clamp(uKnee * 0.75 / max(sl, 1e-3), 1.0, 3.0), 0.55); s *= up; sl *= up; }   /* (between the rows of lamps the bake left dark clouds that followed no fitting: "blotchy", reviews r152, both) */ return s * 1.2 + c * (1.2 * max(cl - sl * 1.7, 0.0) / max(cl, 1e-4)); }`);
+  if (n < 1.0) return c; s /= n; float sl = dot(s, W); { float up = pow(clamp(uKnee * 0.75 / max(sl, 1e-3), 1.0, 3.0), 0.8); s *= up; sl *= up; }   /* (between the rows of lamps the bake left dark clouds that followed no fitting: "blotchy", reviews r152, both) */ return s * 1.2 + c * (1.2 * max(cl - sl * 1.7, 0.0) / max(cl, 1e-4)); }`);
   sh.uniforms.uKnee = { value: this.userData.knee || 0 }; sh.uniforms.uLmMin = { value: this.userData.lmMin || 0 };
   sh.uniforms.uChroma = { value: this.userData.chroma ?? 0.55 };   /* (the vaults and soffits keep only 15%: the orange bounce still laid a red-brown blotch over the ceiling above the Kelvinbridge sign - blind reviews r137 - r139) */   /* (ceilings: a soft knee on the bake, so the downlights' hot spots on the panels beside them fade out instead of ending in a hard-edged disc that read as a pasted-on halo sprite - graphics review r10) */
   // (the pool lamps hang 0.35 m below their fittings, so their gloss on the enamel ceiling was a hot white blot: toned down by uBakeSpec, and further on the ceilings (uKnee), where it was a grey glow with no lamp near it - blind reviews r267; the headlight
@@ -721,7 +721,7 @@ vec3 calmCeiling(vec3 c) { const vec3 W = vec3(0.2126, 0.7152, 0.0722); vec3 s =
   if (this.userData.panels) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 { vec2 q = vMapUv * 2.0, c = floor( q ), f = q - c, fw = fwidth( q ); float w = max( fw.x, fw.y ), far = 1.0 - smoothstep( 0.03, 0.12, w );
   vec3 h = fract( sin( vec3( dot( c, vec2( 127.1, 311.7 ) ), dot( c, vec2( 269.5, 183.3 ) ), dot( c, vec2( 419.2, 371.9 ) ) ) ) * 43758.5453 );
-  float t = 1.0 + ( h.x - 0.5 ) * 0.1 + dot( f - 0.5, h.yz - 0.5 ) * 0.16 - 0.1 * step( 0.965, h.y );
+  float t = 1.0 + ( ( h.x - 0.5 ) * 0.07 + dot( f - 0.5, h.yz - 0.5 ) * 0.12 - 0.06 * step( 0.965, h.y ) ) * ( 1.0 - smoothstep( 0.05, 0.3, w ) );   /* (each panel's own tone goes as the panels run together: far down the hall it was a patchwork of grey smudges - blind reviews r164, r165) */
   vec2 e = vec2( 0.05 ), lo = 1.0 - smoothstep( vec2( 0.012 ), e, f ), hi = 1.0 - smoothstep( vec2( 0.012 ), e, 1.0 - f );
   t += far * ( 0.16 * max( lo.x, lo.y ) - 0.26 * max( hi.x, hi.y ) );
   /* the picture's perforations stood 4 cm apart, "a flat printed dot pattern, oversized" (reviews r160 - r163): of the picture only its tone is kept, and the panel is drilled here, 5 mm holes 19 mm apart with a plain margin,
