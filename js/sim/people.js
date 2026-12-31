@@ -65,6 +65,18 @@ import { AXIS, LAMPS, lampGLSL } from './lamps.js';
 import { dressTee, undressTee, takePrint, releasePrint, printAtlas, teeColour, TEE } from './tees.js';
 // ?gait=clip: the captured clip walk the game had before the procedural gait (to compare, and the baseline of research/people-motion-rubric.md)
 const GRIP_T = 0.5;   // s: a rider's hand goes to the pole, and lets go of it, over this long (_gripStep)
+/** upper arms drawn in: the flesh under the arm hung out half as far again as the arm is thick and met the dress at a notch, "a sausage-like bulge above the elbow" (reviews r164, both). What stands further from the bone than
+ *  the arm is thick just over the elbow is drawn in to nearly that, as far as the point goes with the upper arm. Returns the points moved */
+function slimArms(T, root) {
+  let done = 0; root.traverse((m) => { if (!m.isSkinnedMesh || !/^skin_/.test((m.material && m.material.name) || '')) return; const g = m.geometry; if (g.userData.slimArms) return; g.userData.slimArms = true;
+    const P = g.attributes.position, N = g.attributes.normal, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, nm = m.skeleton.bones.map((b) => b.name.replace(/_\d+$/, '')), v = new T.Vector3(), a = new T.Vector3();
+    const jp = (i) => new T.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[i].clone().invert()).applyMatrix4(m.bindMatrixInverse);
+    for (const sd of ['l', 'r']) { const iu = nm.indexOf('upperarm_' + sd), il = nm.indexOf('lowerarm_' + sd); if (iu < 0 || il < 0) continue; const A = jp(iu), E = jp(il), d = E.clone().sub(A), len = d.length(); d.normalize();
+      const L = []; let el = 0; for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (SI.getComponent(i, k) === iu) w += SW.getComponent(i, k); if (w < 0.05) continue; v.fromBufferAttribute(P, i).sub(A); const t = v.dot(d) / len; a.copy(v).addScaledVector(d, - t * len); const r = a.length(); L.push([i, w, t, r]); if (w > 0.4 && t > 0.85 && t < 0.97) el = Math.max(el, r); }
+      if (!el) continue; for (const [i, w, t, r] of L) { const R = el * (1.0 + 0.16 * Math.min(1, Math.max(0, 1 - t))); if (r <= R) continue; const k = Math.min(1, w * 1.3) * Math.min(1, Math.max(0, (t + 0.05) / 0.25)), q = 1 - k * 0.92 * (r - R) / r; v.fromBufferAttribute(P, i).sub(A); a.copy(v).addScaledVector(d, - v.dot(d)); v.addScaledVector(a, q - 1).add(A); P.setXYZ(i, v.x, v.y, v.z); done++; } }
+    P.needsUpdate = true; });
+  return done;
+}
 const ARM_FADE = 0.8, ARM_BONE = /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/;   // s: an arm that was up on a pole is lowered over this long, as a person lets go and drops the hand (POSE_FADE dropped it 0.6 m in 0.2 s - review 65)
 const COAST_R = 0.34;   // m: a braking coast (v^2/2b, a few cm) may close on someone to this, centre to centre: held to 0.42 it was cancelled whenever the two were already that close, and boarders converging on a door stopped dead from 1.1 m/s (review 77 follow-up: 5 of 12 one-frame stops); _separate eases them back out to 0.42
 const POSE_FADE = 0.4;   // s: a person handed over between crowds goes from their old pose to their new one in this long
@@ -885,7 +897,7 @@ export class AnimCrowd {
   /** the roots under lent hair, painted on the skin where the old cards had a cap laid over it: how many points took the colour, or null if none did */
   _lentRoots(n) { const roots = this._cropRoots(n); return roots ? { roots, tris: roots } : null; }
   _fitFullNow(c) {
-    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); slimMade(this.THREE, c.id, c.node); puffGilet(this.THREE, c.node, roundOnce); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); if (c.id === 'moira') softFringe(this.THREE, c.node, { texels }); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
+    if (c.made) { this._tidyCloth(c); this._cuffGrip(c.node); slimMade(this.THREE, c.id, c.node); if (c.id === 'adaeze') slimArms(this.THREE, c.node); puffGilet(this.THREE, c.node, roundOnce); if (!this._skirted(c)) this._hemLegs(c.node); this._cropRoots(c.node); if (c.id === 'moira') softFringe(this.THREE, c.node, { texels }); return; }   /* (their jackets' hems were let go of by the thighs all the same) */
     const T = this.THREE, n = c.node, f = this.fit[c.id], sk = this._skirted(c), lent = !!n.userData.lentHair;   /* (hair lent by one of the made men: none of the mending the old cards need) */
     f.face = this._faceFit(n);   // first: the scalp and the trims below share the skin's attributes, and should see the smoothed head
     if (/kilt|skirt|highland/.test(c.outfit) && !/trews/.test(c.outfit)) this._extendHem(n); if (KILT_TARTAN[c.id]) this._newKilt(n, c.id);
@@ -1030,7 +1042,7 @@ for (let i = 0; i < P.count; i++) { const h = P.getY(i) - y0; if (h > 0.1 || Mat
    *  measure the legs on, so it takes the full model's leg radii - measured now when both are here, else the same numbers from legradii.js (tools/legradii.mjs). */
   _fitLod(c) { this._once(c, c.lodNode, 'fitLod', () => this._fitLodNow(c)); }
   _fitLodNow(c) {
-    if (c.made) { this._cuffGrip(c.lodNode); slimMade(this.THREE, c.id, c.lodNode); this._cropRoots(c.lodNode); return; }
+    if (c.made) { this._cuffGrip(c.lodNode); slimMade(this.THREE, c.id, c.lodNode); if (c.id === 'adaeze') slimArms(this.THREE, c.lodNode); this._cropRoots(c.lodNode); return; }
     const T = this.THREE, n = c.lodNode, f = this.fit[c.id], sk = this._skirted(c), lent = !!n.userData.lentHair;
     if (!lent) this._hairPress(c.id, n);
     f.fromFull = c.node ? this._lodFromFull(c) : 0;
@@ -3287,7 +3299,7 @@ if (A.skinIndex && A.skinWeight) { const w = bend(t); A.skinIndex.setXYZW(o, S.i
       // (in sooner, out only on a clear move after a moment: review 20 saw a crawling jam flick between the two up to 39 times a minute)
       const still = !p.static && (p.paused ? !((p.intent > 0.25 && p.pauseT > 1.5) || p.intent > 0.5) : p.stillT > 0.3 && p.goT > 1.0);   /* (out only after 1.5 s: at 0.8 a jam stopped and started up to 50 times a minute - review 37; held walking longer than 1 s, walkers froze in the walk clip instead) */   // (and once on the move, a moment before they stop again: review 33 counted 47 stops and starts a minute)   // (but moved along briskly, they walk at once: review 21 saw a pushed walker glide 0.42 m in the standing pose)
       if (still !== !!p.paused) { p.paused = still; if (!still) p.stillT = 0;   /* (walking on, the stillness that stopped them is spent: left at 0.3 s or more it stopped them again the next frame, before the smoothed speed had reached 0.15) */
-         const ch = p.char, quiet = ch.pools.idle.find((c) => /idle_a$/.test(c.name)) || ch.pools.idle[0]; this._play(p, still ? quiet : (this.gaitOn && this._plainWalk(ch)) || this._clip(ch, 'walk') || quiet, 0.4); }
+         const ch = p.char, qi = [...ch.id].reduce((h, k) => h + k.charCodeAt(0), 0) % 2 ? /idle_b$/ : /idle_a$/, quiet = ch.pools.idle.find((c) => qi.test(c.name)) || ch.pools.idle[0];   /* (one stance or the other by who they are: two held up together stood "in near-identical mannequin poses" - reviews r164, both) */ this._play(p, still ? quiet : (this.gaitOn && this._plainWalk(ch)) || this._clip(ch, 'walk') || quiet, 0.4); }
       if (!p.paused && p.cur) p.cur.timeScale = Math.min(1.8, p.v / this._strideOf(p.char));
     } else if (p.paused) p.paused = false;
   }

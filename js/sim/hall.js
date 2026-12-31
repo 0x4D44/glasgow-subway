@@ -1247,6 +1247,12 @@ function lightPools(THREE, hg, meshes, M, inv, FY, inFloor, info) {
       for (let k = 0; k < N; k++) { const i0 = b + k * 2, o0 = i0 + 1, i1 = b + ((k + 1) % N) * 2, o1 = i1 + 1; di.push(i0, o0, o1, i0, o1, i1); } }
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); dg.setAttribute('color', new THREE.Float32BufferAttribute(dc, 4)); dg.setIndex(di);
     const dm = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ name: 'light_halo', vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    /* each set in a rolled steel rim with a dark step inside it: bare, they were "bright discs stuck on", with no fitting to them (reviews r164, both) */
+    { const M = 32, S = [[1.34, 0.02, 0.2], [1.3, 0.006, 0.42], [1.2, -0.003, 0.62], [1.06, -0.004, 0.5], [1.0, -0.002, 0.3], [0.97, 0.0, 0.05], [0.88, -0.0015, 0.05]], rp = [], rc = [], ri = [];
+      for (const [x, y, z, r] of discs) { const b = rp.length / 3; for (const [q, h, c] of S) for (let k = 0; k < M; k++) { const a = (k / M) * Math.PI * 2, v = c * (0.88 + 0.12 * Math.cos(a * 2)); rp.push(x + Math.cos(a) * r * q, y + h, z + Math.sin(a) * r * q); rc.push(v, v, v * 1.02); }
+        for (let j = 0; j + 1 < S.length; j++) for (let k = 0; k < M; k++) { const p = b + j * M + k, q = b + j * M + ((k + 1) % M); ri.push(p, q, q + M, p, q + M, p + M); } }
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3)); rg.setIndex(ri);
+      const rm = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ name: 'downlight_rim', vertexColors: true, side: THREE.DoubleSide })); rm.name = 'downlight_rim'; rm.userData.noBake = true; hg.add(rm); }
     dm.name = 'light_halo_disc'; dm.renderOrder = 0; dm.userData.noBake = true; hg.add(dm); }
   if (halo.length) {   /* each strip's light on the ceiling round it: a tight glow and a wide faint wash, falling off by distance from the fitting with round corners, laid on the vault itself. (One narrow ring with square ends, at the height of the
        strip's face, was "a narrow halo card with hard-cut ends" that lit nothing: reviews r138, both. K 0.16 clipped the tiles beside the strips to flat white - r125, r126) */

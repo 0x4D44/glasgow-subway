@@ -25,7 +25,7 @@ export function trimEdges(o) {
   const inn = (i) => { const x = P.getX(i), y = P.getY(i) - Y0, q = rad(i), f = (q - 0.012) / q; return y > 0 ? [x * f, Y0 + y * f, P.getZ(i)] : [x - Math.sign(x) * 0.012, Y0 + y, P.getZ(i)]; };
   for (const e of E.values()) { if (e.n !== 1) continue; const A = [P.getX(e.a), P.getY(e.a), P.getZ(e.a)], B = [P.getX(e.b), P.getY(e.b), P.getZ(e.b)], C = [P.getX(e.c), P.getY(e.c), P.getZ(e.c)], Ai = inn(e.a), Bi = inn(e.b);
     const d = [0, 1, 2].map((k) => B[k] - A[k]), w = [0, 1, 2].map((k) => Ai[k] - A[k]); let nv = [d[1] * w[2] - d[2] * w[1], d[2] * w[0] - d[0] * w[2], d[0] * w[1] - d[1] * w[0]]; const l = Math.hypot(...nv); if (l < 1e-9) continue; nv = nv.map((q) => q / l); const flip = nv[0] * (C[0] - A[0]) + nv[1] * (C[1] - A[1]) + nv[2] * (C[2] - A[2]) > 0; if (flip) nv = nv.map((q) => -q);
-    for (const [p, src] of [[A, e.a], [B, e.b], [Bi, e.b], [Ai, e.a]]) for (const k of names) { const T = g.attributes[k]; if (k === 'position') add[k].push(...p); else if (k === 'normal') add[k].push(...nv); else for (let q = 0; q < T.itemSize; q++) add[k].push(T.getComponent(src, q)); }
+    for (const [p, src] of [[A, e.a], [B, e.b], [Bi, e.b], [Ai, e.a]]) for (const k of names) { const T = g.attributes[k]; if (k === 'position') add[k].push(...p); else if (k === 'normal') add[k].push(N.getX(src), N.getY(src), N.getZ(src));   /* (lit as the face it belongs to: facing sideways, a sliver under a pixel wide caught the lamps edge-on, a dotted white line down every window rib - review r164) */ else for (let q = 0; q < T.itemSize; q++) add[k].push(T.getComponent(src, q)); }
     idx.push(...(flip ? [n, n + 2, n + 1, n, n + 3, n + 2] : [n, n + 1, n + 2, n, n + 2, n + 3])); n += 4; made++; }
   if (!made) return 0; for (const k of names) { const T = g.attributes[k], arr = new Float32Array(n * T.itemSize); for (let i = 0; i < T.count; i++) for (let q = 0; q < T.itemSize; q++) arr[i * T.itemSize + q] = T.getComponent(i, q); arr.set(add[k], T.count * T.itemSize); g.setAttribute(k, new T.constructor(arr, T.itemSize)); }
   g.setIndex(idx); return made;
@@ -339,7 +339,9 @@ export const SIDE_GLSL = {
   float fine = fract(sin(floor(z * 55.0) * 41.3) * 9176.3), dirt = (1.0 - smoothstep(0.74, 0.98 + 0.2 * nn + 0.06 * fine, y)) * (0.55 + 0.3 * nn + 0.15 * fine), film = 0.07 * nn + 0.05 * (1.0 - smoothstep(0.0, 0.07, d)) * nn;
   diffuseColor.rgb *= 0.74 * vec3(1.0, 0.99, 0.972) * (0.97 + 0.05 * hs) * (1.0 - 0.2 * lip * sg) * (1.0 + 0.3 * l2) * (1.0 - film) * (1.0 - run); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.4, 0.34, 0.27), dirt * 0.8);
   diffuseColor.rgb *= (1.0 - 0.93 * max(gap, g2)) * (1.0 - 0.5 * rm * smoothstep(0.004, -0.006, sd == length(b) ? b.y : a.y)) * (1.0 - 0.16 * hd) * (1.0 - 0.75 * sk);
-  pnG = (1.0 - max(gap, g2)) * (1.0 - 0.75 * dirt) * (1.0 - 1.4 * run) * (1.0 - 0.7 * max(rm, sk)) * (1.0 - 1.2 * film) * (1.0 - 0.35 * lip); }`,
+  pnG = (1.0 - max(gap, g2)) * (1.0 - 0.75 * dirt) * (1.0 - 1.4 * run) * (1.0 - 0.7 * max(rm, sk)) * (1.0 - 1.2 * film) * (1.0 - 0.35 * lip);
+  /* the body behind the black window band is black too: white, it showed through the hairlines between the trims as a dotted line down each side of a coach joint (review r164) */
+  if (PANEL_K > 0.9 && abs(z) < 17.3 && y > 1.612 && y < 2.316 && length(vec2(vPanelP.x, y - 1.487)) > 1.15) { diffuseColor.rgb = vec3(0.012); pnG *= 0.15; } }`,
   mirror: `#if defined( RE_IndirectDiffuse )
 { float pz = floor(vPanelP.z / 1.85), pu = fract(vPanelP.z / 1.85) - 0.5, py = vPanelP.y; vec2 la = vec2(uAxis.y, -uAxis.x); vec3 V_ = inverseTransformDirection(normalize(vViewPosition), viewMatrix), Nw = inverseTransformDirection(normal, viewMatrix), ax_ = vec3(uAxis.x, 0.0, uAxis.y);
   float jn = clamp((0.5 - abs(pu)) * 1.85 / max(1.5 * fwidth(vPanelP.z), 1e-4), 0.0, 1.0);

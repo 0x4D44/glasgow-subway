@@ -65,6 +65,7 @@ function stairRails(THREE, well, out) {
   const gran = new THREE.MeshStandardMaterial({ name: 'stair_kerb', color: gmap ? 0xb2aea6 : 0x8f8b84, map: gmap, bumpMap: gmap, bumpScale: 0.6, roughness: 0.82 }), slab = (x0, x1, z0, z1) => { const n = Math.max(1, Math.round(Math.max(x1 - x0, z1 - z0) / 0.9)), lx = x1 - x0 > z1 - z0; for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, X0 = lx ? x0 + (x1 - x0) * a : x0, X1 = lx ? x0 + (x1 - x0) * b : x1, Z0 = lx ? z0 : z0 + (z1 - z0) * a, Z1 = lx ? z1 : z0 + (z1 - z0) * b;
     const o = add(cut(new THREE.BoxGeometry(X1 - X0 - (lx ? 0.006 : 0), 0.3, Z1 - Z0 - (lx ? 0 : 0.006)), X0, Z0), gran); o.position.set((X0 + X1) / 2, -0.09, (Z0 + Z1) / 2); } };
   slab(-1.48, -1.298, -4.1, -0.1); slab(1.298, 1.48, -4.1, -0.1); slab(-1.48, 1.48, -4.85, -4.665); slab(-1.48, -1.098, -4.67, -4.098); slab(1.098, 1.48, -4.67, -4.098);
+  slab(-1.098, 1.098, -4.27, -4.098); slab(-1.098, 1.098, -4.67, -4.27);   /* (and across the foot of the well, where steps and walls stopped dead against a strip of paving: "sliced off and capped" - review r164) */
 }
 export async function buildStreet(THREE, o) {
   const { entrance, station, terrain, GLTFLoader, kioskTpl, base, newEntrance } = o;
