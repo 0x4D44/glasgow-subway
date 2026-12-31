@@ -32,6 +32,9 @@ const SKIN_FORM = `{ vec3 nB = inverseTransformDirection( normal, viewMatrix ), 
   vec3 kt = mix( vec3( dot( nB, kL ) ), vec3( dot( nS, kL ) ), vec3( 0.85, 0.4, 0.2 ) ), key = smoothstep( vec3( -0.75, -0.5, -0.45 ), vec3( 0.95 ), kt );
   irradiance *= mix( vec3( 1.0 ), mix( vec3( 0.44, 0.39, 0.4 ), vec3( 1.62, 1.6, 1.6 ), key ), min( 1.0, uForm.w * 2.0 ) );
   irradiance *= mix( vec3( 1.0 ), mix( vec3( 0.52, 0.46, 0.46 ), vec3( 1.34 ), smoothstep( vec3( -0.95, -0.85, -0.85 ), vec3( 0.75 ), vec3( mix( nB.y, nS.y, 0.5 ) ) ) ), uWrap ); }`;
+/** the same for cloth: lit almost evenly from all round, a coat was "a smooth, inflated shell" (round r166, both reviewers): it is lit from the ceiling, folds and all, and shaded under the arm, the bust and the hem */
+const CLOTH_FORM = `{ vec3 nC = inverseTransformDirection( normal, viewMatrix ); irradiance *= 1.0 + 1.35 * uForm.w * dot( nC, uForm.xyz );
+  irradiance *= mix( 1.0, mix( 0.5, 1.36, smoothstep( -0.85, 0.75, nC.y ) ), uWrap ); }`;
 const ROLL_OFF = `{ /* a rider's shoulder is an arm's length from a lamp that lights the whole bay: a black jacket went white there in a hard-edged patch (blind reviews r265). Past three quarters of full light it rolls off */
   float da = max( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), 0.01 ), de = max( reflectedLight.directDiffuse.r, max( reflectedLight.directDiffuse.g, reflectedLight.directDiffuse.b ) ) / da, dx = de - 0.75;
   if ( dx > 0.0 ) reflectedLight.directDiffuse *= ( 0.75 + dx / ( 1.0 + 2.5 * dx ) ) / de; }`;
@@ -1159,7 +1162,7 @@ void RE_Direct_Wrap( const in IncidentLight directLight, const in vec3 geometryP
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Wrap`.replace('uWrap * max( 0.0,', /^alpha_/.test(n) ? '0.0 * uWrap * max( 0.0,' : 'uWrap * max( 0.0,'))
-        .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if defined( RE_IndirectDiffuse )\n' + (/^(legs_)?skin_/.test(n) ? SKIN_FORM : 'irradiance *= 1.0 + uForm.w * dot( inverseTransformDirection( normal, viewMatrix ), uForm.xyz );') + '\n#endif');
+        .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if defined( RE_IndirectDiffuse )\n' + (/^(legs_)?skin_/.test(n) ? SKIN_FORM : /^alpha_/.test(n) ? 'irradiance *= 1.0 + uForm.w * dot( inverseTransformDirection( normal, viewMatrix ), uForm.xyz );' : CLOTH_FORM) + '\n#endif');
       /* a carriage is lit by strips along its length, stood in for by one lamp at head height in the middle of the car: whoever stood beside it had a face burnt white, eyes and lips with it, and an orange
          blaze in the parting (r279, shot 05). Nobody is counted as nearer to a lamp than 1.5 m (1.5 to the lamp's 1.6 falloff = 1.91) */
       /* the made people's plain cloths have their folds painted into the picture, soft grey strokes that stay put however the cloth hangs: "smeared grey shading", "painted cloth folds" (blind reviews r149, both).

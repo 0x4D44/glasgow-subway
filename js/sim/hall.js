@@ -613,7 +613,7 @@ export const FLOORS = {
 const FLOOR_GLSL = `uniform vec4 uFl; uniform vec4 uPl; uniform vec3 uFlJ; uniform vec4 uRm; float flR = -1.0;
 vec3 glzRoom(vec3 p, vec3 r, float rough) {
   if (r.y < 0.004) r.y = 0.004; float ty = (uGlz.z - p.y) / r.y, tx = ((r.x > 0.0 ? uRm.y : uRm.x) - p.x) / (abs(r.x) < 1e-4 ? 1e-4 : r.x), tz = ((r.z > 0.0 ? 27.0 : -27.0) - p.z) / (abs(r.z) < 1e-4 ? 1e-4 : r.z);
-  if (ty < min(tx, tz)) return vec3(glzSky(p, r, rough));
+  if (ty < min(tx, tz)) { float g = glzSky(p, r, rough), b0 = min(g, 0.605); g -= b0; return vec3(b0 + 2.4 * g / (1.0 + g * 0.05)); }   /* (the lamps against the room as a polished floor shows them: at the walls' setting they were lost in the pale stone. They level off, or Partick's cream porcelain clipped) */
   float t = min(tx, tz), w = 0.03 + t * rough * 0.5; vec3 q = p + r * t; float up = smoothstep(0.4, 3.2, q.y); vec3 c = vec3(0.62 + 0.25 * up);
   if (tx < tz) { float band = smoothstep(uRm.z - w, uRm.z + w, q.y) * (1.0 - smoothstep(uRm.w - w, uRm.w + w, q.y)); return mix(c, r.x > 0.0 ? vec3(0.62, 0.16, 0.04) : vec3(0.05), band * smoothstep(18.5, 17.5, abs(q.z))); }
   vec2 b = vec2(abs(q.x) - uGlB, q.y - 1.225); return mix(c * 0.8, vec3(0.03), 1.0 - smoothstep(1.7 - w, 1.7 + w, length(b))); }`;
@@ -649,7 +649,7 @@ const FLOOR_MAP = `if (uFl.w > 0.5 && abs(vHN.y) > 0.6) {
   /* joints, 4 mm (the pavers' 7), their arris worn round: a pale line on the lit side, a dark one on the other */
   float jw = uFl.w > 2.5 && uFl.w < 3.5 ? 0.0035 : 0.002, ed = min(e.x, e.y), jt = clamp((jw - ed) / px + 0.5, 0.0, 1.0) * min(1.0, 2.0 * jw / px); vec2 sd = e.x < e.y ? vec2(sign(f.x), 0.0) : vec2(0.0, sign(f.y)); float ar = (1.0 - smoothstep(jw + 0.001, jw + 0.006, ed)) * (1.0 - jt) * (1.0 - smoothstep(0.002, 0.006, px));
   col *= 1.0 + 0.22 * ar * dot(sd, vec2(0.8, 0.6)); col = mix(col, uFlJ * (0.75 + 0.5 * n4), jt * 0.9);
-  flR = mix(0.30, 0.13, clamp(walk, 0.0, 1.0)) + 0.12 * dirt + 0.05 * h2 + (uFl.w > 2.5 && uFl.w < 3.5 ? 0.16 : uFl.w > 1.5 && uFl.w < 2.5 ? 0.05 : 0.0); glzTilt = vec3(hH(vec3(c, 2.1)) - 0.5, 0.0, hH(vec3(c, 6.4)) - 0.5) * 0.001; glzOn = (1.0 - 0.85 * jt) * (0.85 + 0.3 * hN(vec3(fp * 23.0, 4.0)));
+  flR = mix(0.19, 0.06, clamp(walk, 0.0, 1.0)) + 0.12 * dirt + 0.05 * h2 + (uFl.w > 2.5 && uFl.w < 3.5 ? 0.16 : uFl.w > 1.5 && uFl.w < 2.5 ? 0.05 : 0.0); glzTilt = vec3(hH(vec3(c, 2.1)) - 0.5, 0.0, hH(vec3(c, 6.4)) - 0.5) * 0.001; glzOn = (1.0 - 0.85 * jt) * (0.85 + 0.3 * hN(vec3(fp * 23.0, 4.0)));
   diffuseColor.rgb = col; }
 `;
 export const HALL_BAKE = { gain: 1.5, adapt: 0.4, direct: 0.0, ambient: 0.0, spec: 0.1, people: 1.0, ambientCut: 1.0, spot: 0.3 };
@@ -755,10 +755,11 @@ float hH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x *
 float hN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hH(i), hH(i + vec3(1,0,0)), f.x), mix(hH(i + vec3(0,1,0)), hH(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(hH(i + vec3(0,0,1)), hH(i + vec3(1,0,1)), f.x), mix(hH(i + vec3(0,1,1)), hH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
-    .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+    .replace('#include <lights_fragment_end>', `/* (it hung on the lights_fragment_maps include, which the bake's own replacement above had already used up: so nothing in the halls mirrored a lamp) */
 #if defined( RE_IndirectSpecular )
-if (uGlz.y > 0.0) { vec3 gn = normalize(vHN); gn *= gl_FrontFacing ? 1.0 : -1.0; gn = normalize(gn + glzTilt); vec3 gr = reflect(normalize(vHL - vHE), gn); radiance += vec3(1.0, 0.985, 0.95) * uGlz.y * glzOn * ${F ? 'glzRoom(vHL, gr, max(flR, 0.1))' : 'vec3(glzSky(vHL, gr, uGlz.x))'}; }
-#endif`)
+if (uGlz.y > 0.0) { vec3 gn = normalize(vHN); gn *= gl_FrontFacing ? 1.0 : -1.0; gn = normalize(gn + glzTilt); vec3 gr = reflect(normalize(vHL - vHE), gn); radiance += vec3(1.0, 0.985, 0.95) * uGlz.y * glzOn * ${F ? 'glzRoom(vHL, gr, max(flR, 0.05))' : 'vec3(glzSky(vHL, gr, uGlz.x))'}; }
+#endif
+#include <lights_fragment_end>`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 ${F ? 'if (flR > 0.0) roughnessFactor = flR;' : ''}`)
     .replace('#include <map_fragment>', `#include <map_fragment>
@@ -1268,7 +1269,7 @@ function lightPools(THREE, hg, meshes, M, inv, FY, inFloor, info) {
   try { wallScallops(THREE, hg, meshes, inv, FY, fixW); } catch (e) { console.warn('[sim] wall scallops', e && e.message); }
   if (!idx.length) return;
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ name: 'light_pool', map: _poolTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, toneMapped: false }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ name: 'light_pool', color: 0xbcbcbc /* (linear 0.5: the floors mirror the lamps themselves, and the pools under them read as 'soft blobs, no reflection of the fittings' - round r166, both) */, map: _poolTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, toneMapped: false }));
   mesh.name = 'light_pool'; mesh.renderOrder = -8;   /* (before the contact shadows: drawn after them, the added light washed out the shade under people - graphics review r18) */ mesh.userData.noBake = true; hg.add(mesh);
 }
 
